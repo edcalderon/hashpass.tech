@@ -4,6 +4,7 @@ import {pathToFileURL} from "node:url";
 import {EC2Client, DescribeInstancesCommand} from "@aws-sdk/client-ec2";
 import {STSClient, GetCallerIdentityCommand} from "@aws-sdk/client-sts";
 import type {Evidence} from "./types.js";
+import {inferenceSummary} from "./inference.js";
 
 export function authorized(header: string | undefined, token: string | undefined): boolean {
   if (!token || token.length < 32 || !header) return false;
@@ -42,7 +43,8 @@ export async function brief() {
   const evidence=await Promise.all([safeRead("plane",plane),safeRead("aws",aws)]);
   if (evidence.every(x=>x.status==="not_configured")) evidence.push({source:"synthetic_fixture",status:"demo",items:[{name:"Example priority review",priority:"high"}]});
   console.info("brief_generated",evidence.map(x=>({source:x.source,status:x.status})));
-  return {agent:"ceo-companion",mode:"deterministic_read_only",generatedAt:new Date().toISOString(),evidence};
+  const summary=await inferenceSummary(evidence);
+  return {agent:"ceo-companion",mode:"deterministic_read_only",generatedAt:new Date().toISOString(),evidence,summary};
 }
 export function server() {
   let busy=false;
