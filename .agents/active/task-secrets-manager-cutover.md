@@ -1,5 +1,16 @@
 # Task: Adopt HASHPASS Secrets Management for new secrets
 
+**Current direction — 2026-12-18:** This task is superseded by
+[GitHub issue #644](https://github.com/hashpass-tech/hashpass.tech/issues/644)
+and `docs/architecture/secrets-management.md`. The target is an owned,
+self-hosted Infisical instance, separate from CIG, as the long-term source of
+truth. CIG Infisical and AWS Secrets Manager remain in use during a staged
+migration; do not move production values until the owned service has restricted
+access, independent encrypted backups, and a successful restore rehearsal.
+The 2026-08-17 permanent AWS-only critical tier below is historical and is
+superseded as a long-term policy. No existing production value is authorized
+for immediate copy, rotation, or deletion.
+
 **Status:** ACTIVE — partially implemented, three-way provider reconciliation
 now required before continuing  
 **Priority:** High (credential integrity and environment isolation) —
