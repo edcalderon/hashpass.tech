@@ -1,0 +1,5 @@
+region            = "BHS5"
+flavor_name       = "b2-7"
+image_name        = "Debian 12"
+admin_ipv4_cidr   = "REPLACE_WITH_OPERATOR_PUBLIC_IPV4/32"
+ssh_public_key_path = "~/.ssh/hashpass-ovh-ops.pub"

@@ -7,11 +7,17 @@ must exist before this package is applied.
 
 ## Current status
 
-This is a deployment package, not a live deployment. No production credentials
-have been copied into it. The default host port is bound to loopback, so an
-operator must choose an approved VPN or TLS edge before remote workloads can
-connect. CIG Infisical and the current AWS Secrets Manager bootstrap remain in
-service during migration.
+This is a deployment package, not a live deployment. The OVH Public Cloud
+project exists; the project-scoped Terraform credential is awaiting one-time
+OVH browser approval. No VM or production credentials have been provisioned.
+The default host port is bound to loopback, so an operator must choose an
+approved VPN or TLS edge before remote workloads can connect. CIG Infisical and
+the current AWS Secrets Manager bootstrap remain in service during migration.
+
+The supported OVH Public Cloud adapter is in [`ovh/`](ovh/README.md). It creates
+one operator-SSH-restricted host and stores local Terraform state under the
+ignored, root-only `config/keys/` directory. It does not create a public
+Infisical endpoint or move any secrets.
 
 ## Topology
 
