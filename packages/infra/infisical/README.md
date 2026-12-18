@@ -59,10 +59,10 @@ monitoring baseline before deployment.
    password, Redis password, and Restic repository password. The key fields in
    the samples are placeholders; replace every one. Use high-entropy hex for
    database and Redis passwords because the connection URLs use those values.
-3. Review image versions and digests. The example uses Infisical `v0.167.29`,
-   Postgres `16-alpine`, Redis `7.4-alpine`, and Restic `0.18.1`. Before
-   production, resolve and record immutable digests for all images and review
-   upgrade notes. Do not use `latest`.
+3. Review image versions and digests. The example pins Infisical `v0.167.29`,
+   Postgres `16-alpine`, Redis `7.4-alpine`, and Restic `0.20.0` to immutable
+   OCI manifest digests. When upgrading, review release notes and update each
+   version and digest together. Do not use `latest`.
 4. Set `SITE_URL` to the final HTTPS address before first administrator
    enrollment. The package binds to loopback. For initial setup, access the UI
    through an SSH tunnel or private VPN; do not open the port to the public
