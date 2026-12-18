@@ -1,0 +1,9 @@
+.env
+.backup.env
+.backup.lock
+state/
+backups/
+*.dump
+*.rdb
+*.tfstate
+*.tfstate.*
