@@ -136,6 +136,18 @@ def validate(args: argparse.Namespace) -> None:
         if not backup[key].strip():
             fail(f"{key} must not be empty")
 
+    generated_credentials = (
+        runtime["POSTGRES_PASSWORD"],
+        runtime["REDIS_PASSWORD"],
+        runtime["ENCRYPTION_KEY"],
+        runtime["AUTH_SECRET"],
+        backup["RESTIC_PASSWORD"],
+        backup["AWS_ACCESS_KEY_ID"],
+        backup["AWS_SECRET_ACCESS_KEY"],
+    )
+    if len(generated_credentials) != len(set(generated_credentials)):
+        fail("each database, service, encryption, authentication, and backup credential must be unique")
+
     print("Infisical configuration checks passed; secret values were not displayed.")
 
 
