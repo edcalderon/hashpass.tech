@@ -14,7 +14,7 @@ function endpoint(base: string): {url: URL; local: boolean} {
   if (url.username || url.password || url.search || url.hash) throw Error("invalid endpoint");
   const local = loopback(url.hostname);
   if (url.protocol !== "https:" && !(local && url.protocol === "http:")) throw Error("insecure endpoint");
-  url.pathname = url.pathname.replace(/\\/+$/, "") + "/chat/completions";
+  url.pathname = url.pathname.replace(/\/+$/, "") + "/chat/completions";
   return {url, local};
 }
 
