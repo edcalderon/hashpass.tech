@@ -14,6 +14,5 @@ terraform {
 }
 
 provider "ovh" {
-  endpoint       = "ovh-ca"
-  ovh_subsidiary = "ca"
+  endpoint = "ovh-ca"
 }
