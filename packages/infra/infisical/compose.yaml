@@ -1,0 +1,106 @@
+name: hashpass-infisical
+
+services:
+  infisical:
+    image: ${INFISICAL_IMAGE:?Set INFISICAL_IMAGE to a reviewed version or digest}
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY out of band}
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET out of band}
+      SITE_URL: ${SITE_URL:?Set the final HTTPS SITE_URL before enrollment}
+      DB_CONNECTION_URI: postgresql://${POSTGRES_USER:?Set POSTGRES_USER}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379
+    ports:
+      # Local-only by default. Use an approved VPN or reviewed TLS edge to reach it.
+      - "127.0.0.1:${INFISICAL_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [application, data]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  postgres:
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE to a reviewed version or digest}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks: [data]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  redis:
+    image: ${REDIS_IMAGE:?Set REDIS_IMAGE to a reviewed version or digest}
+    restart: unless-stopped
+    command:
+      - redis-server
+      - /usr/local/etc/redis/redis.conf
+      - --requirepass
+      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: [CMD-SHELL, "REDISCLI_AUTH=\"$${REDIS_PASSWORD}\" redis-cli --no-auth-warning ping >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [data]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  backup:
+    image: ${RESTIC_IMAGE:?Set RESTIC_IMAGE to a reviewed version or digest}
+    profiles: [backup]
+    entrypoint: [restic]
+    env_file: [./.backup.env]
+    environment:
+      RESTIC_CACHE_DIR: /tmp/restic-cache
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=64m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - redis-data:/redis:ro
+    networks: [backup-egress]
+
+volumes:
+  postgres-data:
+  redis-data:
+
+networks:
+  # Postgres and Redis have no host-published ports and are only on this network.
+  data:
+    internal: true
+  application:
+  # The backup container has outbound storage access, but cannot connect to the
+  # database network. PostgreSQL dumps reach it through a one-way stdin pipe.
+  backup-egress:
