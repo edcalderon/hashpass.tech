@@ -1,0 +1,128 @@
+---
+- name: Deploy the portable HASHPASS Infisical stack
+  hosts: infisical
+  become: true
+  gather_facts: false
+  vars:
+    infisical_install_dir: /opt/hashpass/infisical
+    infisical_package_dir: "{{ playbook_dir }}/.."
+    infisical_operator_env: "{{ lookup('env', 'INFISICAL_ENV_FILE') }}"
+    infisical_operator_backup_env: "{{ lookup('env', 'INFISICAL_BACKUP_ENV_FILE') }}"
+  tasks:
+    - name: Require operator-supplied private configuration paths
+      ansible.builtin.assert:
+        that:
+          - infisical_operator_env | length > 0
+          - infisical_operator_backup_env | length > 0
+        fail_msg: Set INFISICAL_ENV_FILE and INFISICAL_BACKUP_ENV_FILE to private local files.
+      no_log: true
+
+    - name: Create root-owned private install directory
+      ansible.builtin.file:
+        path: "{{ infisical_install_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Create private scripts directory
+      ansible.builtin.file:
+        path: "{{ infisical_install_dir }}/scripts"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Copy secret-free deployment files
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ infisical_install_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: "{{ infisical_package_dir }}/compose.yaml", dest: compose.yaml, mode: "0644" }
+        - { src: "{{ infisical_package_dir }}/redis.conf", dest: redis.conf, mode: "0644" }
+        - { src: "{{ infisical_package_dir }}/scripts/backup.sh", dest: scripts/backup.sh, mode: "0700" }
+        - { src: "{{ infisical_package_dir }}/scripts/validate-config.py", dest: scripts/validate-config.py, mode: "0700" }
+        - { src: "{{ infisical_package_dir }}/Makefile", dest: Makefile, mode: "0644" }
+
+    - name: Install backup systemd units without enabling them before repository initialization
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/etc/systemd/system/{{ item | basename }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - "{{ infisical_package_dir }}/systemd/hashpass-infisical-backup.service"
+        - "{{ infisical_package_dir }}/systemd/hashpass-infisical-backup.timer"
+      register: infisical_systemd_units
+
+    - name: Reload systemd unit definitions
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when: infisical_systemd_units.changed
+
+    - name: Install Infisical runtime environment without logging contents
+      ansible.builtin.copy:
+        src: "{{ infisical_operator_env }}"
+        dest: "{{ infisical_install_dir }}/.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Install independent backup environment without logging contents
+      ansible.builtin.copy:
+        src: "{{ infisical_operator_backup_env }}"
+        dest: "{{ infisical_install_dir }}/.backup.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Verify Docker Compose is available
+      ansible.builtin.command: docker compose version
+      changed_when: false
+
+    - name: Reject placeholder or weak configuration without displaying values
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ infisical_install_dir }}/scripts/validate-config.py"
+          - --env-file
+          - "{{ infisical_install_dir }}/.env"
+          - --backup-env-file
+          - "{{ infisical_install_dir }}/.backup.env"
+      changed_when: false
+      no_log: true
+
+    - name: Validate Compose configuration without printing resolved values
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --project-directory
+          - "{{ infisical_install_dir }}"
+          - --env-file
+          - "{{ infisical_install_dir }}/.env"
+          - config
+          - --quiet
+      changed_when: false
+      no_log: true
+
+    - name: Start the approved pinned Infisical stack
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --project-directory
+          - "{{ infisical_install_dir }}"
+          - --env-file
+          - "{{ infisical_install_dir }}/.env"
+          - up
+          - -d
+      register: infisical_compose_up
+      changed_when: "'Started' in infisical_compose_up.stdout or 'Created' in infisical_compose_up.stdout or 'Recreated' in infisical_compose_up.stdout"
+      no_log: true
