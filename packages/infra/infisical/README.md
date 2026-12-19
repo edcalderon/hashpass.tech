@@ -93,6 +93,14 @@ allowing access from changing or multiple networks. Infisical stays on host
 loopback; PostgreSQL and Redis have no host-published ports. Keep Infisical
 login, MFA, and machine-identity authorization as separate controls.
 
+Infisical sign-in uses locally managed accounts. Google and GitHub OAuth login
+are intentionally disabled: their client credentials are absent from the
+example and Compose environment, and `validate-config.py` rejects those OAuth
+login keys in the private runtime file. Re-enable a provider only after its
+ownership, callback URL, account recovery, and MFA policy are reviewed. This
+does not change the separate GitHub identity used by the planned Tailscale
+management path, or any future GitHub app connection for secret integrations.
+
 Use TLS 1.3 and Caddy's `x25519mlkem768` hybrid key exchange at the TLS edge.
 Caddy is pinned to Let's Encrypt to match the Route 53 CAA policy, which denies
 wildcard certificate issuance. Route 53 DNSSEC signing
