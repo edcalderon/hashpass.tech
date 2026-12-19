@@ -69,10 +69,11 @@ The deployment rendered this bootstrap to tmpfs and installed the runtime file
 on the encrypted volume with mode `0600`; values were not printed.
 
 The backup timer unit is not installed on the host yet. There is no configured
-backup destination, completed snapshot, or restore rehearsal. First
-administrator enrollment, MFA, signup closure, audit confirmation, and scoped
-machine identities also remain pending. Until those controls are verified,
-use synthetic fixtures only; do not add agent connector credentials.
+backup destination, completed snapshot, or restore rehearsal. One super-admin
+account exists and public signup is disabled, but the account's MFA is off and
+there are no audit settings or recorded audit events. No path-scoped workload
+identity has been verified. Until these controls are completed, use synthetic
+fixtures only; do not add agent connector credentials.
 
 ## Hostname and access policy
 
@@ -197,10 +198,10 @@ Deployment status and remaining setup:
    active in Caddy's validated config; the local OpenSSL 3.0 client cannot
    independently verify hybrid negotiation. DNSSEC and an outside-source
    negative test remain follow-up checks.
-5. Still required before testing secret CRUD: enroll the first administrator,
-   enable MFA, confirm signup is closed, verify audit events, then create a
-   development-only project and narrowly scoped test identity. Use only a
-   disposable sentinel value.
+5. A super-admin account exists and public signup is disabled. Before testing
+   secret CRUD, enable MFA for that account, configure and verify audit events,
+   then create a development-only project and narrowly scoped test identity.
+   Use only a disposable sentinel value.
 
 The hostname is publicly resolvable and the port-80 ACME challenge is public;
 the service UI/API is reachable only from the allowed HTTPS source range and
