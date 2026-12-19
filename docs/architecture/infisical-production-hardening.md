@@ -14,10 +14,11 @@ restrict HTTPS to that `/32`; Infisical stays on loopback and PostgreSQL/Redis
 have no host-published ports. Caddy's validated configuration enables
 `x25519mlkem768`; the available OpenSSL 3.0 client cannot independently verify
 hybrid negotiation. The backup timer is not installed, and backups, first-admin
-MFA, signup restriction, machine identities, and a restore rehearsal are not
-complete. The AWS development bootstrap at
-`hashpass/infisical/dev/server-bootstrap` must not be reused for production
-projects or workloads.
+MFA, audit logging, scoped machine identities, and a restore rehearsal are not
+complete. One super-admin account exists and public signup is disabled, but
+MFA is off and no audit settings/events are recorded. The AWS development
+bootstrap at `hashpass/infisical/dev/server-bootstrap` must not be reused for
+production projects or workloads.
 
 ## Scope and accepted platform risk
 
@@ -157,9 +158,8 @@ review must be recorded. It is not a claim of zero risk or formal certification.
 3. Start the pinned Infisical, PostgreSQL, and Redis images with unique
    bootstrap credentials stored in a private local file and independent
    recovery escrow.
-4. Create the first administrator over the verified private TLS path, enable
-   MFA, disable registration, and create scoped identities only after the
-   audit log is confirmed.
+4. One super-admin account exists and public signup is disabled. Enable MFA for
+   that account and verify audit events before creating scoped identities.
 5. Complete encrypted backup and isolated restore checks. Only then schedule
    the backup timer and approve migration of production secret families.
 
