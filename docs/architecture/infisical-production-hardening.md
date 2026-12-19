@@ -7,10 +7,15 @@ Docker/containerd state, and Infisical databases. OVH reports LUKS enabled,
 and both services require the mount before starting. The VM's 50 GB boot disk
 still has no verified at-rest encryption. A pinned SSH health check on
 2026-12-18 confirmed the loopback API returned HTTP 200 and PostgreSQL/Redis
-were healthy. TCP/22 is the only public listener. There is no public DNS record
-for `secrets.hashpass.tech`; the backup timer is not installed, and backups,
-first-admin MFA, signup restriction, HTTPS, machine identities, and a restore
-rehearsal are not complete. The AWS development bootstrap at
+were healthy. Route 53 now publishes the A and CAA records for
+`secrets.hashpass.tech`, and the pinned Caddy edge returns HTTP 200 with a
+valid certificate and TLS 1.3 from the approved operator `/32`. OVH and UFW
+restrict HTTPS to that `/32`; Infisical stays on loopback and PostgreSQL/Redis
+have no host-published ports. Caddy's validated configuration enables
+`x25519mlkem768`; the available OpenSSL 3.0 client cannot independently verify
+hybrid negotiation. The backup timer is not installed, and backups, first-admin
+MFA, signup restriction, machine identities, and a restore rehearsal are not
+complete. The AWS development bootstrap at
 `hashpass/infisical/dev/server-bootstrap` must not be reused for production
 projects or workloads.
 
@@ -19,8 +24,9 @@ projects or workloads.
 The current OVH VM is a single Debian 12 host in `BHS5`, with 2 vCPU, 4 GB RAM,
 50 GB local boot storage, a separate 10 GB LUKS-encrypted data volume, and
 shared Discovery capacity. The OVH security group now allows SSH from the
-operator `/32`, HTTP for ACME, and HTTPS from that same `/32`; Caddy is not
-deployed, so TCP/22 remains the only public listener. The host has no failover.
+operator `/32`, HTTP for ACME, and HTTPS from that same `/32`. Caddy serves
+HTTP redirects/ACME on port 80 and allowlisted HTTPS on port 443; SSH remains
+open on the operator `/32`. The host has no failover.
 OVH lists this family for test, development, and sandbox use. The owner has
 accepted this size for the initial MVP; that does not provide high
 availability, dedicated CPU, independent region recovery, or hardware-backed
@@ -78,27 +84,23 @@ formal audit.
   service account and mode `0600`.
 - Require HTTPS for every production browser and API path. The development
   exception is HTTP bound to `127.0.0.1` and accessed through the pinned SSH
-  tunnel only. The selected first-party hostname is
-  `secrets.hashpass.tech`; it has no Route 53 record yet. The public DNS name
-  does not make the UI private. An optional Caddy edge profile and a
-  Route 53 record/CAA adapter are prepared in `packages/infra/infisical`.
-  The OVH security-group update was applied on 2026-12-18; DNS, Caddy, and the
-  host-firewall edge rules are still inactive. Before activation, create the
-  DNS record and confirm the operator source `/32`. Port 80 is used for ACME
-  HTTP-01 and HTTPS redirects only; HTTPS is limited to the operator's public
-  IPv4 `/32` at the OVH security group, host firewall, and Caddy. Keep Infisical bound to
-  loopback. The current Caddy edge supports one static operator IPv4 `/32`;
-  establish a VPN before allowing changing or multiple sources. Use TLS 1.3
-  and enable `X25519MLKEM768` hybrid key exchange at the
-  terminator in line with [Infisical's self-hosted post-quantum
-  guidance](https://infisical.com/blog/post-quantum-advisories). Keep
-  Infisical authentication and MFA enabled behind the network filter.
-- Route 53 inventory on 2026-12-18 found 15 public hosted zones. None was
-  DNSSEC-signing, none had a CAA record, and no `secrets.*` or `vault.*` name
-  existed. `hashpass.tech` also had no public DS/DNSKEY records. Enable DNSSEC
-  signing for the selected zone and publish the matching DS record at its
-  registrar as a separately reviewed change. Add a CAA policy allowing only
-  the selected certificate authority and denying wildcard issuance. DNSSEC
+  tunnel only. The selected hostname `secrets.hashpass.tech` is live in Route
+  53 behind the Caddy edge. The public DNS name does not make the UI private.
+  Caddy and the host UFW were activated on 2026-12-18. Port 80 is used for
+  ACME HTTP-01 and HTTPS redirects only; HTTPS is limited to the operator's
+  public IPv4 `/32` at the OVH security group, host firewall, and Caddy. Keep
+  Infisical bound to loopback. The current Caddy edge supports one static
+  operator IPv4 `/32`; establish a VPN before allowing changing or multiple
+  sources. TLS 1.3 and `X25519MLKEM768` hybrid key exchange are configured; the
+  local OpenSSL 3.0 client cannot verify hybrid negotiation. Keep Infisical
+  authentication and MFA enabled behind the network filter. See
+  [Infisical's self-hosted post-quantum guidance](https://infisical.com/blog/post-quantum-advisories).
+- Route 53 inventory on 2026-12-18 found 15 public hosted zones and no DNSSEC
+  signing. At that time `hashpass.tech` had no public DS/DNSKEY records; the
+  new Infisical hostname now has an A record and a CAA policy allowing only
+  Let's Encrypt while denying wildcard issuance. Enable DNSSEC signing for the
+  selected zone and publish the matching DS record at its registrar as a
+  separately reviewed change. DNSSEC
   protects DNS response integrity and CAA limits certificate issuance; neither
   is an access-control mechanism.
 - Disable public registration after the first administrator is created.

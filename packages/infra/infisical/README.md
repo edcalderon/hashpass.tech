@@ -13,11 +13,16 @@ Redis stack is running. OVH classifies Discovery instances for test,
 development, and sandbox use; this single-node choice accepts shared-capacity
 and availability risk. The OVH security group now permits SSH from the
 operator workstation's `/32`, HTTP for ACME, and HTTPS from that same `/32`.
-The Caddy edge is not deployed, so the Infisical API still only listens on
-`127.0.0.1:8080`; TCP/22 is currently the only public listener. The API
-returned HTTP 200 over host loopback; PostgreSQL and Redis reported healthy.
+The Route 53 A and CAA records and Caddy HTTPS edge are active. From the
+approved operator `/32`, `https://secrets.hashpass.tech/api/status` returned
+HTTP 200 with a verified certificate and TLS 1.3; HTTP redirects to HTTPS.
+The host UFW and OVH security group both restrict TCP/443 to that `/32`, while
+TCP/80 is open for ACME and redirects. Infisical remains bound to
+`127.0.0.1:8080`; PostgreSQL and Redis have no host-published ports. Caddy's
+validated configuration enables `x25519mlkem768` with `x25519` fallback. The
+available OpenSSL 3.0 client cannot independently verify hybrid negotiation.
 CIG Infisical and the AWS development bootstrap remain in service during
-migration. This verifies service health, not readiness for agent secrets.
+migration. This verifies the endpoint, not readiness for agent secrets.
 
 A private Tailscale management path is prepared in [`tailscale/`](tailscale/README.md)
 with an Ansible client installer. It has not been installed or enrolled on the
@@ -26,15 +31,13 @@ VM; no Tailscale identity or access policy is verified. Keep the current SSH
 console recovery all work. Tailscale provides administration connectivity; it
 does not replace encrypted off-host backups.
 
-The `hashpass.tech` public hosted zone is in Route 53. An inventory of the 15
-owned Route 53 zones found no `secrets.*` or `vault.*` records. Route 53
-reports DNSSEC signing disabled across those zones; `hashpass.tech` has no
-public DS/DNSKEY records and no CAA record. The chosen hostname is
-`secrets.hashpass.tech` because it matches the existing first-party domain;
-the name itself provides no access control. It has no DNS record yet.
-Route 53 DNSSEC signing and a restrictive CAA policy are follow-up DNS
-protections, not substitutes for HTTPS, network restriction, MFA, or
-Infisical authorization.
+The `hashpass.tech` public hosted zone is in Route 53. The A record for
+`secrets.hashpass.tech` points to the OVH VM, and its CAA policy allows
+Let's Encrypt while denying wildcard certificates. Route 53 DNSSEC signing
+remains disabled; the zone has no public DS/DNSKEY record. The hostname matches
+the existing first-party domain, but the name itself provides no access
+control. DNSSEC is a follow-up protection, not a substitute for HTTPS, network
+restriction, MFA, or Infisical authorization.
 
 A 10 GB OVH Block Storage volume is attached with OVH-managed LUKS encryption
 enabled. The runtime environment, Docker data root, containerd data root, and
@@ -52,9 +55,9 @@ backups, and an isolated restore rehearsal have passed. See the
 The supported OVH Public Cloud adapter is in [`ovh/`](ovh/README.md). It manages
 the `d2-4` host in `BHS5`, an operator SSH key, a LUKS-encrypted data volume,
 and a security group. The live group allows SSH from the operator `/32`, TCP/80
-for ACME, and TCP/443 from that same `/32`. This security-group-only plan was
-applied on 2026-12-18; it did not
-deploy Caddy, open the host firewall, publish DNS, or expose Infisical.
+for ACME, and TCP/443 from that same `/32`. The Caddy edge, matching UFW rules,
+and Route 53 A/CAA records were applied on 2026-12-18. Infisical is reachable
+only through the allowlisted HTTPS edge and still listens on loopback.
 Terraform state is stored under the ignored, mode-`0600` `config/keys/`
 directory. No production secrets were moved.
 
@@ -62,27 +65,23 @@ The initial development runtime and recovery keys are generated and stored in
 AWS Secrets Manager at `hashpass/infisical/dev/server-bootstrap`, encrypted
 with the AWS-managed Secrets Manager KMS key. The secret contains only
 development bootstrap material and must not be reused by production workloads.
-After the HTTPS hostname and access route are approved, use
-`scripts/render-dev-env.py` to write a mode-`0600` local env file without
-printing its values.
+The deployment rendered this bootstrap to tmpfs and installed the runtime file
+on the encrypted volume with mode `0600`; values were not printed.
 
 The backup timer unit is not installed on the host yet. There is no configured
-backup destination, no completed snapshot, and no restore rehearsal. First
-administrator enrollment, MFA, signup closure, and scoped machine identities
-also remain pending. Until the approved HTTPS path and these basic access
-controls exist, use synthetic fixtures only; do not add agent connector
-credentials yet.
+backup destination, completed snapshot, or restore rehearsal. First
+administrator enrollment, MFA, signup closure, audit confirmation, and scoped
+machine identities also remain pending. Until those controls are verified,
+use synthetic fixtures only; do not add agent connector credentials.
 
 ## Hostname and access policy
 
-Use `https://secrets.hashpass.tech` for the owned service. The Route 53 public
-hosted zone is active, but this name currently has no DNS record. A public DNS
-record does not make the service private. The current edge supports one static
-operator IPv4 `/32`; use a VPN before allowing access from changing or multiple
-networks. Activate the route only after the OVH network filter is installed,
-keep Infisical on host loopback, and restrict HTTPS in both the OVH security
-group and host firewall. Keep Infisical's own login, MFA, and machine-identity
-authorization enabled as separate controls. Do not expose PostgreSQL or Redis.
+Use `https://secrets.hashpass.tech` for the owned service. The Route 53 name
+and HTTPS edge are active. Public DNS does not make the service open: OVH,
+UFW, and Caddy restrict HTTPS to one operator IPv4 `/32`. Use a VPN before
+allowing access from changing or multiple networks. Infisical stays on host
+loopback; PostgreSQL and Redis have no host-published ports. Keep Infisical
+login, MFA, and machine-identity authorization as separate controls.
 
 Use TLS 1.3 and Caddy's `x25519mlkem768` hybrid key exchange at the TLS edge.
 Caddy is pinned to Let's Encrypt to match the Route 53 CAA policy, which denies
@@ -167,14 +166,13 @@ at rest and does not replace host access controls or boot-disk encryption.
 
 ## Route 53 and HTTPS access
 
-The selected host is `secrets.hashpass.tech`. The hostname currently has no
-DNS record; the API remains loopback-only. The provider-neutral Compose package
-includes an optional pinned Caddy edge profile. Caddy proxies to Infisical over
-the private Compose network, requires TLS 1.3 with `x25519mlkem768`, pins
+The selected host is `secrets.hashpass.tech`; its A and CAA records are live,
+and the API remains loopback-only behind the pinned Caddy edge. Caddy proxies
+over the private Compose network, requires TLS 1.3 with `x25519mlkem768`, pins
 Let's Encrypt as its issuer, and allows the approved operator IPv4 `/32`. The
 OVH security group and UFW apply the same source restriction to TCP/443. TCP/80
-is open for ACME HTTP-01 and Caddy's HTTPS redirect only; it does not proxy
-Infisical content. PostgreSQL and Redis remain unexposed.
+is open for ACME HTTP-01 and HTTPS redirects only; PostgreSQL and Redis remain
+unexposed.
 
 DNS is managed separately in [`dns/route53/`](dns/route53/README.md). That
 adapter manages only the `secrets.hashpass.tech` A record and a CAA policy for
@@ -184,28 +182,25 @@ disabled, and the domain is not listed under Route 53 Domains; confirm the
 registrar before setting the DS record. Do not treat DNSSEC or CAA as a
 replacement for the network allowlist or Infisical authentication.
 
-Deployment order:
+Deployment status and remaining setup:
 
-1. Confirm the existing operator IPv4 `/32` is still current (or establish a
-   VPN before changing it). The OVH security group has already been updated:
-   TCP/22 is restricted to that `/32`, TCP/80 is for ACME/redirect, and
-   TCP/443 is restricted to the same `/32`. Caddy and the host-firewall edge
-   rules are still off.
-2. Review the Route 53 plan and create the A/CAA records with
-   `scripts/terraform-route53.py`. Do not copy the expected AWS account ID into
-   `.tfvars`, documentation, or command output.
-3. Generate the development env file with
-   `--site-url https://secrets.hashpass.tech --edge-allowed-cidr <approved-ip>/32`.
-   The local command reads the development bootstrap from AWS Secrets Manager
-   and writes values only to a mode-`0600` file; do not print or commit it.
-4. After DNS is in place, set `INFISICAL_ENABLE_TLS_EDGE=true` and the same
-   `INFISICAL_EDGE_ALLOWED_CIDR` for Ansible. It opens matching UFW rules,
-   validates the Caddy allowlist against the runtime env, and starts Compose
-   with `--profile edge`. Keep this flag false until the DNS record resolves
-   correctly and the operator `/32` is confirmed.
-5. Verify the certificate and TLS handshake from the approved source and
-   confirm the hostname is blocked from an unapproved source. Then enroll the
-   administrator, enable MFA, close public signup, and confirm audit events.
+1. The existing operator `/32` was confirmed against the OVH security group.
+   SSH remains open on that `/32`; HTTP is reserved for ACME/redirect, and
+   HTTPS is allowlisted at OVH, UFW, and Caddy.
+2. Route 53 A/CAA records are published and resolve to the OVH host. The
+   expected AWS account was checked privately against the `hashpass` profile.
+3. The development bootstrap was rendered to tmpfs and deployed with
+   `SITE_URL=https://secrets.hashpass.tech`; no values were printed.
+4. The Caddy edge is active. TLS 1.3, certificate validation, HTTP redirect,
+   Infisical API health, loopback binding, and unexposed database/cache ports
+   were verified from the approved source. The configured hybrid group is
+   active in Caddy's validated config; the local OpenSSL 3.0 client cannot
+   independently verify hybrid negotiation. DNSSEC and an outside-source
+   negative test remain follow-up checks.
+5. Still required before testing secret CRUD: enroll the first administrator,
+   enable MFA, confirm signup is closed, verify audit events, then create a
+   development-only project and narrowly scoped test identity. Use only a
+   disposable sentinel value.
 
 The hostname is publicly resolvable and the port-80 ACME challenge is public;
 the service UI/API is reachable only from the allowed HTTPS source range and

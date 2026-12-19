@@ -25,16 +25,19 @@ encrypted backups, and an isolated restore rehearsal are verified. The listed
 baseline is about CA$22.10/month before VAT and backup storage (compute, public
 IPv4, and encrypted block storage); see the [OVH Canada price list](https://www.ovhcloud.com/en-ca/public-cloud/prices/).
 
-The preferred hostname is `secrets.hashpass.tech`, using the existing Route 53
-public hosted zone. A 2026-12-18 read-only inventory found 15 Route 53 zones,
-no existing `secrets.*`/`vault.*` records, no CAA records, and DNSSEC signing
-disabled across the zones. `secrets.hashpass.tech` has no public DNS record or
-TLS route yet. The Infisical API is healthy only on host loopback; TCP/22 is
-the only public listener. Do not publish DNS until an HTTPS reverse proxy,
-source allowlist/VPN, and Infisical authentication/MFA are configured. The
-hostname does not provide privacy by itself. Enable Route 53 DNSSEC signing
-and a CAA policy for the chosen certificate authority as separate DNS controls;
-neither replaces private routing or application authorization.
+The selected hostname is `secrets.hashpass.tech`, using the existing Route 53
+public hosted zone. The initial 2026-12-18 inventory found 15 zones and no
+existing `secrets.*`/`vault.*` records or CAA policies; DNSSEC signing was
+disabled across the zones. The Infisical A and CAA records are now published,
+and a pinned Caddy edge serves verified HTTPS with TLS 1.3 from the approved
+operator `/32`. OVH and UFW restrict port 443 to that source. Infisical remains
+bound to host loopback and PostgreSQL/Redis have no host-published ports. The
+hostname does not provide privacy by itself. DNSSEC signing and registrar DS
+publication remain follow-up work; neither DNSSEC nor CAA replaces private
+routing or application authorization. The instance remains development-only:
+first-admin MFA, signup closure, audit confirmation, scoped identities, and
+backup/restore checks are unfinished, so no real agent or production values
+belong there yet.
 
 AWS Secrets Manager and CIG Infisical remain in use during a staged migration.
 They are compatibility sources until each consumer has been moved, validated,
