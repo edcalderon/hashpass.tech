@@ -75,6 +75,18 @@ def validate_image(name: str, value: str) -> None:
 
 def validate(args: argparse.Namespace) -> None:
     runtime = read_env(args.env_file, ".env")
+    disabled_oauth_login_keys = {
+        "CLIENT_ID_GOOGLE_LOGIN",
+        "CLIENT_SECRET_GOOGLE_LOGIN",
+        "CLIENT_ID_GITHUB_LOGIN",
+        "CLIENT_SECRET_GITHUB_LOGIN",
+    }
+    if disabled_oauth_login_keys.intersection(runtime):
+        fail(
+            "Google and GitHub OAuth login settings are disabled; "
+            "remove their keys from .env"
+        )
+
     backup = None
     if not args.development_bootstrap:
         backup = read_env(args.backup_env_file, ".backup.env")
