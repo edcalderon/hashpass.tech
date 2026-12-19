@@ -19,6 +19,13 @@ returned HTTP 200 over host loopback; PostgreSQL and Redis reported healthy.
 CIG Infisical and the AWS development bootstrap remain in service during
 migration. This verifies service health, not readiness for agent secrets.
 
+A private Tailscale management path is prepared in [`tailscale/`](tailscale/README.md)
+with an Ansible client installer. It has not been installed or enrolled on the
+VM; no Tailscale identity or access policy is verified. Keep the current SSH
+`/32` rule until restricted tailnet access, post-reboot connectivity, and OVH
+console recovery all work. Tailscale provides administration connectivity; it
+does not replace encrypted off-host backups.
+
 The `hashpass.tech` public hosted zone is in Route 53. An inventory of the 15
 owned Route 53 zones found no `secrets.*` or `vault.*` records. Route 53
 reports DNSSEC signing disabled across those zones; `hashpass.tech` has no
@@ -204,6 +211,12 @@ The hostname is publicly resolvable and the port-80 ACME challenge is public;
 the service UI/API is reachable only from the allowed HTTPS source range and
 still requires Infisical authentication. If access must work from changing or
 multiple networks, establish a VPN before widening the allowlist.
+
+For this planned private management path, use the `edcaldero` GitHub identity
+with a reviewed, least-privilege Tailscale policy. Keep Infisical loopback-
+bound and access it through an SSH local forward. Do not remove public SSH
+until the procedure in [`tailscale/`](tailscale/README.md) passes from a
+separate client and after a reboot.
 
 1. For the development-first deployment, use an authenticated SSH tunnel to
    the host's loopback-bound port. Load the private AWS expected-account ID
