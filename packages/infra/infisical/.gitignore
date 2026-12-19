@@ -1,4 +1,5 @@
 .env
+.smtp.env
 .backup.env
 .backup.lock
 state/

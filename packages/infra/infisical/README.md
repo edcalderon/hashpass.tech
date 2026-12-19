@@ -24,12 +24,21 @@ available OpenSSL 3.0 client cannot independently verify hybrid negotiation.
 CIG Infisical and the AWS development bootstrap remain in service during
 migration. This verifies the endpoint, not readiness for agent secrets.
 
-A private Tailscale management path is prepared in [`tailscale/`](tailscale/README.md)
-with an Ansible client installer. It has not been installed or enrolled on the
-VM; no Tailscale identity or access policy is verified. Keep the current SSH
-`/32` rule until restricted tailnet access, post-reboot connectivity, and OVH
-console recovery all work. Tailscale provides administration connectivity; it
-does not replace encrypted off-host backups.
+A private Tailscale management path is documented in
+[`tailscale/`](tailscale/README.md). Tailscale is installed on the workstation
+and VM. The workstation node is online, but its intended tailnet identity and
+policy have not been confirmed. The VM is waiting for sign-in. Keep the current
+SSH `/32` rule until restricted tailnet access, post-reboot connectivity, and
+OVH console recovery all work. Tailscale provides administration connectivity;
+it does not replace encrypted off-host backups.
+
+Outbound SMTP is configured on the owned Infisical instance using the approved
+no-reply mailbox. DNS identifies the configured mail host as an MX target for
+the sender domain, STARTTLS certificate validation and SMTP authentication
+both pass, and the API returned HTTP 200 after the service was recreated. No
+message was sent. The password is held separately in `.smtp.env` as a
+root-owned mode `0600` file on the encrypted volume; it is not committed or
+stored inside Infisical.
 
 The `hashpass.tech` public hosted zone is in Route 53. The A record for
 `secrets.hashpass.tech` points to the OVH VM, and its CAA policy allows
@@ -147,6 +156,22 @@ baseline. For OVH, Terraform creates the encrypted data volume; the included
 and installs fail-closed service dependencies. Boot-volume encryption,
 VPN/TLS edge, DNS, monitoring, and backup storage remain separate operations.
 
+## Outbound SMTP
+
+Infisical reads SMTP settings from a separate `.smtp.env` file. Set
+`INFISICAL_SMTP_ENV_FILE` to a private local file following
+[`.smtp.env.example`](.smtp.env.example) when deploying. Ansible transfers it
+with task output suppressed and stores it as root-owned mode `0600` on the
+encrypted data volume. Compose injects it only into the Infisical service. If
+SMTP is not configured, Ansible creates an empty mode `0600` file so the stack
+still validates. Do not commit `.smtp.env` or store Infisical's own SMTP
+bootstrap credentials inside Infisical; startup and recovery must not depend
+on the service being able to retrieve its own mail password.
+
+Use port 587 with STARTTLS required, certificate verification enabled, and a
+sender address authorized for the authenticated mailbox. Never disable TLS
+verification to work around a certificate or SMTP error.
+
 ## OVH encrypted data-volume setup
 
 1. Apply the OVH Terraform adapter and verify
@@ -208,7 +233,7 @@ the service UI/API is reachable only from the allowed HTTPS source range and
 still requires Infisical authentication. If access must work from changing or
 multiple networks, establish a VPN before widening the allowlist.
 
-For this planned private management path, use the `edcaldero` GitHub identity
+For this planned private management path, use the `edcalderon` GitHub identity
 with a reviewed, least-privilege Tailscale policy. Keep Infisical loopback-
 bound and access it through an SSH local forward. Do not remove public SSH
 until the procedure in [`tailscale/`](tailscale/README.md) passes from a

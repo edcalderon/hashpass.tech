@@ -20,6 +20,19 @@ MFA is off and no audit settings/events are recorded. The AWS development
 bootstrap at `hashpass/infisical/dev/server-bootstrap` must not be reused for
 production projects or workloads.
 
+Tailscale 1.106.6 is installed on the workstation and VM. The workstation is
+online with its existing profile; its tailnet policy is not yet confirmed as
+the intended one. The VM's sign-in request is pending policy review. Keep the
+restricted public SSH path enabled until the intended ACL is confirmed and
+Tailscale access succeeds from a separate client after reboot.
+
+Outbound SMTP is now configured for development. DNS confirms the configured
+mail host is an MX target for the sender domain; STARTTLS certificate
+validation and SMTP authentication passed. No test email was sent. The
+credential is isolated in `.smtp.env`, installed root-owned with mode `0600`
+on the encrypted data volume, and kept outside Infisical as a bootstrap
+dependency. Do not copy it into Git, CI, Terraform state, or Infisical.
+
 ## Scope and accepted platform risk
 
 The current OVH VM is a single Debian 12 host in `BHS5`, with 2 vCPU, 4 GB RAM,
@@ -48,7 +61,7 @@ formal audit.
   SSH at both OVH security-group and host-firewall layers, and keep Docker
   daemon access limited to the service operator.
 - Use Tailscale as a secondary private administration path. Authenticate the
-  operator through the `edcaldero` GitHub identity, tag the server, and review
+  operator through the `edcalderon` GitHub identity, tag the server, and review
   the full tailnet policy before enrollment. Require explicit access from
   admin devices to the tagged VM on TCP/22; remove any default allow-all rule
   while preserving other required tailnet access. Keep node-key expiry enabled.
@@ -150,7 +163,7 @@ review must be recorded. It is not a claim of zero risk or formal certification.
 1. Verify the SSH host fingerprint, apply the host baseline, verify encryption
    for the boot and data disks, and confirm that only intended inbound ports
    are reachable. Install the Tailscale client with the dedicated Ansible
-   playbook, enroll through the `edcaldero` GitHub identity, and verify private
+   playbook, enroll through the `edcalderon` GitHub identity, and verify private
    access and console recovery before reducing public SSH.
 2. Set the approved Infisical hostname and private access path; validate TLS
    version, certificate chain, and hybrid key exchange from an external test

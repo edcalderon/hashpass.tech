@@ -1,8 +1,11 @@
 # Tailscale private administration path
 
-**Status:** Prepared, not installed or enrolled on the VM. The existing public
-SSH rule remains in place. No Tailscale port has been opened in the OVH
-security group, and no firewall rule has been removed.
+**Status:** Tailscale 1.106.6 is installed on the workstation and OVH VM. The
+workstation node is online, but the intended account and tailnet policy have
+not been confirmed. The VM daemon is running and waiting for sign-in. The VM's
+Ed25519 host fingerprint was checked against the pinned known-hosts file. The
+existing public SSH rule remains in place. No Tailscale port has been opened
+in the OVH security group, and no firewall rule has been removed.
 
 Tailscale is a secondary private management path for the Infisical VM. It is
 not the backup destination: database and Infisical backups must still go to an
@@ -10,7 +13,7 @@ independent encrypted repository and pass a restore rehearsal.
 
 ## Identity and policy
 
-Use the Tailscale identity authenticated through the `edcaldero` GitHub
+Use the Tailscale identity authenticated through the `edcalderon` GitHub
 account. Tailscale's GitHub integration authenticates the user to a tailnet;
 it does not grant access to the GitHub repository. If this account already
 uses a different identity provider for its tailnet, verify the active tailnet
@@ -33,7 +36,7 @@ admin console before connecting the host.
 
 The repository does not store Tailscale auth keys or node keys. Use the
 interactive sign-in URL from the VM and authenticate with GitHub as
-`edcaldero`, then assign the server tag in the admin console. Tagged servers
+`edcalderon`, then assign the server tag in the admin console. Tagged servers
 may have node-key expiry disabled by default; explicitly review that setting
 after tagging. Keep expiry enabled while public SSH remains available and
 schedule reauthentication. Do not create a reusable pre-authentication key
@@ -59,7 +62,7 @@ Connect to the VM through the already verified SSH path and run:
 sudo tailscale up
 ```
 
-Open the one-time URL printed by Tailscale, sign in with the `edcaldero`
+Open the one-time URL printed by Tailscale, sign in with the `edcalderon`
 GitHub account, and select the intended tailnet. Confirm the device identity
 and apply `tag:infisical` in the admin console. Do not paste the sign-in URL,
 node key, or auth key into GitHub, this repository, or chat.

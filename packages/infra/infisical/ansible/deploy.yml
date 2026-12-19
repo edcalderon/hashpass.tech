@@ -9,6 +9,7 @@
     infisical_runtime_dir: "{{ infisical_data_dir }}/runtime"
     infisical_package_dir: "{{ playbook_dir }}/.."
     infisical_operator_env: "{{ lookup('env', 'INFISICAL_ENV_FILE') }}"
+    infisical_operator_smtp_env: "{{ lookup('env', 'INFISICAL_SMTP_ENV_FILE') }}"
     infisical_operator_backup_env: "{{ lookup('env', 'INFISICAL_BACKUP_ENV_FILE') }}"
     infisical_development_only: "{{ lookup('env', 'INFISICAL_DEVELOPMENT_ONLY') | default('false', true) | bool }}"
     infisical_tls_edge_enabled: "{{ lookup('env', 'INFISICAL_ENABLE_TLS_EDGE') | default('false', true) | bool }}"
@@ -127,6 +128,43 @@
       ansible.builtin.file:
         path: "{{ infisical_install_dir }}/.env"
         src: "{{ infisical_runtime_dir }}/.env"
+        state: link
+        force: true
+        owner: root
+        group: root
+
+    - name: Install SMTP runtime environment without logging contents
+      ansible.builtin.copy:
+        src: "{{ infisical_operator_smtp_env }}"
+        dest: "{{ infisical_runtime_dir }}/.smtp.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when: infisical_operator_smtp_env | length > 0
+
+    - name: Check for an existing private SMTP environment
+      ansible.builtin.stat:
+        path: "{{ infisical_runtime_dir }}/.smtp.env"
+      register: infisical_smtp_env_stat
+      when: infisical_operator_smtp_env | length == 0
+
+    - name: Create empty private SMTP environment when SMTP is not configured
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ infisical_runtime_dir }}/.smtp.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when:
+        - infisical_operator_smtp_env | length == 0
+        - not infisical_smtp_env_stat.stat.exists
+
+    - name: Link SMTP environment path to encrypted storage
+      ansible.builtin.file:
+        path: "{{ infisical_install_dir }}/.smtp.env"
+        src: "{{ infisical_runtime_dir }}/.smtp.env"
         state: link
         force: true
         owner: root

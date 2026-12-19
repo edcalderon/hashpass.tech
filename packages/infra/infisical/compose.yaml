@@ -37,6 +37,10 @@ services:
     image: ${INFISICAL_IMAGE:?Set INFISICAL_IMAGE to a reviewed version or digest}
     restart: unless-stopped
     init: true
+    env_file:
+      # SMTP is a bootstrap dependency and lives outside Infisical itself.
+      # The deployment playbook creates this root-only file on encrypted storage.
+      - ./.smtp.env
     environment:
       NODE_ENV: production
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY out of band}

@@ -3,6 +3,23 @@
 **Status:** Accepted direction; implementation and migration are in progress.
 Tracked under [issue #644](https://github.com/hashpass-tech/hashpass.tech/issues/644).
 
+## Current deployment — 2026-12-19
+
+The owned Infisical development stack is running on the OVH `d2-4` host behind
+the allowlisted HTTPS edge. The application, database, and cache remain
+development-only. Tailscale is installed on the workstation and VM; the VM's
+interactive sign-in is pending tailnet policy review, so the existing
+restricted SSH path remains enabled. No production or customer secrets have
+been migrated.
+
+Outbound SMTP is configured using the approved no-reply mailbox. The mail host
+was verified against the sender domain's MX records, its STARTTLS certificate
+validated, and SMTP authentication succeeded. No test message was sent. Its
+credential is a bootstrap secret stored separately from Infisical in a
+root-owned mode `0600` runtime file on the encrypted OVH data volume. It is not
+committed or placed in Infisical: the secrets service must not depend on itself
+to retrieve a credential needed for startup and recovery.
+
 ## Decision
 
 HASHPASS will operate a dedicated, self-hosted Infisical instance as the
@@ -65,6 +82,10 @@ authorize moving, rotating, or deleting any production credential.
 - Keep the management UI private. Expose service APIs only through a reviewed
   private/authenticated network path; the portable package binds to loopback
   by default.
+- Keep SMTP bootstrap credentials outside Infisical and on encrypted storage
+  with root-only mode `0600`. Require STARTTLS and certificate validation; use
+  a sender authorized for its SMTP account. Never weaken TLS checks to work
+  around a provider or certificate error.
 - Do not put secret values in Git, IaC state, issue/PR content, CI artifacts,
   screenshots, or deployment logs. Track names/locations and validation
   evidence without values.

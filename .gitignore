@@ -69,6 +69,7 @@ tfplan
 .env.gcloud
 **/.env*
 !**/.env.example
+packages/infra/infisical/.smtp.env
 config/private-gcloud.json
 config/hashpass-eas.json
 infrastructure/terraform/gcp/gcp-credentials.json
