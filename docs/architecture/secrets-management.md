@@ -35,9 +35,9 @@ bound to host loopback and PostgreSQL/Redis have no host-published ports. The
 hostname does not provide privacy by itself. DNSSEC signing and registrar DS
 publication remain follow-up work; neither DNSSEC nor CAA replaces private
 routing or application authorization. The instance remains development-only:
-first-admin MFA, signup closure, audit confirmation, scoped identities, and
-backup/restore checks are unfinished, so no real agent or production values
-belong there yet.
+public signup is disabled, but its existing super-admin has not enabled MFA;
+there are no recorded audit events, and scoped identities and backup/restore
+checks remain unfinished. No real agent or production values belong there yet.
 
 AWS Secrets Manager and CIG Infisical remain in use during a staged migration.
 They are compatibility sources until each consumer has been moved, validated,
