@@ -11,12 +11,13 @@ The owner approved the OVH `d2-4` as the initial size. The Debian 12 host is
 provisioned and hardened, and the development-only Infisical, PostgreSQL, and
 Redis stack is running. OVH classifies Discovery instances for test,
 development, and sandbox use; this single-node choice accepts shared-capacity
-and availability risk. Its security group permits SSH only from the operator
-workstation's `/32`. The Infisical API returned HTTP 200 over host loopback;
-PostgreSQL and Redis reported healthy. TCP/22 is the only public listener, and
-Infisical is bound to `127.0.0.1:8080`. CIG Infisical and the AWS development
-bootstrap remain in service during migration. This verifies service health,
-not readiness for agent secrets.
+and availability risk. The OVH security group now permits SSH from the
+operator workstation's `/32`, HTTP for ACME, and HTTPS from that same `/32`.
+The Caddy edge is not deployed, so the Infisical API still only listens on
+`127.0.0.1:8080`; TCP/22 is currently the only public listener. The API
+returned HTTP 200 over host loopback; PostgreSQL and Redis reported healthy.
+CIG Infisical and the AWS development bootstrap remain in service during
+migration. This verifies service health, not readiness for agent secrets.
 
 The `hashpass.tech` public hosted zone is in Route 53. An inventory of the 15
 owned Route 53 zones found no `secrets.*` or `vault.*` records. Route 53
@@ -43,11 +44,12 @@ backups, and an isolated restore rehearsal have passed. See the
 
 The supported OVH Public Cloud adapter is in [`ovh/`](ovh/README.md). It manages
 the `d2-4` host in `BHS5`, an operator SSH key, a LUKS-encrypted data volume,
-and a security group. The live group currently allows SSH only; the reviewed
-Terraform source prepares TCP/80 for ACME and TCP/443 from the operator `/32`,
-but that plan has not been applied. Terraform state is stored under the ignored,
-mode-`0600` `config/keys/` directory. This bootstrap did not create a public
-Infisical endpoint or move production secrets.
+and a security group. The live group allows SSH from the operator `/32`, TCP/80
+for ACME, and TCP/443 from that same `/32`. This security-group-only plan was
+applied on 2026-12-18; it did not
+deploy Caddy, open the host firewall, publish DNS, or expose Infisical.
+Terraform state is stored under the ignored, mode-`0600` `config/keys/`
+directory. No production secrets were moved.
 
 The initial development runtime and recovery keys are generated and stored in
 AWS Secrets Manager at `hashpass/infisical/dev/server-bootstrap`, encrypted
@@ -177,10 +179,11 @@ replacement for the network allowlist or Infisical authentication.
 
 Deployment order:
 
-1. Confirm the fixed operator IPv4 `/32` (or establish the VPN first), then
-   review and apply the OVH Terraform plan. It keeps TCP/22 on the operator
-   `/32`, opens TCP/80 for ACME/redirect, and permits TCP/443 only from that
-   same `/32`.
+1. Confirm the existing operator IPv4 `/32` is still current (or establish a
+   VPN before changing it). The OVH security group has already been updated:
+   TCP/22 is restricted to that `/32`, TCP/80 is for ACME/redirect, and
+   TCP/443 is restricted to the same `/32`. Caddy and the host-firewall edge
+   rules are still off.
 2. Review the Route 53 plan and create the A/CAA records with
    `scripts/terraform-route53.py`. Do not copy the expected AWS account ID into
    `.tfvars`, documentation, or command output.
@@ -188,11 +191,11 @@ Deployment order:
    `--site-url https://secrets.hashpass.tech --edge-allowed-cidr <approved-ip>/32`.
    The local command reads the development bootstrap from AWS Secrets Manager
    and writes values only to a mode-`0600` file; do not print or commit it.
-4. Set `INFISICAL_ENABLE_TLS_EDGE=true` and the same
+4. After DNS is in place, set `INFISICAL_ENABLE_TLS_EDGE=true` and the same
    `INFISICAL_EDGE_ALLOWED_CIDR` for Ansible. It opens matching UFW rules,
    validates the Caddy allowlist against the runtime env, and starts Compose
-   with `--profile edge`. Keep this flag false until DNS and the OVH security
-   group are in place.
+   with `--profile edge`. Keep this flag false until the DNS record resolves
+   correctly and the operator `/32` is confirmed.
 5. Verify the certificate and TLS handshake from the approved source and
    confirm the hostname is blocked from an unapproved source. Then enroll the
    administrator, enable MFA, close public signup, and confirm audit events.

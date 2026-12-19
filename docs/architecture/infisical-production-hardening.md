@@ -18,7 +18,9 @@ projects or workloads.
 
 The current OVH VM is a single Debian 12 host in `BHS5`, with 2 vCPU, 4 GB RAM,
 50 GB local boot storage, a separate 10 GB LUKS-encrypted data volume, and
-shared Discovery capacity. It has one SSH-only security group and no failover.
+shared Discovery capacity. The OVH security group now allows SSH from the
+operator `/32`, HTTP for ACME, and HTTPS from that same `/32`; Caddy is not
+deployed, so TCP/22 remains the only public listener. The host has no failover.
 OVH lists this family for test, development, and sandbox use. The owner has
 accepted this size for the initial MVP; that does not provide high
 availability, dedicated CPU, independent region recovery, or hardware-backed
@@ -42,8 +44,8 @@ formal audit.
   audit logging, time synchronization, and persistent bounded system logs.
   Confirm update and reboot alerts reach an operator.
 - Use default-deny inbound filtering. Keep Infisical, PostgreSQL, and Redis
-  off public interfaces. Permit only SSH from the management source and the
-  approved TLS ingress from the operator source or VPN.
+  off public interfaces. Permit SSH only from the management source, HTTP only
+  for ACME validation, and HTTPS from the operator source or VPN.
 - Keep the Infisical `.env`, database and Redis volumes, Docker state, and
   containerd state on the OVH-managed LUKS data volume. Require the mount
   before Docker/containerd start. The current boot disk has no verified
@@ -71,11 +73,12 @@ formal audit.
   tunnel only. The selected first-party hostname is
   `secrets.hashpass.tech`; it has no Route 53 record yet. The public DNS name
   does not make the UI private. An optional Caddy edge profile and a
-  Route 53 record/CAA adapter are prepared in `packages/infra/infisical`, but
-  neither has been applied. Before activation, create the DNS record and review
-  the OVH security-group plan. Port 80 is used for ACME HTTP-01 and HTTPS
-  redirects only; HTTPS is limited to the operator's public IPv4 `/32` at the
-  OVH security group, host firewall, and Caddy. Keep Infisical bound to
+  Route 53 record/CAA adapter are prepared in `packages/infra/infisical`.
+  The OVH security-group update was applied on 2026-12-18; DNS, Caddy, and the
+  host-firewall edge rules are still inactive. Before activation, create the
+  DNS record and confirm the operator source `/32`. Port 80 is used for ACME
+  HTTP-01 and HTTPS redirects only; HTTPS is limited to the operator's public
+  IPv4 `/32` at the OVH security group, host firewall, and Caddy. Keep Infisical bound to
   loopback. The current Caddy edge supports one static operator IPv4 `/32`;
   establish a VPN before allowing changing or multiple sources. Use TLS 1.3
   and enable `X25519MLKEM768` hybrid key exchange at the

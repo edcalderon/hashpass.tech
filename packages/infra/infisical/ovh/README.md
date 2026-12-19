@@ -3,31 +3,33 @@
 This adapter uses the official [`ovh/ovh`](https://registry.terraform.io/providers/ovh/ovh/latest/docs)
 Terraform provider. It manages one Debian host, an SSH key entry, a security
 group, and an encrypted data volume. The live security group currently permits
-SSH from one operator IPv4 `/32`. The reviewed Terraform source prepares TCP/80
-for ACME HTTP-01 and HTTPS redirection plus TCP/443 from that same `/32`; it
-has not been applied. Infisical itself remains bound to host loopback.
+SSH from one operator IPv4 `/32`, TCP/80 for ACME HTTP-01/HTTPS redirection,
+and TCP/443 from that same `/32`. The firewall update was applied on
+2026-12-18. Caddy is not deployed and Infisical remains bound to host loopback.
 
 ## Status and prerequisites
 
 The OVH Public Cloud bootstrap completed in the HASHPASS project. The official
 `ovh/ovh` Terraform provider manages one `d2-4` instance in `BHS5`, the operator
-SSH key, a security group allowing TCP/22 only from the operator workstation's
-`/32`, and a 10 GB Block Storage volume with LUKS encryption enabled. OVH
-reports encryption enabled. The volume is mounted at `/srv/hashpass-infisical`;
+SSH key, a security group, and a 10 GB Block Storage volume with LUKS
+encryption enabled. The live security group allows TCP/22 and TCP/443 from the
+operator `/32`, plus TCP/80 for ACME. Caddy is not listening yet. OVH reports
+encryption enabled. The volume is mounted at `/srv/hashpass-infisical`;
 Docker, containerd, Infisical runtime configuration, PostgreSQL data, and Redis
 data use that mount. Docker and containerd require the mount before starting.
 The Infisical API responds over loopback and PostgreSQL/Redis are healthy.
-Public HTTP/HTTPS and database ports remain closed; TCP/22 is the only public
-service port. The timer unit for backups is not installed on the current host.
+The API and database services are not publicly listening; TCP/22 is currently
+the only public listener. The timer unit for backups is not installed on the
+current host.
 
 The Route 53 public zone for `hashpass.tech` is authoritative, but
 `secrets.hashpass.tech` has no record yet. Use this hostname for continuity
-after the restricted Caddy edge profile is ready. The source tree prepares
-TCP/80 for ACME HTTP-01/HTTPS redirects and TCP/443 only from the operator's
-existing IPv4 `/32`. The profile applies the same CIDR check in Caddy and UFW;
-keep it disabled until the OVH filter is installed and Route 53 is ready.
-Infisical itself stays bound to loopback. The Terraform change has not been
-applied; the live security group still permits only SSH.
+after the restricted Caddy edge profile is ready. The OVH security-group
+change is applied: TCP/80 is open for ACME HTTP-01/HTTPS redirects and TCP/443
+is limited to the operator's existing IPv4 `/32`. The profile applies the
+same CIDR check in Caddy and UFW. Caddy and the Ansible-managed UFW edge rules
+remain off until Route 53 and the operator source are confirmed. Infisical
+itself stays bound to loopback; the hostname still has no DNS record.
 
 A read-only Route 53 inventory on 2026-12-18 found DNSSEC signing disabled and
 no CAA record. The separate Route 53 adapter adds the A and Let's Encrypt CAA
