@@ -1,0 +1,263 @@
+---
+- name: Deploy the portable HASHPASS Infisical stack
+  hosts: infisical
+  become: true
+  gather_facts: false
+  vars:
+    infisical_install_dir: /opt/hashpass/infisical
+    infisical_data_dir: /srv/hashpass-infisical
+    infisical_runtime_dir: "{{ infisical_data_dir }}/runtime"
+    infisical_package_dir: "{{ playbook_dir }}/.."
+    infisical_operator_env: "{{ lookup('env', 'INFISICAL_ENV_FILE') }}"
+    infisical_operator_smtp_env: "{{ lookup('env', 'INFISICAL_SMTP_ENV_FILE') }}"
+    infisical_operator_backup_env: "{{ lookup('env', 'INFISICAL_BACKUP_ENV_FILE') }}"
+    infisical_development_only: "{{ lookup('env', 'INFISICAL_DEVELOPMENT_ONLY') | default('false', true) | bool }}"
+    infisical_tls_edge_enabled: "{{ lookup('env', 'INFISICAL_ENABLE_TLS_EDGE') | default('false', true) | bool }}"
+    infisical_edge_allowed_cidr: "{{ lookup('env', 'INFISICAL_EDGE_ALLOWED_CIDR') | default('', true) }}"
+  tasks:
+    - name: Require operator-supplied private configuration paths
+      ansible.builtin.assert:
+        that:
+          - infisical_operator_env | length > 0
+          - infisical_development_only | bool or infisical_operator_backup_env | length > 0
+          - not infisical_tls_edge_enabled | bool or infisical_edge_allowed_cidr | length > 0
+        fail_msg: Set INFISICAL_ENV_FILE and, outside development-only mode, INFISICAL_BACKUP_ENV_FILE to private local files.
+      no_log: true
+
+    - name: Require the OVH encrypted data volume to be mounted
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --noheadings
+          - --raw
+          - --output
+          - TARGET
+          - --target
+          - "{{ infisical_data_dir }}"
+      register: infisical_data_mount
+      changed_when: false
+      failed_when: infisical_data_mount.stdout | trim != infisical_data_dir
+
+    - name: Require Docker to keep writable container data on encrypted storage
+      ansible.builtin.command:
+        argv:
+          - docker
+          - info
+          - --format
+          - "{{ '{{.DockerRootDir}}' }}"
+      register: infisical_docker_data_root
+      changed_when: false
+      failed_when: infisical_docker_data_root.stdout | trim != (infisical_data_dir ~ '/docker')
+
+    - name: Require containerd to keep writable snapshots on encrypted storage
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -Fx
+          - 'root = "/srv/hashpass-infisical/containerd"'
+          - /etc/containerd/config.toml
+      changed_when: false
+
+    - name: Ensure the private runtime directory exists on the mounted data volume
+      ansible.builtin.file:
+        path: "{{ infisical_runtime_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Create root-owned private install directory
+      ansible.builtin.file:
+        path: "{{ infisical_install_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Create private scripts directory
+      ansible.builtin.file:
+        path: "{{ infisical_install_dir }}/scripts"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Copy secret-free deployment files
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ infisical_install_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: "{{ infisical_package_dir }}/compose.yaml", dest: compose.yaml, mode: "0644" }
+        - { src: "{{ infisical_package_dir }}/Caddyfile", dest: Caddyfile, mode: "0644" }
+        - { src: "{{ infisical_package_dir }}/redis.conf", dest: redis.conf, mode: "0644" }
+        - { src: "{{ infisical_package_dir }}/scripts/backup.sh", dest: scripts/backup.sh, mode: "0700" }
+        - { src: "{{ infisical_package_dir }}/scripts/prepare-encrypted-storage.sh", dest: scripts/prepare-encrypted-storage.sh, mode: "0700" }
+        - { src: "{{ infisical_package_dir }}/scripts/validate-config.py", dest: scripts/validate-config.py, mode: "0700" }
+        - { src: "{{ infisical_package_dir }}/Makefile", dest: Makefile, mode: "0644" }
+
+    - name: Install backup systemd units without enabling them before repository initialization
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/etc/systemd/system/{{ item | basename }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - "{{ infisical_package_dir }}/systemd/hashpass-infisical-backup.service"
+        - "{{ infisical_package_dir }}/systemd/hashpass-infisical-backup.timer"
+      register: infisical_systemd_units
+
+    - name: Reload systemd unit definitions
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when: infisical_systemd_units.changed
+
+    - name: Install Infisical runtime environment without logging contents
+      ansible.builtin.copy:
+        src: "{{ infisical_operator_env }}"
+        dest: "{{ infisical_runtime_dir }}/.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Link the Compose environment path to encrypted storage
+      ansible.builtin.file:
+        path: "{{ infisical_install_dir }}/.env"
+        src: "{{ infisical_runtime_dir }}/.env"
+        state: link
+        force: true
+        owner: root
+        group: root
+
+    - name: Install SMTP runtime environment without logging contents
+      ansible.builtin.copy:
+        src: "{{ infisical_operator_smtp_env }}"
+        dest: "{{ infisical_runtime_dir }}/.smtp.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when: infisical_operator_smtp_env | length > 0
+
+    - name: Check for an existing private SMTP environment
+      ansible.builtin.stat:
+        path: "{{ infisical_runtime_dir }}/.smtp.env"
+      register: infisical_smtp_env_stat
+      when: infisical_operator_smtp_env | length == 0
+
+    - name: Create empty private SMTP environment when SMTP is not configured
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ infisical_runtime_dir }}/.smtp.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when:
+        - infisical_operator_smtp_env | length == 0
+        - not infisical_smtp_env_stat.stat.exists
+
+    - name: Link SMTP environment path to encrypted storage
+      ansible.builtin.file:
+        path: "{{ infisical_install_dir }}/.smtp.env"
+        src: "{{ infisical_runtime_dir }}/.smtp.env"
+        state: link
+        force: true
+        owner: root
+        group: root
+
+    - name: Install independent backup environment without logging contents
+      ansible.builtin.copy:
+        src: "{{ infisical_operator_backup_env }}"
+        dest: "{{ infisical_runtime_dir }}/.backup.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when: not (infisical_development_only | bool)
+
+    - name: Link the backup environment path to encrypted storage
+      ansible.builtin.file:
+        path: "{{ infisical_install_dir }}/.backup.env"
+        src: "{{ infisical_runtime_dir }}/.backup.env"
+        state: link
+        force: true
+        owner: root
+        group: root
+      when: not (infisical_development_only | bool)
+
+    - name: Verify Docker Compose is available
+      ansible.builtin.command: docker compose version
+      changed_when: false
+
+    - name: Validate Infisical configuration without displaying values
+      ansible.builtin.command:
+        argv: "{{ ansible_command_argv }}"
+      vars:
+        ansible_command_argv: >-
+          {{
+            ['python3', infisical_install_dir + '/scripts/validate-config.py',
+             '--env-file', infisical_runtime_dir + '/.env']
+            + (['--development-bootstrap'] if infisical_development_only | bool else
+               ['--backup-env-file', infisical_runtime_dir + '/.backup.env'])
+            + (['--require-edge', '--edge-allowed-cidr', infisical_edge_allowed_cidr]
+               if infisical_tls_edge_enabled | bool else [])
+          }}
+      changed_when: false
+      no_log: true
+
+    - name: Validate Compose configuration without printing resolved values
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --project-directory
+          - "{{ infisical_install_dir }}"
+          - --env-file
+          - "{{ infisical_runtime_dir }}/.env"
+          - --profile
+          - edge
+          - config
+          - --quiet
+      changed_when: false
+      no_log: true
+
+    - name: Allow ACME HTTP-01 and HTTPS at the host firewall
+      ansible.builtin.command:
+        argv:
+          - ufw
+          - allow
+          - 80/tcp
+      when: infisical_tls_edge_enabled | bool
+
+    - name: Restrict HTTPS at the host firewall to the approved IPv4 /32
+      ansible.builtin.command:
+        argv:
+          - ufw
+          - allow
+          - from
+          - "{{ infisical_edge_allowed_cidr }}"
+          - to
+          - any
+          - port
+          - "443"
+          - proto
+          - tcp
+      when: infisical_tls_edge_enabled | bool
+
+    - name: Start the approved pinned Infisical stack
+      ansible.builtin.command:
+        argv: >-
+          {{
+            ['docker', 'compose', '--project-directory', infisical_install_dir,
+             '--env-file', infisical_runtime_dir + '/.env']
+            + (['--profile', 'edge'] if infisical_tls_edge_enabled | bool else [])
+            + ['up', '-d']
+          }}
+      register: infisical_compose_up
+      changed_when: "'Started' in infisical_compose_up.stdout or 'Created' in infisical_compose_up.stdout or 'Recreated' in infisical_compose_up.stdout"
+      no_log: true

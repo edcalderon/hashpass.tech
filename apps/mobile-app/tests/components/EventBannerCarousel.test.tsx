@@ -230,6 +230,7 @@ it("maps cloned wide-carousel endpoints back to their real slides", () => {
 });
 
 it("restarts the wide carousel when the terminal clone is reached", () => {
+  jest.useFakeTimers().setSystemTime(new Date("2026-11-09T12:00:00.000Z"));
   (Platform as { OS: string }).OS = "web";
   mockIsMobile = false;
   mockGlobalTenant = false;
@@ -256,7 +257,7 @@ it("restarts the wide carousel when the terminal clone is reached", () => {
 });
 
 it("uses a fallback reset when autoplay reaches the terminal clone without a scroll event", () => {
-  jest.useFakeTimers();
+  jest.useFakeTimers().setSystemTime(new Date("2026-11-09T12:00:00.000Z"));
   (Platform as { OS: string }).OS = "web";
   mockIsMobile = false;
   mockGlobalTenant = false;

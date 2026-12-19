@@ -401,6 +401,29 @@ If app opens but crashes with a JS error:
 - Keystore files gitignored (`config/android-signing.env`, `config/hashpass-release.keystore`)
 - Environment variables properly masked in CI
 
+### Secrets management direction
+
+- HASHPASS is building a dedicated self-hosted Infisical instance as the
+  long-term source of truth for application, agent, and infrastructure
+  secrets. The provider-neutral deployment package is
+  `packages/infra/infisical`; see `docs/architecture/secrets-management.md`.
+- Existing CIG Infisical and AWS Secrets Manager consumers remain active
+  during migration. Do not copy, rotate, or delete production values until the
+  owned instance has restricted access, least-privilege identities, encrypted
+  off-host backups, and a successful isolated restore rehearsal.
+- The AWS-only critical-secret rule from the earlier hybrid note is superseded
+  as a long-term policy. Current production values stay in their present
+  approved source during coexistence; migration is staged and requires a
+  separate review for each consumer and secret family.
+- Never store Infisical's own root encryption/authentication keys or backup
+  recovery material only in Infisical. Keep independent operator-controlled
+  recovery escrow. Never write secret values to Git, IaC state, issues, CI
+  artifacts, or logs.
+- Agent infrastructure in #642 may use synthetic fixtures and secret-free
+  local configuration while this prerequisite is in progress. Do not wire
+  production identities or secrets before issue #644's access and recovery
+  gates pass.
+
 ## Push Destinations
 - **origin** = `hashpass-tech/hashpass.tech` (public org repo — PRIMARY)
 - **upstream** = `edcalderon/hashpass.tech` (personal fork — backup)
