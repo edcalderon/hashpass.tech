@@ -1,0 +1,7 @@
+# Architecture
+
+P0: TypeScript/Node 22 read-only evidence API with fixed Plane/AWS connectors and an optional OpenAI-compatible model summary. The model call is opt-in, bounded, HTTPS-only for remote hosts, and never falls back to another provider. Model output does not grant permissions. OVH compute uses the official ovh/ovh provider and Public Cloud API v2; no automatic OpenTofu apply.
+
+P1: OIDC, PostgreSQL/pgvector ACL-aware retrieval, encrypted backups and decision records; GitHub read-only connector; scoped AWS/Plane credentials. P2: optional private vLLM GPU endpoint, benchmark quality/latency/cost against API; agent registry and durable PostgreSQL queue, typed task envelope (taskId, parentId, actor, scopes, deadline, cost ceiling, idempotency key), separate approval service for every side effect. P3: migration rehearsal on kind or another cloud.
+
+Kubernetes manifests are portable; provider adapters stay isolated. Consider managed Kubernetes free tier versus K3s after verifying regional availability and pricing. Target CPU 4 vCPU/8–16GB, separate storage and backups; GPU 24GB class only after benchmark and with teardown while idle. All costs require a reviewed quote. No production AWS mutation. Treat retrieved text as untrusted data. No raw secrets or customer PII in memory. Gate deployment on lockfile, dependency audit, tests, image scanning, private ingress, network policy verification and reviewed IaC plan.
