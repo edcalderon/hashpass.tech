@@ -2,6 +2,7 @@
 Description=Encrypted PostgreSQL and Redis backups for HASHPASS Infisical
 Requires=docker.service
 After=docker.service
+RequiresMountsFor=/srv/hashpass-infisical
 
 [Service]
 Type=oneshot

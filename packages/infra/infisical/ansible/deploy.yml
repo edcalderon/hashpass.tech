@@ -94,7 +94,6 @@
         - { src: "{{ infisical_package_dir }}/Caddyfile", dest: Caddyfile, mode: "0644" }
         - { src: "{{ infisical_package_dir }}/redis.conf", dest: redis.conf, mode: "0644" }
         - { src: "{{ infisical_package_dir }}/scripts/backup.sh", dest: scripts/backup.sh, mode: "0700" }
-        - { src: "{{ infisical_package_dir }}/scripts/prepare-encrypted-storage.sh", dest: scripts/prepare-encrypted-storage.sh, mode: "0700" }
         - { src: "{{ infisical_package_dir }}/scripts/validate-config.py", dest: scripts/validate-config.py, mode: "0700" }
         - { src: "{{ infisical_package_dir }}/Makefile", dest: Makefile, mode: "0644" }
 

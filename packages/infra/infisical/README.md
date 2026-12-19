@@ -147,14 +147,21 @@ flowchart LR
 
 ## Bootstrap
 
-Requirements: Debian 12 (for the included host preparation script), Docker
-Engine and Compose v2.24.0 or later, plus an operator-controlled private path
-for the runtime environment. The host preparation script applies the tracked
-SSH, host firewall, update, AppArmor, audit, journald, sysctl, and Docker
-baseline. For OVH, Terraform creates the encrypted data volume; the included
-`scripts/prepare-encrypted-storage.sh` mounts it, moves runtime/container data,
-and installs fail-closed service dependencies. Boot-volume encryption,
-VPN/TLS edge, DNS, monitoring, and backup storage remain separate operations.
+Requirements: Debian 12, Docker Engine and Compose v2.24.0 or later, a
+private operator path for runtime configuration, and a completed host-hardening
+baseline. Prepare the host and encrypted data storage outside this package
+before running Ansible. The required layout is:
+
+- `/srv/hashpass-infisical` is the mounted encrypted data volume.
+- Docker stores writable container data under
+  `/srv/hashpass-infisical/docker`.
+- Containerd stores writable snapshots under
+  `/srv/hashpass-infisical/containerd`.
+
+The deployment playbook verifies these prerequisites. It does not partition,
+format, or migrate disks. Apply and verify boot-volume encryption, the approved
+host-hardening baseline, VPN/TLS edge, DNS, monitoring, and backup storage as
+separately reviewed operations.
 
 ## Outbound SMTP
 
@@ -176,19 +183,19 @@ verification to work around a certificate or SMTP error.
 
 1. Apply the OVH Terraform adapter and verify
    `terraform-ovh.py output -raw encrypted_data_at_rest` returns `true`.
-2. On the VM, identify the new volume's stable `/dev/disk/by-id/` path and run
-   the root-owned `scripts/prepare-encrypted-storage.sh` with
-   `INFISICAL_DATA_DEVICE` set to that path. The script formats only an
-   unmounted whole disk with no existing filesystem, mounts by filesystem UUID,
-   migrates container and runtime state, and removes the old active data copies
-   only after the API and database health checks pass.
-3. Confirm `/srv/hashpass-infisical` is mounted, Docker and containerd use the
-   encrypted data root, and the API responds through loopback. Ansible refuses
-   to deploy if these conditions are missing.
+2. Prepare the volume using the approved OVH and Debian storage procedure.
+   Identify it by a stable device ID, verify whether it contains data before
+   any initialization, and mount it by filesystem UUID at
+   `/srv/hashpass-infisical`. Configure Docker and containerd to use the data
+   roots listed above. Storage formatting, migration, and mount setup are
+   operator-controlled prerequisites; this package never wipes or relocates
+   host data.
+3. Confirm the mount and both container data roots before deployment. Ansible
+   checks these paths and stops if the encrypted volume is absent or the
+   runtime directories point elsewhere.
 
-OVH-managed keys are unlocked by the provider when the volume is attached.
-The mounted filesystem is available to the running VM, so this protects data
-at rest and does not replace host access controls or boot-disk encryption.
+Record the volume UUID and mount configuration in the private operations
+inventory. Do not record credentials or secret values there.
 
 ## Route 53 and HTTPS access
 
@@ -329,8 +336,13 @@ place that stores its own recovery material.
 
 ## Backups and recovery
 
-Restic encrypts snapshots before upload. The backup password and backup
-provider credentials are in the root-only `.backup.env`, separate from
+Restic encrypts snapshots before upload. The backup script resolves the
+runtime .env and .backup.env links to their targets, requires separate
+root-owned mode-0600 regular files directly under the mounted runtime
+directory, and checks that directory is on the data-volume mount. It also
+validates the approved HTTPS edge and matching operator IPv4 /32 before
+creating snapshots. The systemd unit requires the data-volume mount. The
+backup password and provider credentials are in the root-only `.backup.env`, separate from
 Infisical's `.env`. `scripts/backup.sh` creates tagged PostgreSQL and Redis
 snapshots, streams the database dump without writing a plaintext dump to the
 host filesystem, and applies a 30-day/12-week/12-month retention policy.
