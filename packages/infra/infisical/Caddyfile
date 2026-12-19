@@ -1,0 +1,26 @@
+{
+	admin off
+}
+
+{$INFISICAL_EDGE_HOSTNAME} {
+	tls {
+		protocols tls1.3
+		curves x25519mlkem768 x25519
+		issuer acme https://acme-v02.api.letsencrypt.org/directory
+	}
+
+	@allowed remote_ip {$INFISICAL_EDGE_ALLOWED_CIDR}
+	handle @allowed {
+		reverse_proxy infisical:8080
+	}
+	handle {
+		respond "Forbidden" 403
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Cache-Control "no-store"
+	}
+}

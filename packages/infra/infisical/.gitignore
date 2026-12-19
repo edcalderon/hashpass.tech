@@ -1,0 +1,16 @@
+.env
+.smtp.env
+.backup.env
+.backup.lock
+state/
+backups/
+*.dump
+*.rdb
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.plan
+*.tfstate
+*.tfstate.*

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily encrypted backups for HASHPASS Infisical
+
+[Timer]
+OnCalendar=*-*-* 02:17:00 UTC
+Persistent=true
+RandomizedDelaySec=20m
+Unit=hashpass-infisical-backup.service
+
+[Install]
+WantedBy=timers.target

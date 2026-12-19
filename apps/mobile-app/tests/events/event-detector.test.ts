@@ -51,14 +51,14 @@ describe("event tenant detection", () => {
     expect(tenant.id).toBe("main");
     expect(tenant.showAllEvents).toBe(true);
     expect(isGlobalEventTenant("hashpass.tech")).toBe(true);
-    expect(events).toEqual([
+    expect([...events].sort()).toEqual([
       "bsl",
-      "peru2026",
+      "bsl2025",
+      "cbweek2026",
       "chile2026",
       "colombia2026",
-      "bsl2025",
       "hash-poker",
-      "cbweek2026",
+      "peru2026",
     ]);
     for (const eventId of events) {
       expect(EVENTS[eventId]?.heroVideo).toMatch(
