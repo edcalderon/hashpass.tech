@@ -12,3 +12,13 @@ output "instance_id" {
   description = "OVH instance ID for operational tracking."
   value       = ovh_cloud_instance.infisical.id
 }
+
+output "encrypted_data_volume_id" {
+  description = "OVH LUKS-encrypted data volume attached to the Infisical instance."
+  value       = ovh_cloud_storage_block_volume.infisical_data.id
+}
+
+output "encrypted_data_at_rest" {
+  description = "OVH-reported LUKS encryption state for the Infisical data volume."
+  value       = ovh_cloud_storage_block_volume.infisical_data.current_state.encryption.enabled
+}

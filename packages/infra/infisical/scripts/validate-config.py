@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import ipaddress
 import re
 import stat
 import sys
@@ -74,7 +75,9 @@ def validate_image(name: str, value: str) -> None:
 
 def validate(args: argparse.Namespace) -> None:
     runtime = read_env(args.env_file, ".env")
-    backup = read_env(args.backup_env_file, ".backup.env")
+    backup = None
+    if not args.development_bootstrap:
+        backup = read_env(args.backup_env_file, ".backup.env")
 
     require(
         runtime,
@@ -83,6 +86,7 @@ def validate(args: argparse.Namespace) -> None:
             "POSTGRES_IMAGE",
             "REDIS_IMAGE",
             "RESTIC_IMAGE",
+            "CADDY_IMAGE",
             "POSTGRES_USER",
             "POSTGRES_DB",
             "POSTGRES_PASSWORD",
@@ -90,23 +94,35 @@ def validate(args: argparse.Namespace) -> None:
             "ENCRYPTION_KEY",
             "AUTH_SECRET",
             "SITE_URL",
+            "INFISICAL_EDGE_HOSTNAME",
+            "INFISICAL_EDGE_ALLOWED_CIDR",
         ),
         ".env",
     )
-    require(
-        backup,
-        (
-            "RESTIC_REPOSITORY",
-            "RESTIC_PASSWORD",
-            "AWS_ACCESS_KEY_ID",
-            "AWS_SECRET_ACCESS_KEY",
-            "AWS_DEFAULT_REGION",
-        ),
-        ".backup.env",
-    )
+    if backup is not None:
+        require(
+            backup,
+            (
+                "RESTIC_REPOSITORY",
+                "RESTIC_PASSWORD",
+                "AWS_ACCESS_KEY_ID",
+                "AWS_SECRET_ACCESS_KEY",
+                "AWS_DEFAULT_REGION",
+            ),
+            ".backup.env",
+        )
 
-    for key in ("INFISICAL_IMAGE", "POSTGRES_IMAGE", "REDIS_IMAGE", "RESTIC_IMAGE"):
+    for key in ("INFISICAL_IMAGE", "POSTGRES_IMAGE", "REDIS_IMAGE", "RESTIC_IMAGE", "CADDY_IMAGE"):
         validate_image(key, runtime[key])
+
+    if runtime["INFISICAL_EDGE_HOSTNAME"] != "secrets.hashpass.tech":
+        fail("INFISICAL_EDGE_HOSTNAME must remain secrets.hashpass.tech")
+    try:
+        edge_network = ipaddress.ip_network(runtime["INFISICAL_EDGE_ALLOWED_CIDR"], strict=True)
+    except ValueError:
+        fail("INFISICAL_EDGE_ALLOWED_CIDR must be one valid IPv4 /32")
+    if edge_network.version != 4 or edge_network.prefixlen != 32:
+        fail("INFISICAL_EDGE_ALLOWED_CIDR must be one approved IPv4 /32")
 
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", runtime["POSTGRES_USER"]):
         fail("POSTGRES_USER must be a simple PostgreSQL identifier")
@@ -125,36 +141,98 @@ def validate(args: argparse.Namespace) -> None:
             fail(f"{key} must decode to exactly 32 random bytes")
 
     site_url = urlparse(runtime["SITE_URL"])
-    if site_url.scheme != "https" or not site_url.hostname or site_url.username or site_url.password:
+    is_loopback_site = (
+        runtime["SITE_URL"] == "http://localhost:8080"
+        and site_url.scheme == "http"
+        and site_url.hostname == "localhost"
+        and site_url.port == 8080
+    )
+    if args.development_bootstrap:
+        is_https_edge = (
+            args.require_edge
+            and site_url.scheme == "https"
+            and site_url.hostname == runtime["INFISICAL_EDGE_HOSTNAME"]
+            and site_url.port is None
+            and site_url.path in ("", "/")
+            and not site_url.query
+            and not site_url.fragment
+        )
+        if not (is_loopback_site or is_https_edge):
+            fail("development bootstrap SITE_URL must be loopback or the approved HTTPS edge")
+    elif site_url.scheme != "https" or not site_url.hostname or site_url.username or site_url.password:
         fail("SITE_URL must be an HTTPS URL without embedded credentials")
+    elif site_url.hostname != runtime["INFISICAL_EDGE_HOSTNAME"]:
+        fail("HTTPS SITE_URL must match INFISICAL_EDGE_HOSTNAME")
+    elif not args.require_edge:
+        fail("the public Infisical hostname requires the approved TLS edge profile")
 
-    if not backup["RESTIC_REPOSITORY"].startswith("s3:"):
-        fail("RESTIC_REPOSITORY must use the S3-compatible Restic backend")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{40,}", backup["RESTIC_PASSWORD"]):
-        fail("RESTIC_PASSWORD must be at least 40 URL-safe random characters")
-    for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION"):
-        if not backup[key].strip():
-            fail(f"{key} must not be empty")
+    if args.require_edge:
+        if not edge_network.network_address.is_global:
+            fail("the TLS edge allowlist must be a public operator IPv4 /32")
+        if not args.edge_allowed_cidr:
+            fail("the TLS edge requires an approved --edge-allowed-cidr")
+        if args.edge_allowed_cidr != runtime["INFISICAL_EDGE_ALLOWED_CIDR"]:
+            fail("the firewall allowlist and Caddy allowlist must match")
+        if is_loopback_site:
+            fail("the TLS edge cannot use the loopback SITE_URL")
+        if (
+            site_url.scheme != "https"
+            or site_url.hostname != runtime["INFISICAL_EDGE_HOSTNAME"]
+            or site_url.port is not None
+            or site_url.path not in ("", "/")
+            or site_url.query
+            or site_url.fragment
+        ):
+            fail("the TLS edge requires the root HTTPS hostname without a custom port")
 
-    generated_credentials = (
+    generated_credentials = [
         runtime["POSTGRES_PASSWORD"],
         runtime["REDIS_PASSWORD"],
         runtime["ENCRYPTION_KEY"],
         runtime["AUTH_SECRET"],
-        backup["RESTIC_PASSWORD"],
-        backup["AWS_ACCESS_KEY_ID"],
-        backup["AWS_SECRET_ACCESS_KEY"],
-    )
+    ]
+    if backup is not None:
+        if not backup["RESTIC_REPOSITORY"].startswith("s3:"):
+            fail("RESTIC_REPOSITORY must use the S3-compatible Restic backend")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{40,}", backup["RESTIC_PASSWORD"]):
+            fail("RESTIC_PASSWORD must be at least 40 URL-safe random characters")
+        for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION"):
+            if not backup[key].strip():
+                fail(f"{key} must not be empty")
+        generated_credentials.extend(
+            (
+                backup["RESTIC_PASSWORD"],
+                backup["AWS_ACCESS_KEY_ID"],
+                backup["AWS_SECRET_ACCESS_KEY"],
+            )
+        )
     if len(generated_credentials) != len(set(generated_credentials)):
         fail("each database, service, encryption, authentication, and backup credential must be unique")
 
-    print("Infisical configuration checks passed; secret values were not displayed.")
+    if args.development_bootstrap:
+        print("Infisical development bootstrap checks passed; backups are not configured and no production secrets may be loaded.")
+    else:
+        print("Infisical configuration checks passed; secret values were not displayed.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env-file", type=Path, default=Path(".env"))
     parser.add_argument("--backup-env-file", type=Path, default=Path(".backup.env"))
+    parser.add_argument(
+        "--require-edge",
+        action="store_true",
+        help="validate the HTTPS edge hostname and matching operator CIDR allowlist",
+    )
+    parser.add_argument(
+        "--edge-allowed-cidr",
+        help="operator IPv4 /32 installed in both OVH/UFW and Caddy",
+    )
+    parser.add_argument(
+        "--development-bootstrap",
+        action="store_true",
+        help="validate the development bootstrap without backup credentials",
+    )
     validate(parser.parse_args())
 
 

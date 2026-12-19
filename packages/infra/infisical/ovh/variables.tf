@@ -15,9 +15,9 @@ variable "region" {
 }
 
 variable "flavor_name" {
-  description = "OVH flavor name. b2-7 is the single-node MVP sizing."
+  description = "OVH flavor name. d2-4 is the owner-approved initial production size; it is shared-capacity and single-node."
   type        = string
-  default     = "b2-7"
+  default     = "d2-4"
 }
 
 variable "image_name" {
@@ -27,7 +27,7 @@ variable "image_name" {
 }
 
 variable "admin_ipv4_cidr" {
-  description = "Operator workstation public IPv4 CIDR. Must be one /32; SSH is the only inbound rule."
+  description = "Operator workstation public IPv4 CIDR. Must be one /32; used for SSH and Infisical HTTPS access."
   type        = string
 
   validation {

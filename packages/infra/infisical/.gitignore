@@ -5,5 +5,11 @@ state/
 backups/
 *.dump
 *.rdb
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.plan
 *.tfstate
 *.tfstate.*

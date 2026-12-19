@@ -1,6 +1,38 @@
 name: hashpass-infisical
 
 services:
+  edge:
+    profiles: [edge]
+    image: ${CADDY_IMAGE:?Set CADDY_IMAGE to a reviewed version and immutable digest}
+    restart: unless-stopped
+    init: true
+    environment:
+      INFISICAL_EDGE_HOSTNAME: ${INFISICAL_EDGE_HOSTNAME:-secrets.hashpass.tech}
+      INFISICAL_EDGE_ALLOWED_CIDR: ${INFISICAL_EDGE_ALLOWED_CIDR:-127.0.0.1/32}
+    ports:
+      # Port 80 is only for ACME HTTP-01 and HTTPS redirection. Infisical is
+      # served on TLS, and the OVH firewall restricts 443 to an approved /32.
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+    read_only: true
+    tmpfs: [/tmp:rw,noexec,nosuid,size=32m]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      infisical:
+        condition: service_started
+    networks: [application]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
   infisical:
     image: ${INFISICAL_IMAGE:?Set INFISICAL_IMAGE to a reviewed version or digest}
     restart: unless-stopped
@@ -81,7 +113,9 @@ services:
     image: ${RESTIC_IMAGE:?Set RESTIC_IMAGE to a reviewed version or digest}
     profiles: [backup]
     entrypoint: [restic]
-    env_file: [./.backup.env]
+    env_file:
+      - path: ./.backup.env
+        required: false
     environment:
       RESTIC_CACHE_DIR: /tmp/restic-cache
     read_only: true
@@ -93,6 +127,8 @@ services:
     networks: [backup-egress]
 
 volumes:
+  caddy-data:
+  caddy-config:
   postgres-data:
   redis-data:
 

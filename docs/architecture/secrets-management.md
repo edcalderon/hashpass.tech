@@ -12,6 +12,30 @@ deployable on a provider-neutral Linux host. The portable Compose/Ansible
 package lives in `packages/infra/infisical`; compute, network, DNS, storage,
 and VPN/TLS edge are separate provider adapters.
 
+The initial OVH host is provisioned in Canada (`BHS5`) on the `d2-4` Discovery
+flavor (2 vCPU, 4 GB RAM, 50 GB boot disk). The owner approved this as the
+initial size. OVH positions Discovery instances for test, development, and
+sandbox use, so this choice accepts shared-capacity and single-node
+availability risk. The development-only Infisical stack is running. A 10 GB
+OVH-managed LUKS data volume stores its runtime environment and Docker,
+containerd, PostgreSQL, and Redis data. The boot disk has no verified at-rest
+encryption, so production values remain gated until that storage boundary is
+resolved, private HTTPS access, MFA and signup restrictions, independent
+encrypted backups, and an isolated restore rehearsal are verified. The listed
+baseline is about CA$22.10/month before VAT and backup storage (compute, public
+IPv4, and encrypted block storage); see the [OVH Canada price list](https://www.ovhcloud.com/en-ca/public-cloud/prices/).
+
+The preferred hostname is `secrets.hashpass.tech`, using the existing Route 53
+public hosted zone. A 2026-12-18 read-only inventory found 15 Route 53 zones,
+no existing `secrets.*`/`vault.*` records, no CAA records, and DNSSEC signing
+disabled across the zones. `secrets.hashpass.tech` has no public DNS record or
+TLS route yet. The Infisical API is healthy only on host loopback; TCP/22 is
+the only public listener. Do not publish DNS until an HTTPS reverse proxy,
+source allowlist/VPN, and Infisical authentication/MFA are configured. The
+hostname does not provide privacy by itself. Enable Route 53 DNSSEC signing
+and a CAA policy for the chosen certificate authority as separate DNS controls;
+neither replaces private routing or application authorization.
+
 AWS Secrets Manager and CIG Infisical remain in use during a staged migration.
 They are compatibility sources until each consumer has been moved, validated,
 and observed. Production values must not be copied to the owned instance until
@@ -57,5 +81,17 @@ authorize moving, rotating, or deleting any production credential.
    window, then update bootstrap integrations and documentation.
 
 Agent Core issue #642 and draft PR #643 depend on this foundation before
-external secret injection or production credentials are configured. They can
-continue with synthetic fixtures and secret-free local configuration.
+external secret injection or production credentials are configured. Once the
+approved endpoint, administrator MFA, closed signup, audit events, and a
+read-only machine identity scoped to one development path are verified, the
+Agent MVP may use Infisical for disposable, revocable development values only.
+Keep every machine-identity bootstrap credential outside Infisical. Until
+those access controls exist, Agent Core continues with synthetic fixtures and
+secret-free local configuration. Do not store production or customer-access
+credentials, signing keys, payments credentials, AWS/OVH control-plane keys,
+Infisical recovery material, or backup credentials in the current instance.
+
+“100% audited” is treated as a go-live gate: documented network/access
+controls, independent encrypted backups, a successful isolated restore, and
+an independent security review must be recorded before any critical secret is
+considered. This wording does not claim zero risk or formal certification.
