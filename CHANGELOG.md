@@ -1,3 +1,20 @@
+## [1.9.242](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.241...v1.9.242) (2026-12-20)
+
+
+### Features
+
+* refresh dashboard and wallet flows ([ace5164](https://github.com/hashpass-tech/hashpass.tech/commit/ace51642c51d4383b59ea76e1347e7c276885c67))
+### Release Highlights
+- refresh dashboard and wallet flows
+
+### Release scope
+- Compared with: `v1.9.241` (the previous global release tag)
+
+### Affected products & packages
+- Mobile app
+- Documentation
+- Release tooling
+
 ## [1.9.241](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.240...v1.9.241) (2026-12-19)
 
 

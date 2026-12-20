@@ -20,60 +20,21 @@
   HASHPASS is the active monorepo for the mobile product, the new <code>hashpass.club</code> web app, shared UI, docs, and deployment tooling.
 </p>
 
-## 📋 Latest Changes (v1.9.241)
-
-### Bug Fixes
-
-* **agent-core:** normalize inference endpoint path ([0f885ba](https://github.com/hashpass-tech/hashpass.tech/commit/0f885ba910ab2f2bc4b8e61717f79188c36e9a93))
-* **infra:** correct Infisical edge configuration and status ([734813c](https://github.com/hashpass-tech/hashpass.tech/commit/734813cc085642e3a6459d9f12af48d2badd0647))
-* **infra:** require unique Infisical recovery credentials ([3c157c9](https://github.com/hashpass-tech/hashpass.tech/commit/3c157c9a407808d82b928bfc9c584ba3a4a0e356))
-* **infra:** use supported OVH provider settings ([de3e824](https://github.com/hashpass-tech/hashpass.tech/commit/de3e8248a49807a747a8dbd0e309baf33fbcb204))
-
+## 📋 Latest Changes (v1.9.242)
 
 ### Features
 
-* **agent-core:** add .dockerignore ([8c4059e](https://github.com/hashpass-tech/hashpass.tech/commit/8c4059ef16259160d6eb4990ae41e19ba635f2d5))
-* **agent-core:** add .gitignore ([94c9f13](https://github.com/hashpass-tech/hashpass.tech/commit/94c9f13f33ff029a6efb2c8b78cf8b2496827927))
-* **agent-core:** add compose.yaml ([fe4ef41](https://github.com/hashpass-tech/hashpass.tech/commit/fe4ef41f12d18188a619d7ef9d05d69340ed0774))
-* **agent-core:** add Dockerfile ([d2b4bdb](https://github.com/hashpass-tech/hashpass.tech/commit/d2b4bdb6862eaeca7d96c3fdf957bb5cda79a1ba))
-* **agent-core:** add docs/architecture.md ([e73d0d0](https://github.com/hashpass-tech/hashpass.tech/commit/e73d0d00c9d3ac47d03d755e087ceef41c1847aa))
-* **agent-core:** add infra/ovh/main.tf ([2666e4d](https://github.com/hashpass-tech/hashpass.tech/commit/2666e4d647f6bab328ee50656a6f9e9cc9c5d6a4))
-* **agent-core:** add k8s/base/kustomization.yaml ([6f0360f](https://github.com/hashpass-tech/hashpass.tech/commit/6f0360f7332581a1af4c8824d63682e3230d5fa4))
-* **agent-core:** add k8s/base/resources.yaml ([4b74901](https://github.com/hashpass-tech/hashpass.tech/commit/4b74901d0daf06835116ff782e6c7089bc74dfdd))
-* **agent-core:** add opt-in OpenAI-compatible inference ([a33b5bf](https://github.com/hashpass-tech/hashpass.tech/commit/a33b5bf3b124d799df1811f6d046cab0613d8093))
-* **agent-core:** add package.json ([905bc3b](https://github.com/hashpass-tech/hashpass.tech/commit/905bc3b5cd877dac2a12cc16b9cc5fc703d128eb))
-* **agent-core:** add README.md ([99772ec](https://github.com/hashpass-tech/hashpass.tech/commit/99772ecc68e47328a484bc1d0696f819df603538))
-* **agent-core:** add src/server.ts ([04c6b97](https://github.com/hashpass-tech/hashpass.tech/commit/04c6b97e12ad5da838b7b0413cd082b9f4b55b7b))
-* **agent-core:** add src/types.ts ([3c9faf9](https://github.com/hashpass-tech/hashpass.tech/commit/3c9faf90653e0641b9dd4036e1d070ec5381d6bc))
-* **agent-core:** add tests/server.test.ts ([8891127](https://github.com/hashpass-tech/hashpass.tech/commit/88911277927e6afa6a66dfffe60f2fd8c927be2a))
-* **agent-core:** add tsconfig.json ([99620ec](https://github.com/hashpass-tech/hashpass.tech/commit/99620ec4e4648863e28d889cc2d43fe0ffa8b979))
-* **infra:** add OVH host provisioning for Infisical ([0d0ab56](https://github.com/hashpass-tech/hashpass.tech/commit/0d0ab5671bc1027e256032d2a6c8bc3e66e0d96e))
-* **infra:** add portable self-hosted Infisical package ([ff1a069](https://github.com/hashpass-tech/hashpass.tech/commit/ff1a069fd9ae221d8626504faae77d460e2097cf))
-* **infra:** add portable self-hosted Infisical package ([fbe5607](https://github.com/hashpass-tech/hashpass.tech/commit/fbe56078bccbef672f7411d5553224d9ef0844df))
-* **infra:** add portable self-hosted Infisical package ([9cb15b3](https://github.com/hashpass-tech/hashpass.tech/commit/9cb15b345858ac14720f96bdc683f26dd33643c2))
-* **infra:** add portable self-hosted Infisical package ([f005c58](https://github.com/hashpass-tech/hashpass.tech/commit/f005c58575ee3670cd450d33b6d290562c9ee0db))
-* **infra:** add portable self-hosted Infisical package ([bd78cd1](https://github.com/hashpass-tech/hashpass.tech/commit/bd78cd1b908e1aeb84bb784c9ef671ad2a41c24f))
-* **infra:** add portable self-hosted Infisical package ([e1adb0e](https://github.com/hashpass-tech/hashpass.tech/commit/e1adb0e8425e291fff7df2b184aa83020a1747fc))
-* **infra:** add portable self-hosted Infisical package ([a28d328](https://github.com/hashpass-tech/hashpass.tech/commit/a28d328d097f0a9b2ba72a905871e351e82c32dd))
-* **infra:** add portable self-hosted Infisical package ([4930c8e](https://github.com/hashpass-tech/hashpass.tech/commit/4930c8e1174974676a2a5ddedab9310e22b1fcab))
-* **infra:** add restricted Infisical Route 53 edge ([923c4e9](https://github.com/hashpass-tech/hashpass.tech/commit/923c4e9c9edb87ec901bbb6971c15d50c9624d1d))
-* **infra:** add secure backup and deployment controls ([50892b8](https://github.com/hashpass-tech/hashpass.tech/commit/50892b8acc1ba0cbe87dff3ba17ea4b9fad80326))
-* **infra:** add secure backup and deployment controls ([0ea0fbb](https://github.com/hashpass-tech/hashpass.tech/commit/0ea0fbb7fafd57dc8ed0c188abcc4d41ecabbb8f))
-* **infra:** add secure backup and deployment controls ([db07886](https://github.com/hashpass-tech/hashpass.tech/commit/db07886b4077c69fc5d6a3001d6048132446f9ef))
-* **infra:** add secure backup and deployment controls ([7f1bcda](https://github.com/hashpass-tech/hashpass.tech/commit/7f1bcdaa0621f1084ec321b7423dac6d37853f08))
-* **infra:** add secure backup and deployment controls ([e8e0445](https://github.com/hashpass-tech/hashpass.tech/commit/e8e0445ef5b628ec87f6f12d0dc3c1fda2aed640))
-* **infra:** secure Infisical SMTP bootstrap and document live baseline ([f5d229b](https://github.com/hashpass-tech/hashpass.tech/commit/f5d229bf7a8c7aa1d87977af02882176f0db966c))
-* **infra:** use OVH native public cloud provider ([30b13db](https://github.com/hashpass-tech/hashpass.tech/commit/30b13db008075aa855b2d6e0b31e779d1870c3d4))
+* refresh dashboard and wallet flows ([ace5164](https://github.com/hashpass-tech/hashpass.tech/commit/ace51642c51d4383b59ea76e1347e7c276885c67))
 ### Release Highlights
-- secure Infisical SMTP bootstrap and document live baseline; add restricted Infisical Route 53 edge; add OVH host provisioning for Infisical; add secure backup and deployment controls; add portable self-hosted Infisical package; use OVH native public cloud provider; add opt-in OpenAI-compatible inference; add docs/architecture.md; add infra/ovh/main.tf; add k8s/base/resources.yaml; add k8s/base/kustomization.yaml; add compose.yaml; add Dockerfile; add tests/server.test.ts; add src/server.ts; add src/types.ts; add .dockerignore; add .gitignore; add tsconfig.json; add package.json; add README.md; correct Infisical edge configuration and status; use supported OVH provider settings; require unique Infisical recovery credentials; normalize inference endpoint path
+- refresh dashboard and wallet flows
 
 ### Release scope
-- Compared with: `v1.9.240` (the previous global release tag)
+- Compared with: `v1.9.241` (the previous global release tag)
 
 ### Affected products & packages
 - Mobile app
-- Infrastructure
 - Documentation
+- Release tooling
 
 For full version history, see [CHANGELOG.md](./CHANGELOG.md)
 
