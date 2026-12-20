@@ -26,9 +26,9 @@ const request = () => new Request('https://api.hashpass.tech/api/wallet/balance'
 const response = (body: unknown, ok = true) => ({ ok, json: async () => body, text: async () => JSON.stringify(body) });
 const completeBalanceResponse = () => {
   mockFetch.mockImplementation(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.includes('ethereum-sepolia-rpc.publicnode.com')) return response({ result: '0xde0b6b3a7640000' });
-    if (url.includes('blockstream.info/testnet/api')) return response({
+    const url = new URL(String(input));
+    if (url.hostname === 'ethereum-sepolia-rpc.publicnode.com') return response({ result: '0xde0b6b3a7640000' });
+    if (url.hostname === 'blockstream.info' && url.pathname.startsWith('/testnet/api')) return response({
       chain_stats: { funded_txo_sum: 250_000_000, spent_txo_sum: 50_000_000 },
       mempool_stats: { funded_txo_sum: 10_000_000, spent_txo_sum: 0 },
     });
@@ -92,9 +92,9 @@ it('reads Ethereum, Bitcoin and Solana through testnet providers and returns no-
 
 it('falls back across Ethereum providers and reports unavailable chains without exposing provider payloads', async () => {
   mockFetch.mockImplementation(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.includes('ethereum-sepolia-rpc.publicnode.com')) return response({}, false);
-    if (url.includes('rpc.sepolia.dev')) return response({ result: '0x0' });
+    const url = new URL(String(input));
+    if (url.hostname === 'ethereum-sepolia-rpc.publicnode.com') return response({}, false);
+    if (url.hostname === 'rpc.sepolia.dev') return response({ result: '0x0' });
     return response({}, false);
   });
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);

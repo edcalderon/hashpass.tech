@@ -295,22 +295,22 @@ export default function DashboardHomeScreen() {
           <Text style={styles.walletMuted}>
             {t("dashboard.wallet.totalBalance", "Total balance")}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
+          <IconButton
+            mode={mode}
+            label={
               isBalanceHidden
                 ? t("dashboard.wallet.showBalance", "Show balance")
                 : t("dashboard.wallet.hideBalance", "Hide balance")
             }
             onPress={() => setIsBalanceHidden((hidden) => !hidden)}
-            hitSlop={8}
+            size={32}
           >
             <NativeSafeIcon
               name={isBalanceHidden ? "eye-off" : "eye"}
               size={18}
               color={uiTokens.colors.dark.muted}
             />
-          </Pressable>
+          </IconButton>
           <Badge
             mode="dark"
             tone="neutral"
