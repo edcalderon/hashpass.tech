@@ -200,6 +200,12 @@ The administrator account must have only an event-scoped `event_admin` grant
 for a draft review event. Never grant either review account a global `admin`
 or `super_admin` role.
 
+The review administrator is scoped to the `apple-review-demo` event. Its pass
+user picker lists only accounts that already have a pass for that event; it
+does not search the production-wide account directory. Keep demo passes and
+attendees on this event so the review account has no access to other events'
+attendee data.
+
 ## Authoritative references
 
 - [Apple: configure Sign in with Apple for the web](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web)

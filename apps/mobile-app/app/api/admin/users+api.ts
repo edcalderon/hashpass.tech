@@ -2,6 +2,7 @@ import { rateLimitOk } from "@/lib/bsl/rateLimit";
 import { authorizeEventAdmin } from "@/lib/server/event-admin";
 
 const EVENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const APP_REVIEW_DEMO_EVENT_ID = "apple-review-demo";
 
 /** Paginated, server-side identity search; auth.users is never exposed to the browser directly. */
 export async function GET(request: Request) {
@@ -26,16 +27,20 @@ export async function GET(request: Request) {
 
   const authorization = await authorizeEventAdmin(request, eventId);
   if ("response" in authorization) return authorization.response;
-  const { data, error } = await authorization.supabase.rpc(
-    "admin_search_active_users",
-    {
-      p_actor_user_id: authorization.userId,
-      p_event_id: eventId,
-      p_query: query,
-      p_limit: pageSize,
-      p_cursor: cursor,
-    },
-  );
+  // The general user picker intentionally searches the platform-wide auth
+  // directory for production event admins. Keep the App Review demo tenant
+  // isolated by listing only users who already hold a pass for that event.
+  const rpcName =
+    eventId === APP_REVIEW_DEMO_EVENT_ID
+      ? "admin_list_event_attendees"
+      : "admin_search_active_users";
+  const { data, error } = await authorization.supabase.rpc(rpcName, {
+    p_actor_user_id: authorization.userId,
+    p_event_id: eventId,
+    p_query: query,
+    p_limit: pageSize,
+    p_cursor: cursor,
+  });
   if (error) {
     console.error("Administrative user search failed:", error.message);
     return Response.json({ error: "Unable to search users" }, { status: 500 });
