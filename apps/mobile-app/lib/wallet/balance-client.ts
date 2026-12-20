@@ -1,14 +1,16 @@
 import type { BalanceCurrency, WalletBalanceSnapshot } from '../../components/wallet/WalletEnrollmentView.types';
-import type { AssetPrice, PublicWallet, QuoteCurrency } from './balance-client.types';
+import type { AssetPrice, PublicWallet, QuoteCurrency, WalletBalanceApiResponse } from './balance-client.types';
+import { apiClient } from '../api-client';
 
 const REQUEST_TIMEOUT_MS = 8_000;
+const BALANCE_API_TIMEOUT_MS = 15_000;
 const PRICE_IDS = {
   ethereum: 'ethereum',
   bitcoin: 'bitcoin',
   solana: 'solana',
 } as const;
 
-const FIAT_QUOTE_CODES: ReadonlyArray<QuoteCurrency> = [
+const FIAT_QUOTE_CODES: readonly QuoteCurrency[] = [
   'usd', 'ars', 'brl', 'clp', 'cop', 'cup', 'dop', 'mxn', 'uyu',
 ];
 
@@ -16,7 +18,7 @@ const FIAT_QUOTE_CODES: ReadonlyArray<QuoteCurrency> = [
 // is BRL 40%, MXN 30%, COP 15%, CLP 10%, and ARS 5%. We derive the reference
 // unit from the same public quote set as the wallet total; no token price is
 // invented when one of the basket inputs is missing.
-const LKS_BASKET: ReadonlyArray<readonly [QuoteCurrency, number]> = [
+const LKS_BASKET: readonly (readonly [QuoteCurrency, number])[] = [
   ['brl', 0.4],
   ['mxn', 0.3],
   ['cop', 0.15],
@@ -31,18 +33,6 @@ class BalanceUnavailableError extends Error {
   }
 }
 
-const endpointFor = (network: PublicWallet['network']) => network === 'testnet'
-  ? {
-    ethereum: 'https://rpc.sepolia.org',
-    bitcoin: 'https://blockstream.info/testnet/api',
-    solana: 'https://api.devnet.solana.com',
-  }
-  : {
-    ethereum: 'https://cloudflare-eth.com',
-    bitcoin: 'https://blockstream.info/api',
-    solana: 'https://api.mainnet-beta.solana.com',
-  };
-
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -55,40 +45,6 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   } finally {
     clearTimeout(timeout);
   }
-}
-
-async function readEthereumBalance(url: string, address: string): Promise<number> {
-  const body = await requestJson<{ result?: unknown }>(url, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBalance', params: [address, 'latest'] }),
-  });
-  if (typeof body.result !== 'string' || !/^0x[0-9a-f]+$/i.test(body.result)) throw new BalanceUnavailableError();
-  return Number(BigInt(body.result)) / 1e18;
-}
-
-async function readBitcoinBalance(url: string, address: string): Promise<number> {
-  const body = await requestJson<{
-    chain_stats?: { funded_txo_sum?: unknown; spent_txo_sum?: unknown };
-    mempool_stats?: { funded_txo_sum?: unknown; spent_txo_sum?: unknown };
-  }>(`${url}/address/${encodeURIComponent(address)}`);
-  const confirmed = body.chain_stats;
-  const pending = body.mempool_stats;
-  const funded = Number(confirmed?.funded_txo_sum ?? 0) + Number(pending?.funded_txo_sum ?? 0);
-  const spent = Number(confirmed?.spent_txo_sum ?? 0) + Number(pending?.spent_txo_sum ?? 0);
-  if (!Number.isFinite(funded) || !Number.isFinite(spent)) throw new BalanceUnavailableError();
-  return Math.max(0, funded - spent) / 1e8;
-}
-
-async function readSolanaBalance(url: string, address: string): Promise<number> {
-  const body = await requestJson<{ result?: { value?: unknown } }>(url, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [address, { commitment: 'confirmed' }] }),
-  });
-  const lamports = Number(body.result?.value);
-  if (!Number.isFinite(lamports)) throw new BalanceUnavailableError();
-  return lamports / 1e9;
 }
 
 async function readPrices(): Promise<Record<keyof typeof PRICE_IDS, AssetPrice>> {
@@ -115,20 +71,31 @@ const finite = (value: unknown): number | null => {
  * source is unavailable the UI receives null rather than a fabricated zero.
  */
 export async function fetchWalletBalanceSnapshot(wallet: PublicWallet): Promise<WalletBalanceSnapshot> {
-  const endpoints = endpointFor(wallet.network);
-  const [ethereum, bitcoin, solana, prices] = await Promise.all([
-    readEthereumBalance(endpoints.ethereum, wallet.ethereum.address),
-    readBitcoinBalance(endpoints.bitcoin, wallet.bitcoin.address),
-    readSolanaBalance(endpoints.solana, wallet.solana.address),
+  // RPC reads happen behind the authenticated wallet API because public providers
+  // may reject browser origins with CORS while still being reachable server-side.
+  const [balanceResponse, prices] = await Promise.all([
+    apiClient.get('/wallet/balance', {
+      skipEventSegment: true,
+      retries: 0,
+      timeout: BALANCE_API_TIMEOUT_MS,
+    }),
     readPrices(),
   ]);
+  if (!balanceResponse.success) throw new BalanceUnavailableError();
+  const balanceData = balanceResponse.data as WalletBalanceApiResponse;
+  if (balanceData.network !== wallet.network) throw new BalanceUnavailableError();
+
+  const { ethereum, bitcoin, solana } = balanceData.balances;
+  if (![ethereum, bitcoin, solana].every((value) => Number.isFinite(value) && value >= 0)) {
+    throw new BalanceUnavailableError();
+  }
 
   const quantities = { ethereum, bitcoin, solana };
   const totals = (['USD', 'ARS', 'CLP', 'COP', 'CUP', 'DOP', 'MXN', 'UYU', 'LKS'] as const)
     .reduce<Record<BalanceCurrency, number | null>>((result, currency) => {
     if (currency === 'LKS') return result;
     const key = currency.toLowerCase() as keyof AssetPrice;
-    const converted = (Object.keys(quantities) as Array<keyof typeof quantities>).reduce((sum, asset) => {
+    const converted = (Object.keys(quantities) as (keyof typeof quantities)[]).reduce((sum, asset) => {
       const price = finite(prices[asset][key]);
       return price === null ? null : sum === null ? null : sum + quantities[asset] * price;
     }, 0 as number | null);

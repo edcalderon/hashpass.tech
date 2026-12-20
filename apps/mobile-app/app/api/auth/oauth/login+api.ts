@@ -5,7 +5,7 @@ const DIRECTUS_URL =
   process.env.DIRECTUS_URL ||
   process.env.EXPO_PUBLIC_DIRECTUS_URL ||
   'https://sso.hashpass.co';
-const DEFAULT_RETURN_TO = '/dashboard/explore';
+const DEFAULT_RETURN_TO = '/dashboard';
 const DEFAULT_FRONTEND_ORIGIN =
   process.env.EXPO_PUBLIC_FRONTEND_URL ||
   process.env.FRONTEND_URL ||

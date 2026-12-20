@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 
 // Regression coverage for a real security bug: this redirector used to send
-// EVERY visitor -- logged in or not -- into /(shared)/dashboard/explore, a
+// EVERY visitor -- logged in or not -- into /(shared)/dashboard/events, a
 // protected route, with no auth check at all. See
 // apps/docs/docs/auth/AUTH_FLOW.md ("Logged-out visitors must never render
 // the dashboard") for the full incident writeup.
@@ -45,11 +45,11 @@ describe("events/[eventSlug]/home redirector", () => {
     mockDevBypass.current = false;
   });
 
-  it("sends a logged-in visitor to the dashboard explorer, carrying eventId", () => {
+  it("sends a logged-in visitor to the Events page, carrying eventId", () => {
     mockIsLoggedIn.current = true;
     const renderer = renderRedirector();
     expect(renderer.toJSON()).toBe(
-      "Redirect:/(shared)/dashboard/explore?eventId=colombia2026",
+      "Redirect:/(shared)/dashboard/events?eventId=colombia2026",
     );
     act(() => renderer.unmount());
   });
@@ -75,7 +75,7 @@ describe("events/[eventSlug]/home redirector", () => {
     mockDevBypass.current = true;
     const renderer = renderRedirector();
     expect(renderer.toJSON()).toBe(
-      "Redirect:/(shared)/dashboard/explore?eventId=colombia2026",
+      "Redirect:/(shared)/dashboard/events?eventId=colombia2026",
     );
     act(() => renderer.unmount());
   });
@@ -85,7 +85,7 @@ describe("events/[eventSlug]/home redirector", () => {
     mockDevBypass.current = true;
     const renderer = renderRedirector();
     expect(renderer.toJSON()).toBe(
-      "Redirect:/(shared)/dashboard/explore?eventId=colombia2026",
+      "Redirect:/(shared)/dashboard/events?eventId=colombia2026",
     );
     act(() => renderer.unmount());
   });

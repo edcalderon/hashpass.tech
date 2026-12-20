@@ -14,6 +14,7 @@ jest.mock('../../hooks/useTheme', () => ({ useTheme: () => ({ colors: {
 jest.mock('../../i18n/i18n', () => ({ useTranslation: () => ({ t: (_key: string, fallback: string) => fallback }) }));
 jest.mock('../../contexts/ToastContext', () => ({ useToast: () => ({ showToast: mockShowToast }) }));
 jest.mock('../../lib/wallet/enrollment-client', () => ({ walletEnrollmentClient: { load: () => mockLoad() } }));
+jest.mock('../../lib/wallet/balance-client', () => ({ fetchWalletBalanceSnapshot: jest.fn() }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('react-native-qrcode-svg', () => 'QRCode');
 jest.mock('../../components/wallet/WalletVaultFlow', () => ({
@@ -31,8 +32,9 @@ const row = { scope: { ownerId: 'canonical-registry-a', walletId: 'wallet-a', en
 let view: ReactTestRenderer;
 const content = () => JSON.stringify(view.toJSON());
 const action = (label: string) => view.root.findAllByType(ActionButton).find(node => node.props.label === label);
-const mockSharePublicReceiveDetails = walletShare.sharePublicReceiveDetails as jest.Mock;
-const mockOpenReceiveSocial = walletShare.openReceiveSocial as jest.Mock;
+const shareMocks = walletShare as unknown as Record<string, unknown>;
+const mockSharePublicReceiveDetails = shareMocks.sharePublicReceiveDetails as jest.Mock;
+const mockOpenReceiveSocial = shareMocks.openReceiveSocial as jest.Mock;
 beforeEach(() => { mockUserId = 'owner-a'; mockLoad.mockReset(); mockVaultProps = null; mockShowToast.mockClear(); (Clipboard.setStringAsync as jest.Mock).mockClear(); mockSharePublicReceiveDetails.mockClear(); mockOpenReceiveSocial.mockClear(); });
 afterEach(() => { if (view) act(() => view.unmount()); });
 it('distinguishes enrollment from a generated wallet and never offers signing', async () => {

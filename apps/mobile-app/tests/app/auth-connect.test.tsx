@@ -196,7 +196,7 @@ describe('AuthConnectScreen', () => {
     const doneButton = findByText(renderer.root, 'Done — Back to Club').parent;
     await triggerPress(doneButton);
 
-    expect(mockReplace).toHaveBeenCalledWith('/(shared)/dashboard/explore');
+    expect(mockReplace).toHaveBeenCalledWith('/(shared)/dashboard');
   });
 
   // Regression test for a real bug found live in production 2026-08-18:
@@ -239,7 +239,7 @@ describe('AuthConnectScreen', () => {
     await triggerPress(cancelLink);
 
     expect(mockRespondToLogin).toHaveBeenCalledWith('chal_123', 'deny');
-    expect(mockReplace).toHaveBeenCalledWith('/(shared)/dashboard/explore');
+    expect(mockReplace).toHaveBeenCalledWith('/(shared)/dashboard');
   });
 
   it('shows a link-specific invalid message when challengeId is missing', async () => {

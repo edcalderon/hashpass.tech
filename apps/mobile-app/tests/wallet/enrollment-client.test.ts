@@ -14,6 +14,27 @@ it('loads canonical enrollment outside event routing with automatic retries disa
   expect(await client.load()).toEqual(row);
   expect(mockGet).toHaveBeenCalledWith('/wallet/enrollment', { skipEventSegment: true, retries: 0 });
 });
+it('loads only the public balance projection without exposing wallet ownership metadata', async () => {
+  const publicWallet = { network: 'testnet', ethereum: { address: 'public-eth' } };
+  mockGet.mockResolvedValue({ success: true, data: { state: 'registered', network: 'testnet', wallet: publicWallet } });
+  const result = await client.loadPublicBalanceSource();
+  expect(result).toEqual({ state: 'registered', network: 'testnet', wallet: publicWallet });
+  expect(mockGet).toHaveBeenCalledWith('/wallet/enrollment', {
+    skipEventSegment: true,
+    retries: 0,
+    params: { view: 'balance' },
+  });
+  expect(JSON.stringify(result)).not.toContain('walletId');
+});
+it('distinguishes missing wallet setup from invalid balance metadata', async () => {
+  mockGet.mockResolvedValueOnce({ success: false, status: 409, data: { error: 'wallet_not_enrolled' } });
+  await expect(client.loadPublicBalanceSource()).rejects.toThrow('wallet_not_enrolled');
+  mockGet.mockResolvedValueOnce({ success: false, status: 503 });
+  await expect(client.loadPublicBalanceSource()).rejects.toThrow('wallet_metadata_unavailable');
+  mockGet.mockResolvedValueOnce({ success: true, data: { state: 'registered', network: 'mainnet', wallet: { network: 'testnet' } } });
+  await expect(client.loadPublicBalanceSource()).rejects.toThrow('wallet_metadata_unavailable');
+  expect(mockParse).toHaveBeenCalled();
+});
 it.each([null, {}, { ...row, scope: { ...row.scope, ownerId: 'invalid' } }, { ...row, scope: { ...row.scope, walletId: 'invalid' } }, { ...row, scope: { ...row.scope, environment: 'unknown' } }, { ...row, state: 'invalid' }, { ...row, setupEnabled: 'true' }, { ...row, state: 'provisioning' }, { ...row, state: 'provisioning', operationId, network: 'invalid' }])('rejects malformed enrollment metadata %#', async data => {
   mockGet.mockResolvedValue({ success: true, data });
   await expect(client.load()).rejects.toThrow('wallet_metadata_unavailable');

@@ -147,12 +147,16 @@ Properties, all covered by tests (`tests/lib/pin-auth.test.ts`):
 
 ### Enforcement today
 
-`POST /api/wallet/enrollment` with `action: "reserve"` (the moment a wallet is created)
-requires a valid `wallet:sign` proof for the authenticated owner; otherwise `403
-step_up_required`. The client maps that to `wallet_step_up_required`, forgets the proof and
-asks again. Reading metadata and `register` do not need a proof (registration follows a
-reservation that already did). Transaction signing is not shipped yet; it will require the
-same proof per signing request.
+`POST /api/wallet/enrollment` requires a valid `wallet:sign` proof for the authenticated
+owner for both `reserve` and `register`; otherwise it returns `403 step_up_required`. Full
+enrollment reads require authenticator access and a `wallet:unlock` or `wallet:recover` proof
+(or a critical authenticator proof).
+
+The dashboard can estimate balances before a PIN unlock through the authenticated
+`GET /api/wallet/enrollment?view=balance` projection. That response contains only wallet
+state, network and public chain addresses; it omits wallet and owner IDs, operation IDs and
+setup controls. The full enrollment response remains protected. Transaction signing is not
+shipped yet; it will require a fresh `wallet:sign` proof per signing request.
 
 ## 6. Flows
 

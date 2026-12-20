@@ -14,7 +14,7 @@ describe('safe auth return paths', () => {
     '/auth',
     '/auth/callback?code=one',
   ])('rejects unsafe or recursive destinations: %s', (path) => {
-    expect(normalizeSafeReturnToPath(path)).toBe('/dashboard/explore');
+    expect(normalizeSafeReturnToPath(path)).toBe('/dashboard');
   });
 
   it('removes Expo Router groups from browser paths', () => {

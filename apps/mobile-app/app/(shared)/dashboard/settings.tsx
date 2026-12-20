@@ -945,10 +945,10 @@ export default function SettingsScreen({ embedded = false, onBack, initialSettin
             onPress: async () => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               await resetTutorial('main');
-              showSuccess('Tutorial Reset', 'The main screen tutorial will start automatically when you visit the explore screen.');
+              showSuccess('Tutorial Reset', 'The main screen tutorial will start automatically when you visit the Events screen.');
               // Navigate after a delay to ensure state is fully updated and preferences reloaded
               setTimeout(() => {
-                router.push('./explore');
+                router.push('./events');
               }, 1000);
             },
             showChevron: true,

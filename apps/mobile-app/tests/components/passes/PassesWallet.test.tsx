@@ -21,6 +21,10 @@ jest.mock('react-native-reanimated', () => ({
   withTiming: (value: number) => value,
 }));
 
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
+}));
+
 jest.mock('../../../hooks/useAuth', () => ({
   useAuth: () => ({
     dbUserId: mockDbUserId,
@@ -44,7 +48,10 @@ jest.mock('../../../i18n/i18n', () => ({
   useTranslation: () => ({ t: (_key: string, fallback: string) => fallback }),
 }));
 
-jest.mock('../../../lib/vector-icons', () => ({ MaterialIcons: 'MaterialIcons' }));
+jest.mock('../../../lib/vector-icons', () => ({
+  MaterialIcons: 'MaterialIcons',
+  NativeSafeIcon: 'NativeSafeIcon',
+}));
 jest.mock('../../../lib/event-branding', () => ({ getSelectEventCardWatermark: () => 1 }));
 
 jest.mock('../../../components/passes/PassWalletCard', () => {

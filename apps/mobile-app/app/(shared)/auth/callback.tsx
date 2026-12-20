@@ -295,8 +295,8 @@ export default function AuthCallback() {
                 console.warn('Failed to decode returnTo parameter:', e);
             }
         }
-        // Default to dashboard explore
-        return '/dashboard/explore';
+        // Default to the dashboard home
+        return '/dashboard';
     };
     
     // Safe navigation function - use router instead of window.location to prevent full page reload
@@ -306,7 +306,7 @@ export default function AuthCallback() {
 
         if (targetPublicPath.includes('/auth/callback')) {
             console.warn('⚠️ Attempted to redirect to callback route, redirecting to dashboard instead');
-            targetPublicPath = '/dashboard/explore';
+            targetPublicPath = '/dashboard';
         }
 
         const targetRouterPath = mapToRouterPath(targetPublicPath);

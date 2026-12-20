@@ -57,10 +57,9 @@ interface PassesDisplayProps {
   title?: string;
   showPassComparison?: boolean;
 
-  // The main tenant uses the stacked wallet. Whitelabel event tenants can
-  // request the legacy flat card row while they only expose a small number of
-  // passes (for example BSL's Chile and Colombia passes).
-  walletLayout?: "stacked" | "plain";
+  // The main wallet uses the stacked deck; event tenants can use the legacy
+  // flat row. The dashboard uses a compact summary card to fit its overview.
+  walletLayout?: "stacked" | "plain" | "compact";
 
   // Explorer can drive the wallet from its single discovery search/filter
   // surface rather than rendering a second pass-specific one below it.
@@ -342,12 +341,19 @@ function PassesDisplayInner({
             <ActionButton
               mode={uiMode}
               variant="secondary"
-              label={t({ id: "passes.acquireTicket", message: "Acquire ticket" })}
+              label={t({
+                id: "passes.acquireTicket",
+                message: "Acquire ticket",
+              })}
               accessibilityLabel="Acquire ticket"
               accessibilityRole="link"
               onPress={openEventTickets}
               trailingIcon={
-                <MaterialIcons name="arrow-forward" size={20} color={palette.accent} />
+                <MaterialIcons
+                  name="arrow-forward"
+                  size={20}
+                  color={palette.accent}
+                />
               }
               style={{ alignSelf: "stretch", marginTop: uiTokens.space.xs }}
             />
@@ -452,7 +458,8 @@ function PassesDisplayInner({
   };
 
   const openEventTickets = () => {
-    const targetEventId = eventId || passInfo?.event_id || resolveActiveEventId();
+    const targetEventId =
+      eventId || passInfo?.event_id || resolveActiveEventId();
     router.push({
       pathname: "/events/[eventSlug]/tickets",
       params: {
@@ -503,11 +510,11 @@ function PassesDisplayInner({
 
   const canResetRequestLimits = Boolean(
     passInfo &&
-      requestLimits &&
-      !requestLimits.canSendRequest &&
-      !hasExistingRequest &&
-      requestLimits.reason === "no_requests_remaining" &&
-      requestLimits.remaining_boost >= MEETING_REQUEST_LIMIT_RESET_COST,
+    requestLimits &&
+    !requestLimits.canSendRequest &&
+    !hasExistingRequest &&
+    requestLimits.reason === "no_requests_remaining" &&
+    requestLimits.remaining_boost >= MEETING_REQUEST_LIMIT_RESET_COST,
   );
 
   const resetRequestLimits = () => {
@@ -537,7 +544,10 @@ function PassesDisplayInner({
           onPress: async () => {
             setResettingLimits(true);
             try {
-              await passSystemService.resetMeetingRequestLimits(dbUserId, eventId);
+              await passSystemService.resetMeetingRequestLimits(
+                dbUserId,
+                eventId,
+              );
               await loadPassInfo();
               await loadRequestLimits();
               Alert.alert(
@@ -553,11 +563,16 @@ function PassesDisplayInner({
             } catch (error) {
               console.error("Error resetting meeting request limits:", error);
               Alert.alert(
-                t({ id: "passes.alert.errorTitle", message: "Unable to reset limit" }),
-                error instanceof Error ? error.message : t({
-                  id: "passes.resetMeetingRequestLimitFailure",
-                  message: "Please try again.",
+                t({
+                  id: "passes.alert.errorTitle",
+                  message: "Unable to reset limit",
                 }),
+                error instanceof Error
+                  ? error.message
+                  : t({
+                      id: "passes.resetMeetingRequestLimitFailure",
+                      message: "Please try again.",
+                    }),
               );
             } finally {
               setResettingLimits(false);
@@ -1463,7 +1478,9 @@ function PassesDisplayInner({
         }}
       >
         <View style={{ flex: 1, alignItems: "center" }}>
-          <Text style={{ fontSize: 24, fontWeight: "700", color: palette.text }}>
+          <Text
+            style={{ fontSize: 24, fontWeight: "700", color: palette.text }}
+          >
             {passInfo.max_requests || 0}
           </Text>
           <Text
@@ -1483,7 +1500,9 @@ function PassesDisplayInner({
           }}
         />
         <View style={{ flex: 1, alignItems: "center" }}>
-          <Text style={{ fontSize: 24, fontWeight: "700", color: palette.text }}>
+          <Text
+            style={{ fontSize: 24, fontWeight: "700", color: palette.text }}
+          >
             {passInfo.max_boost || 0}
           </Text>
           <Text
@@ -1969,11 +1988,14 @@ function PassesDisplayInner({
                         message: "Cannot request meeting",
                       })}
             </Text>
-            <Text style={{ fontSize: uiTokens.type.caption, color: palette.muted }}>
+            <Text
+              style={{ fontSize: uiTokens.type.caption, color: palette.muted }}
+            >
               {requestStatusLoading
                 ? t({
                     id: "passes.checkingRequestDescription",
-                    message: "Confirming the latest response from this speaker.",
+                    message:
+                      "Confirming the latest response from this speaker.",
                   })
                 : requestLimits.canSendRequest
                   ? t({
@@ -2045,14 +2067,26 @@ function PassesDisplayInner({
           mode={uiMode}
           label={
             !passInfo
-              ? t({ id: "passes.button.passRequired", message: "Pass Required" })
+              ? t({
+                  id: "passes.button.passRequired",
+                  message: "Pass Required",
+                })
               : requestStatusLoading
-                ? t({ id: "passes.button.checking", message: "Checking requests…" })
+                ? t({
+                    id: "passes.button.checking",
+                    message: "Checking requests…",
+                  })
                 : hasExistingRequest
                   ? t({ id: "passes.viewRequest", message: "View request" })
                   : !requestLimits?.canSendRequest
-                    ? t({ id: "passes.button.limitReached", message: "Limit Reached" })
-                    : t({ id: "passes.button.requestMeeting", message: "Request Meeting" })
+                    ? t({
+                        id: "passes.button.limitReached",
+                        message: "Limit Reached",
+                      })
+                    : t({
+                        id: "passes.button.requestMeeting",
+                        message: "Request Meeting",
+                      })
           }
           variant={hasExistingRequest ? "secondary" : "primary"}
           onPress={hasExistingRequest ? onExistingRequestPress : onRequestPress}

@@ -6,7 +6,7 @@ import { useTranslation } from '../i18n/i18n';
 
 const startupStamp = getStartupStamp();
 
-const DASHBOARD_EXPLORE_ROUTER_PATH = '/(shared)/dashboard/explore';
+const DASHBOARD_HOME_ROUTER_PATH = '/(shared)/dashboard';
 
 export default function Index() {
   const { isLoading, isLoggedIn, user } = useAuth();
@@ -31,7 +31,7 @@ export default function Index() {
   // dashboard — the reported "logs in but never reaches the app" bug. Only
   // send signed-out visitors to the public landing.
   if (isLoggedIn && user) {
-    return <Redirect href={DASHBOARD_EXPLORE_ROUTER_PATH as any} />;
+    return <Redirect href={DASHBOARD_HOME_ROUTER_PATH as any} />;
   }
 
   return <Redirect href="/home" />;

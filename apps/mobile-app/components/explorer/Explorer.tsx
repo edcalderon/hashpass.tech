@@ -22,6 +22,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeSafeIcon } from "../../lib/vector-icons";
 import {
   Badge,
@@ -191,7 +192,8 @@ export default function Explorer({
   const router = useRouter();
   const { t: translate } = useTranslation();
   const { width: viewportWidth } = useWindowDimensions();
-  const styles = getStyles(isDark, colors, viewportWidth);
+  const insets = useSafeAreaInsets();
+  const styles = getStyles(isDark, colors, viewportWidth, isLoggedIn, insets.bottom);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -2212,7 +2214,13 @@ export default function Explorer({
   );
 }
 
-const getStyles = (isDark: boolean, colors: any, viewportWidth: number) =>
+const getStyles = (
+  isDark: boolean,
+  colors: any,
+  viewportWidth: number,
+  isLoggedIn: boolean,
+  bottomInset: number,
+) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background.default },
     scrollView: { flex: 1 },
@@ -2221,7 +2229,7 @@ const getStyles = (isDark: boolean, colors: any, viewportWidth: number) =>
       maxWidth: DASHBOARD_PAGE_MAX_WIDTH,
       alignSelf: "center",
       paddingTop: viewportWidth >= 768 ? DASHBOARD_PAGE_TOP_GAP : 0,
-      paddingBottom: 48,
+      paddingBottom: isLoggedIn && viewportWidth < 768 ? bottomInset + 104 : 48,
     },
     hero: {
       height: EXPLORER_HERO_LAYOUT.height,

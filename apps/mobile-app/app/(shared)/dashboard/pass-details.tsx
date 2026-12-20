@@ -5,7 +5,7 @@ import { Ionicons, MaterialIcons } from '../../../lib/vector-icons';
 import { useTheme } from '../../../hooks/useTheme';
 import { DASHBOARD_PAGE_SIDE_PADDING, useDashboardPageLayout } from '../../../hooks/useDashboardPageLayout';
 import { useAuth } from '../../../hooks/useAuth';
-import { passSystemService, PassInfo } from '../../../lib/pass-system';
+import { passSystemService, type PassInfo } from '../../../lib/pass-system';
 import { EVENTS } from '../../../config/events';
 import DynamicQRDisplay from '../../../components/DynamicQRDisplay';
 import * as Clipboard from 'expo-clipboard';
@@ -62,10 +62,14 @@ export default function PassDetailsScreen() {
       try {
         setLoading(true);
         setError(null);
-        // A wallet can contain passes for multiple events. Always carry the
-        // card's event scope into this view so another active pass cannot be
-        // substituted for the selected pass.
-        const pass = await passSystemService.getUserPassInfo(dbUserId, eventId);
+        // A wallet can contain several passes for one event. Resolve a card
+        // link against the complete authenticated wallet collection so the
+        // exact selected pass is loaded instead of whichever pass sorts first.
+        const pass = passId
+          ? (await passSystemService.getAllUserPasses(dbUserId)).find(
+              (candidate: PassInfo) => candidate.pass_id === passId,
+            ) ?? null
+          : await passSystemService.getUserPassInfo(dbUserId, eventId);
         if (!isCurrent) return;
 
         if (!pass) {
@@ -203,7 +207,7 @@ export default function PassDetailsScreen() {
             if (router.canGoBack()) {
               router.back();
             } else {
-              router.replace('/(shared)/dashboard/explore');
+              router.replace('/(shared)/dashboard');
             }
           }} 
           style={styles.backButton}

@@ -616,10 +616,17 @@ export function CustomDrawerContent({
 
   const baseMenuItems = [
     {
-      id: "nav.explore",
-      message: "Explore",
-      icon: "compass-outline",
-      route: "./explore" as const,
+      id: "nav.dashboard",
+      message: "Dashboard",
+      icon: "grid-outline",
+      route: "./index" as const,
+      tone: "#00A9E0",
+    },
+    {
+      id: "nav.events",
+      message: "Events",
+      icon: "calendar-outline",
+      route: "./events" as const,
       tone: "#00A9E0",
     },
     {
@@ -628,6 +635,13 @@ export function CustomDrawerContent({
       icon: "wallet-outline",
       route: "./wallet" as const,
       tone: "#3B82F6",
+    },
+    {
+      id: "nav.agents",
+      message: "Agents",
+      icon: "sparkles-outline",
+      route: "./agents" as const,
+      tone: "#00A9E0",
     },
     {
       id: "nav.notifications",
@@ -662,8 +676,14 @@ export function CustomDrawerContent({
 
   const getLabel = (id: (typeof menuItems)[number]["id"]) => {
     switch (id) {
+      case "nav.dashboard":
+        return t({ id: "nav.dashboard", message: "Dashboard" });
+      case "nav.events":
+        return t({ id: "nav.events", message: "Events" });
       case "nav.explore":
-        return t({ id: "nav.explore", message: "Explore" });
+        return t({ id: "nav.events", message: "Events" });
+      case "nav.agents":
+        return t({ id: "nav.agents", message: "Agents" });
       case "nav.contacts":
         return t({ id: "nav.contacts", message: "Contacts" });
       case "nav.wallet":
@@ -697,10 +717,13 @@ export function CustomDrawerContent({
 
     // Only navigate if we're not already on this screen
     const currentPath = pathname || "";
-    const isActive = route.startsWith("./")
+    const isDashboardHomeRoute =
+      route === "./index" &&
+      (currentPath.endsWith("/dashboard") || currentPath.endsWith("/dashboard/"));
+    const isActive = isDashboardHomeRoute || (route.startsWith("./")
       ? currentPath === route ||
         currentPath.split("/").includes(route.replace("./", ""))
-      : currentPath.startsWith(route);
+      : currentPath.startsWith(route));
 
     if (!isActive) {
       // Navigate via the Drawer navigator using the unambiguous screen name
@@ -1014,10 +1037,13 @@ export function CustomDrawerContent({
           }
 
           // Keep selection tied to the displayed route, including nested screens.
-          const isActive = item.route.startsWith("./")
+          const isDashboardHomeRoute =
+            item.route === "./index" &&
+            (pathname.endsWith("/dashboard") || pathname.endsWith("/dashboard/"));
+          const isActive = isDashboardHomeRoute || (item.route.startsWith("./")
             ? pathname === item.route ||
               pathname.split("/").includes(item.route.replace("./", ""))
-            : pathname.startsWith(item.route);
+            : pathname.startsWith(item.route));
           const isInteracting = menuInteractionId === item.id;
           const iconMotion =
             menuIconMotionRefs.current[item.id] ||
@@ -1028,6 +1054,9 @@ export function CustomDrawerContent({
           });
           const stepOrder = index + 2; // Start from 2 (after menu button)
           const stepNames: Record<string, string> = {
+            "./index": "sidebarDashboard",
+            "./events": "sidebarEvents",
+            "./agents": "sidebarAgents",
             "./explore": "sidebarExplore",
             "./contacts": "sidebarContacts",
             "./wallet": "sidebarWallet",
@@ -1036,6 +1065,18 @@ export function CustomDrawerContent({
             "./admin": "sidebarAdmin",
           };
           const stepTexts: Record<string, string> = {
+            "./index": t({
+              id: "nav.tour.dashboard",
+              message: "Dashboard: Review your wallet, event passes, and tools.",
+            }),
+            "./events": t({
+              id: "nav.tour.events",
+              message: "Events: Browse events and view event passes.",
+            }),
+            "./agents": t({
+              id: "nav.tour.agents",
+              message: "Agents: View available agents and event tools.",
+            }),
             "./contacts": t({
               id: "nav.tour.contacts",
               message: "Contacts: Shape your interests, exchange contact cards and grow your network.",
@@ -1805,7 +1846,7 @@ function AuthenticatedDashboardLayout() {
           ]}
         >
           <CopilotStep
-            text="Welcome! Tap the menu button (☰) to open the sidebar. You'll see navigation options like Explore, Wallet, Notifications, Profile, and Settings."
+            text="Welcome! Tap the menu button (☰) to open the sidebar. You'll see Dashboard, Events, Wallet, Agents, Notifications, Profile, and Settings."
             order={1}
             name="menuButton"
           >
@@ -1840,7 +1881,7 @@ function AuthenticatedDashboardLayout() {
             ]}
           >
             <TouchableOpacity
-              onPress={() => headerRouter.replace("./explore?reset=1" as any)}
+              onPress={() => headerRouter.replace("/(shared)/dashboard" as any)}
               style={[
                 styles.headerLogoButton,
                 Platform.OS === "web" ? { pointerEvents: "auto" } : undefined,
@@ -1979,7 +2020,7 @@ function AuthenticatedDashboardLayout() {
       headerRightContainerStyle: styles.nativeHeaderRightContainer,
       headerTitle: () => (
         <TouchableOpacity
-          onPress={() => router.replace("./explore?reset=1" as any)}
+          onPress={() => router.replace("/(shared)/dashboard" as any)}
           style={styles.headerLogoButton}
           activeOpacity={0.8}
           accessibilityRole="button"
@@ -1998,7 +2039,7 @@ function AuthenticatedDashboardLayout() {
       ),
       headerLeft: () => (
         <CopilotStep
-          text="Welcome! Tap the menu button (☰) to open the sidebar. You'll see navigation options like Explore, Wallet, Notifications, Profile, and Settings."
+          text="Welcome! Tap the menu button (☰) to open the sidebar. You'll see Dashboard, Events, Wallet, Agents, Notifications, Profile, and Settings."
           order={1}
           name="menuButton"
         >
@@ -2095,6 +2136,9 @@ function AuthenticatedDashboardLayout() {
                   swipeEnabled: Platform.OS === "web",
                 })}
               >
+                <Drawer.Screen name="index" />
+                <Drawer.Screen name="events" />
+                <Drawer.Screen name="agents" />
                 <Drawer.Screen name="explore" />
                 <Drawer.Screen name="contacts" />
                 <Drawer.Screen name="notifications" />

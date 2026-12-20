@@ -89,8 +89,8 @@ type BusyAction = "magic-link" | "otp-send" | "otp-verify" | "oauth" | null;
 type OtpDeliveryMethod = "email" | "sms";
 type ActiveSubmitField = "email" | "phone" | "otp" | null;
 
-const DASHBOARD_EXPLORE_PUBLIC_PATH = "/dashboard/explore";
-const DASHBOARD_EXPLORE_ROUTER_PATH = "/(shared)/dashboard/explore";
+const DASHBOARD_HOME_PUBLIC_PATH = "/dashboard";
+const DASHBOARD_HOME_ROUTER_PATH = "/(shared)/dashboard";
 const OTP_CODE_LENGTH = 6;
 const MAGIC_LINK_RESEND_COOLDOWN_SECONDS = 45;
 const OTP_RESEND_COOLDOWN_SECONDS = 45;
@@ -119,7 +119,7 @@ const mapToRouterPath = (path: string): string => {
     return path.replace("/dashboard", "/(shared)/dashboard");
   }
 
-  if (path === DASHBOARD_EXPLORE_ROUTER_PATH) {
+  if (path === DASHBOARD_HOME_ROUTER_PATH) {
     return path;
   }
 
@@ -698,7 +698,7 @@ export default function AuthScreen({
   const redirectPath =
     typeof rawReturnTo === "string" && rawReturnTo.trim()
       ? normalizeReturnToPath(rawReturnTo)
-      : DASHBOARD_EXPLORE_PUBLIC_PATH;
+      : DASHBOARD_HOME_PUBLIC_PATH;
   const routerRedirectPath = useMemo(
     () => mapToRouterPath(redirectPath),
     [redirectPath],

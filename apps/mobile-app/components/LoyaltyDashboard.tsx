@@ -10,7 +10,7 @@ const LoyaltyDashboard = () => {
         <Star size={48} color="#f59e0b" fill="#f59e0b" />
         <Text className="text-3xl font-extrabold mt-3 text-amber-600 dark:text-amber-400">Gold Member</Text>
         <Text className="text-gray-600 mt-1 text-center">
-          You're just <Text className="font-bold">250 points</Text> away from Platinum!
+          You&apos;re just <Text className="font-bold">250 points</Text> away from Platinum!
         </Text>
         <TouchableOpacity className="mt-4 bg-amber-500 py-3 px-6 rounded-full">
           <Text className="text-white font-semibold text-lg">View Benefits</Text>
@@ -33,7 +33,7 @@ const LoyaltyDashboard = () => {
         <View className="flex-row justify-between items-center py-2 border-b border-gray-200">
           <View>
             <Text className="font-medium text-gray-800 dark:text-white">Earned 150 points</Text>
-            <Text className="text-sm text-gray-500">Attended "Summer Music Festival"</Text>
+            <Text className="text-sm text-gray-500">Attended &quot;Summer Music Festival&quot;</Text>
           </View>
           <Text className="text-green-600 font-semibold">+150</Text>
         </View>

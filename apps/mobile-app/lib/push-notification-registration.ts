@@ -1,5 +1,4 @@
 import Constants from 'expo-constants';
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { apiClient } from './api-client';
 
@@ -51,6 +50,10 @@ export async function registerCurrentDeviceForPush() {
     return { success: false as const, error: 'A physical device is required to enable push notifications.' };
   }
 
+  // expo-notifications installs a global push-token listener while the module
+  // loads. Its web implementation warns that listener changes are unsupported,
+  // so defer loading it until the native-only path is selected.
+  const Notifications = require('expo-notifications') as typeof import('expo-notifications');
   let permission = await Notifications.getPermissionsAsync();
   if (!permission.granted) permission = await Notifications.requestPermissionsAsync();
   if (!permission.granted) {

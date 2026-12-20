@@ -78,6 +78,26 @@ describe("NativeSafeIcon", () => {
     expect(String(element.type)).not.toContain("CircleHelp");
   });
 
+  it.each([
+    "arrow-down-left",
+    "swap",
+    "plus",
+    "copy",
+    "eye",
+    "eye-off",
+    "refresh",
+    "wallet",
+    "lock",
+    "sparkles",
+    "shapes",
+    "chat",
+    "chevron-right",
+  ] as const)("has a concrete dashboard SVG mapping for %s", (name) => {
+    const element = NativeSafeIcon({ name, size: 18, color: "#111827" });
+    expect(element.type).toBeDefined();
+    expect(String(element.type)).not.toContain("CircleHelp");
+  });
+
   it("falls back to a concrete SVG icon for an unknown runtime name", () => {
     const element = NativeSafeIcon({
       name: "not-a-real-icon" as never,

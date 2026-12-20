@@ -81,17 +81,17 @@ describe("Android layout event crash guards", () => {
     const homeSource = readSource("../../app/home.tsx");
 
     expect(authSource).toContain(
-      'const DASHBOARD_EXPLORE_PUBLIC_PATH = "/dashboard/explore";',
+      'const DASHBOARD_HOME_PUBLIC_PATH = "/dashboard";',
     );
     expect(authSource).toContain(
-      'const DASHBOARD_EXPLORE_ROUTER_PATH = "/(shared)/dashboard/explore";',
+      'const DASHBOARD_HOME_ROUTER_PATH = "/(shared)/dashboard";',
     );
     expect(authSource).toContain("router.replace(routerRedirectPath as any);");
     expect(authSource).toContain(
       "return <Redirect href={routerRedirectPath as any} />;",
     );
     expect(homeSource).toContain(
-      'router.replace("/(shared)/dashboard/explore" as any);',
+      'router.replace("/(shared)/dashboard" as any);',
     );
   });
 

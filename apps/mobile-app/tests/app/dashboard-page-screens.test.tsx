@@ -97,6 +97,7 @@ jest.mock('@contexts/NotificationContext', () => ({
 jest.mock('../../lib/pass-system', () => ({
   passSystemService: {
     getUserPassInfo: jest.fn(async () => mockPassInfo),
+    getAllUserPasses: jest.fn(async () => [mockPassInfo]),
     getPassTypeDisplayName: () => 'General',
   },
 }));
