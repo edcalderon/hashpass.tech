@@ -288,6 +288,9 @@ const syncKeys = [
   'BETTER_AUTH_URL',
   'BETTER_AUTH_DATABASE_POOLER_MODE',
   'SENTRY_DSN',
+  'APP_REVIEW_OTP_ENABLED',
+  'APP_REVIEW_ATTENDEE_OTP',
+  'APP_REVIEW_ADMIN_OTP',
   // Campaign worker bearer token is supplied only by the production workflow
   // when the repository secret is configured. The deploy sync preserves it
   // when absent and never logs the secret value.

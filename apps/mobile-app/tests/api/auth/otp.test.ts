@@ -23,6 +23,9 @@ const originalNodemailerPort = process.env.NODEMAILER_PORT;
 const originalNodemailerUser = process.env.NODEMAILER_USER;
 const originalNodemailerPass = process.env.NODEMAILER_PASS;
 const originalNodemailerFrom = process.env.NODEMAILER_FROM;
+const originalAppReviewOtpEnabled = process.env.APP_REVIEW_OTP_ENABLED;
+const originalAppReviewAttendeeOtp = process.env.APP_REVIEW_ATTENDEE_OTP;
+const originalAppReviewAdminOtp = process.env.APP_REVIEW_ADMIN_OTP;
 
 const verifiedPhoneAccount = {
   id: "user-123",
@@ -74,6 +77,9 @@ describe("otp send api", () => {
     process.env.NODEMAILER_USER = "test-user";
     process.env["NODEMAILER_PASS"] = "changeme";
     process.env.NODEMAILER_FROM = "security@example.test";
+    delete process.env.APP_REVIEW_OTP_ENABLED;
+    delete process.env.APP_REVIEW_ATTENDEE_OTP;
+    delete process.env.APP_REVIEW_ADMIN_OTP;
     global.fetch = jest.fn(
       async () => new Response("{}", { status: 201 }),
     ) as unknown as typeof fetch;
@@ -117,6 +123,15 @@ describe("otp send api", () => {
     if (originalNodemailerFrom === undefined)
       delete process.env.NODEMAILER_FROM;
     else process.env.NODEMAILER_FROM = originalNodemailerFrom;
+    if (originalAppReviewOtpEnabled === undefined)
+      delete process.env.APP_REVIEW_OTP_ENABLED;
+    else process.env.APP_REVIEW_OTP_ENABLED = originalAppReviewOtpEnabled;
+    if (originalAppReviewAttendeeOtp === undefined)
+      delete process.env.APP_REVIEW_ATTENDEE_OTP;
+    else process.env.APP_REVIEW_ATTENDEE_OTP = originalAppReviewAttendeeOtp;
+    if (originalAppReviewAdminOtp === undefined)
+      delete process.env.APP_REVIEW_ADMIN_OTP;
+    else process.env.APP_REVIEW_ADMIN_OTP = originalAppReviewAdminOtp;
   });
 
   it("lets an existing account save its first phone only after both proofs complete", async () => {
@@ -272,6 +287,56 @@ describe("otp send api", () => {
       session: null,
       phoneBound: false,
     });
+  });
+
+  it.each([
+    ["apple-review@hashpass.tech", "112233"],
+    ["apple-admin@hashpass.tech", "445566"],
+  ])("stores a single-use review OTP for %s without sending email", async (email, code) => {
+    process.env.APP_REVIEW_OTP_ENABLED = "true";
+    process.env.APP_REVIEW_ATTENDEE_OTP = "112233";
+    process.env.APP_REVIEW_ADMIN_OTP = "445566";
+    mockGenerateLink.mockResolvedValue({
+      data: {
+        properties: {
+          hashed_token: "review-email-otp-token",
+          verification_type: "magiclink",
+        },
+      },
+      error: null,
+    });
+    const otpTable = createAccountLookupBuilder();
+    mockGetSupabaseServerForRequest.mockReturnValue({
+      auth: { admin: { generateLink: mockGenerateLink, listUsers: mockListUsers } },
+      from: jest.fn(() => otpTable),
+      rpc: mockRpc,
+    });
+    const { POST } = require("../../../app/api/auth/otp+api");
+
+    const response = await POST(
+      new Request("https://api.hashpass.tech/api/auth/otp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, delivery: "email" }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(otpTable.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email,
+        purpose: "email-login",
+        used: false,
+        code_hmac: require("../../../lib/server/sms-auth").createOtpCodeHash({
+          serviceKey: "service-role-key",
+          email,
+          code,
+          purpose: "email-login",
+        }),
+      }),
+    );
+    expect(mockSendMail).not.toHaveBeenCalled();
+    expect(mockCreateTransport).not.toHaveBeenCalled();
   });
 
   it("does not treat lookalike SMTP hosts as Brevo", async () => {

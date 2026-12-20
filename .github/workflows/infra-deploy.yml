@@ -147,6 +147,9 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY_PROD: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY_PROD }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY_PROD }}
+          APP_REVIEW_OTP_ENABLED: ${{ secrets.APP_REVIEW_OTP_ENABLED }}
+          APP_REVIEW_ATTENDEE_OTP: ${{ secrets.APP_REVIEW_ATTENDEE_OTP }}
+          APP_REVIEW_ADMIN_OTP: ${{ secrets.APP_REVIEW_ADMIN_OTP }}
           EXPO_PUBLIC_SITE_URL: https://hashpass.tech
           SITE_URL: https://hashpass.tech
           FRONTEND_URL: https://hashpass.tech

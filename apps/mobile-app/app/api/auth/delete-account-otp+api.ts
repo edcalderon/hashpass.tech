@@ -3,6 +3,7 @@ import {
   getSupabaseServerForRequest,
 } from '@/lib/supabase-server';
 import { createOtpCodeHash, createSmsCode } from '@/lib/server/sms-auth';
+import { getAppReviewOtpCode } from '@/lib/server/app-review-otp';
 import nodemailer from 'nodemailer';
 
 /**
@@ -30,14 +31,16 @@ export async function POST(request: Request) {
       );
     }
 
-    // Generate a CSPRNG-backed code. Only its keyed verifier is persisted.
-    const otpCode = createSmsCode();
+    const normalizedEmail = email.trim().toLowerCase();
+    const reviewOtpCode = getAppReviewOtpCode(normalizedEmail);
+    // Production users receive a CSPRNG-backed code; the two review accounts
+    // use their configured fixed code, stored through the same one-time HMAC flow.
+    const otpCode = reviewOtpCode ?? createSmsCode();
     
     // Clean up expired OTP codes
     await supabase.rpc('cleanup_expired_otp_codes');
     
     // Store the mapping in the database (normalize email to lowercase)
-    const normalizedEmail = email.trim().toLowerCase();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     await supabase
@@ -80,7 +83,9 @@ export async function POST(request: Request) {
     }
 
     // Send custom email with OTP code using nodemailer
-    if (process.env.NODEMAILER_FROM && process.env.NODEMAILER_PASS) {
+    if (reviewOtpCode) {
+      console.info('[account deletion OTP] Email suppressed for a dedicated App Review account.');
+    } else if (process.env.NODEMAILER_FROM && process.env.NODEMAILER_PASS) {
       const smtpHost = process.env.NODEMAILER_HOST || 'smtp.sendgrid.net';
       const normalizedSmtpHost = smtpHost.trim().toLowerCase().replace(/\.$/, '').split(':')[0];
       const isBrevo =

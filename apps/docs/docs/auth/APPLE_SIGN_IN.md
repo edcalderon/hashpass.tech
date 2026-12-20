@@ -181,6 +181,25 @@ email reaches a relay address. App Store Connect version, screenshots,
 privacy, review information, agreements, and build selection remain separate
 store tasks; they are not performed by the Sign in with Apple key.
 
+## Dedicated App Review OTP accounts
+
+App Review can use the dedicated attendee and administrator accounts listed in
+App Store Connect review notes. The API accepts their fixed codes only while
+`APP_REVIEW_OTP_ENABLED` is set to `true` and the matching server-only code
+secret is configured. All review codes still use the regular expiring,
+single-use HMAC-backed OTP challenge. The login and account-deletion email is
+suppressed for these accounts so review does not depend on mailbox access.
+
+Set `APP_REVIEW_OTP_ENABLED`, `APP_REVIEW_ATTENDEE_OTP`, and
+`APP_REVIEW_ADMIN_OTP` as protected **production GitHub environment secrets**.
+Do not put the values in client-facing `EXPO_PUBLIC_*` variables or tracked
+documentation. Set the enable flag to `false` after review to disable the
+fixed codes without changing the account records.
+
+The administrator account must have only an event-scoped `event_admin` grant
+for a draft review event. Never grant either review account a global `admin`
+or `super_admin` role.
+
 ## Authoritative references
 
 - [Apple: configure Sign in with Apple for the web](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web)

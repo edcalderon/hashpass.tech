@@ -12,6 +12,7 @@ import {
   normalizeE164Phone,
   sendTransactionalSms,
 } from "../../../lib/server/sms-auth";
+import { getAppReviewOtpCode } from "../../../lib/server/app-review-otp";
 import { randomUUID } from "crypto";
 import * as nodemailer from "nodemailer";
 import {
@@ -154,6 +155,8 @@ export async function POST(request: Request) {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+    const reviewOtpCode =
+      delivery === "email" ? getAppReviewOtpCode(normalizedEmail) : null;
     let normalizedPhone = "";
     let phoneLookupHmac = "";
     let smsEnrollmentFlow: "registration" | "phone-link" | null = null;
@@ -500,7 +503,7 @@ export async function POST(request: Request) {
     // A CSPRNG-generated code is stored as a keyed verifier rather than in
     // plaintext. The HMAC binds it to this email and flow, so a leaked DB row
     // cannot be used to complete sign-in without the server secret.
-    const otpCode = createSmsCode();
+    const otpCode = reviewOtpCode ?? createSmsCode();
 
     // Clean up expired OTP codes
     await supabase.rpc("cleanup_expired_otp_codes");
@@ -605,7 +608,9 @@ export async function POST(request: Request) {
 
     // A first-time phone link deliberately sends an independent code to each
     // channel. Both must be verified before the phone is bound to the account.
-    if (delivery === "email" || smsEnrollmentFlow) {
+    if (reviewOtpCode) {
+      console.info("[OTP] Fixed code enabled for a dedicated App Review account.");
+    } else if (delivery === "email" || smsEnrollmentFlow) {
       const emailEnabled =
         process.env.NODEMAILER_HOST &&
         process.env.NODEMAILER_PORT &&
