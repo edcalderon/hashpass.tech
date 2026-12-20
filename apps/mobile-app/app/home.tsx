@@ -247,11 +247,11 @@ export default function HomeScreen() {
 
   const handleGoToAppPress = useCallback(() => {
     try {
-      router.replace("/(shared)/dashboard/explore" as any);
+      router.replace("/(shared)/dashboard" as any);
     } catch (error) {
       console.error("[Home] Failed to navigate to dashboard after auth:", error);
       try {
-        router.push("/(shared)/dashboard/explore" as any);
+        router.push("/(shared)/dashboard" as any);
       } catch (fallbackError) {
         console.error("[Home] Fallback dashboard navigation also failed:", fallbackError);
       }
@@ -679,7 +679,7 @@ export default function HomeScreen() {
               setIsEventProposalVisible(true);
             }}
             showEventSearch={isGlobalEventTenant()}
-            onExploreEvents={() => router.push("/dashboard/explore" as any)}
+            onExploreEvents={() => router.push("/dashboard/events" as any)}
             explorerActionIcon={
               <MorphIcon
                 icon={isEventExplorerHovered ? LucideArrowUpRight : LucideCompass}

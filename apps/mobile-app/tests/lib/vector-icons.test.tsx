@@ -23,7 +23,7 @@ jest.mock(
 );
 
 import { QrCode, Bell, Headset, User, Briefcase, Archive, FileText } from "lucide-react-native";
-import { NativeSafeIcon, WEB_IONICONS_TO_MATERIAL_ICONS, WEB_MATERIAL_ICONS } from "../../lib/vector-icons";
+import { Ionicons, MaterialIcons, NativeSafeIcon, WEB_IONICONS_TO_MATERIAL_ICONS, WEB_MATERIAL_ICONS } from "../../lib/vector-icons";
 
 it('maps the expanded quick-settings chevron to an up arrow on web', () => {
   expect(WEB_IONICONS_TO_MATERIAL_ICONS['chevron-up']).toBe('keyboard-arrow-up');
@@ -47,6 +47,41 @@ it('renders notification archive actions and empty states with an archive icon',
 
 it('renders pass details with a document icon instead of the question-mark fallback', () => {
   expect(WEB_MATERIAL_ICONS.description).toBe(FileText);
+});
+
+it.each(["logo-google", "logo-google-playstore", "logo-apple"] as const)(
+  "routes the web %s icon to its vector component",
+  (name) => {
+    const element = Ionicons({ name } as never);
+    expect(element.type).toBeDefined();
+  },
+);
+
+it("maps ordinary web Ionicons names and uses a known fallback for unknown names", () => {
+  const mapped = Ionicons({ name: "menu" } as never);
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  const fallback = Ionicons({ name: "review-test-unknown-ion" } as never);
+
+  expect(mapped.props).toMatchObject({ name: "menu" });
+  expect(fallback.props).toMatchObject({ name: "info-outline" });
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
+});
+
+it("fills saved web Material icons and falls back for unknown names", () => {
+  const star = MaterialIcons({ name: "star", color: "#c00" } as never);
+  const plain = MaterialIcons({ name: "info-outline", color: "#06c" } as never);
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  const fallback = MaterialIcons({
+    name: "review-test-unknown-material",
+    color: "#333",
+  } as never);
+
+  expect(star.props).toMatchObject({ fill: "#c00", color: "#c00" });
+  expect(plain.props).toMatchObject({ color: "#06c" });
+  expect(fallback.props).toMatchObject({ color: "#333" });
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
 });
 
 describe("NativeSafeIcon", () => {
@@ -73,6 +108,26 @@ describe("NativeSafeIcon", () => {
     "arrow-up",
     "arrow-up-right",
   ] as const)("has a concrete SVG mapping for %s", (name) => {
+    const element = NativeSafeIcon({ name, size: 18, color: "#111827" });
+    expect(element.type).toBeDefined();
+    expect(String(element.type)).not.toContain("CircleHelp");
+  });
+
+  it.each([
+    "arrow-down-left",
+    "swap",
+    "plus",
+    "copy",
+    "eye",
+    "eye-off",
+    "refresh",
+    "wallet",
+    "lock",
+    "sparkles",
+    "shapes",
+    "chat",
+    "chevron-right",
+  ] as const)("has a concrete dashboard SVG mapping for %s", (name) => {
     const element = NativeSafeIcon({ name, size: 18, color: "#111827" });
     expect(element.type).toBeDefined();
     expect(String(element.type)).not.toContain("CircleHelp");

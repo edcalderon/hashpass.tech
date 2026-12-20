@@ -1,10 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Image,
   Modal,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -17,8 +25,9 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { MaterialIcons } from "../../lib/vector-icons";
-import { IconButton } from "@hashpass/ui/primitives";
+import { MaterialIcons, NativeSafeIcon } from "../../lib/vector-icons";
+import { Badge, IconButton, Surface } from "@hashpass/ui/primitives";
+import { uiTokens, withAlpha } from "@hashpass/ui/tokens";
 import { useTheme } from "../../hooks/useTheme";
 import { useAuth } from "../../hooks/useAuth";
 import { useTranslation } from "../../i18n/i18n";
@@ -59,7 +68,7 @@ interface PassesWalletProps {
   refreshTrigger?: number;
   onPassesLoaded?: (passes: PassInfo[]) => void;
   onPassesLoadingChange?: (isLoading: boolean) => void;
-  layout?: "stacked" | "plain";
+  layout?: "stacked" | "plain" | "compact";
   /**
    * Explorer can provide its single discovery query and event-filter scope so
    * passes never grow a competing search/filter surface below the catalogue.
@@ -225,6 +234,7 @@ const PassesWallet: React.FC<PassesWalletProps> = ({
   const { dbUserId, retryDatabaseSession } = useAuth();
   const { t } = useTranslation("passes");
   const { width: windowWidth } = useWindowDimensions();
+  const router = useRouter();
 
   const [passes, setPasses] = useState<PassInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -395,28 +405,31 @@ const PassesWallet: React.FC<PassesWalletProps> = ({
   }, [passes.length, retryDatabaseSession]);
 
   const requestedBusinessInviteRef = useRef<string | null>(null);
-  const requestBusinessInvite = useCallback(async (isActive: () => boolean = () => true) => {
-    const inviteCode = normalizeBusinessInviteCode(businessInviteCode);
-    if (!dbUserId || !inviteCode) return;
+  const requestBusinessInvite = useCallback(
+    async (isActive: () => boolean = () => true) => {
+      const inviteCode = normalizeBusinessInviteCode(businessInviteCode);
+      if (!dbUserId || !inviteCode) return;
 
-    const requestKey = `${dbUserId}:${inviteCode}`;
-    if (requestedBusinessInviteRef.current === requestKey) return;
-    requestedBusinessInviteRef.current = requestKey;
+      const requestKey = `${dbUserId}:${inviteCode}`;
+      if (requestedBusinessInviteRef.current === requestKey) return;
+      requestedBusinessInviteRef.current = requestKey;
 
-    const request = await passSystemService.requestBusinessInvite(inviteCode);
-    if (!request) {
-      // A failed network/session request is not a completed attempt. Clear the
-      // guard so the visible retry can submit it once the bridge recovers.
-      requestedBusinessInviteRef.current = null;
-      if (isActive()) setBusinessInviteRequestStatus("error");
-      return;
-    }
+      const request = await passSystemService.requestBusinessInvite(inviteCode);
+      if (!request) {
+        // A failed network/session request is not a completed attempt. Clear the
+        // guard so the visible retry can submit it once the bridge recovers.
+        requestedBusinessInviteRef.current = null;
+        if (isActive()) setBusinessInviteRequestStatus("error");
+        return;
+      }
 
-    if (isActive()) {
-      setBusinessInviteRequestStatus(request.status);
-      if (request.status === "approved") handleRetry();
-    }
-  }, [businessInviteCode, dbUserId, handleRetry]);
+      if (isActive()) {
+        setBusinessInviteRequestStatus(request.status);
+        if (request.status === "approved") handleRetry();
+      }
+    },
+    [businessInviteCode, dbUserId, handleRetry],
+  );
 
   useEffect(() => {
     const inviteCode = normalizeBusinessInviteCode(businessInviteCode);
@@ -638,6 +651,7 @@ const PassesWallet: React.FC<PassesWalletProps> = ({
           colors={colors}
           label={loadingCopy.label}
           sublabel={loadingCopy.sublabel}
+          compact={layout === "compact"}
         />
         {businessInviteRequestModal}
       </>
@@ -675,8 +689,8 @@ const PassesWallet: React.FC<PassesWalletProps> = ({
           borderRadius: 20,
           borderWidth: 1,
           borderColor: colors.divider,
-          paddingVertical: 34,
-          paddingHorizontal: 24,
+          paddingVertical: layout === "compact" ? 16 : 34,
+          paddingHorizontal: layout === "compact" ? 16 : 24,
           alignItems: "center",
           overflow: "hidden",
         }}
@@ -687,15 +701,15 @@ const PassesWallet: React.FC<PassesWalletProps> = ({
             position: "absolute",
             right: -30,
             bottom: -18,
-            width: 170,
-            height: 110,
+            width: layout === "compact" ? 110 : 170,
+            height: layout === "compact" ? 72 : 110,
             opacity: isDark ? 0.1 : 0.07,
           }}
           resizeMode="contain"
         />
-        <MaterialIcons
-          name="confirmation-number"
-          size={40}
+        <NativeSafeIcon
+          name="ticket"
+          size={layout === "compact" ? 28 : 40}
           color={colors.text.disabled}
         />
         <Text
@@ -703,7 +717,7 @@ const PassesWallet: React.FC<PassesWalletProps> = ({
             fontSize: 15,
             fontWeight: "700",
             color: colors.text.primary,
-            marginTop: 12,
+            marginTop: layout === "compact" ? 8 : 12,
           }}
         >
           {fallbackTitle}
@@ -933,6 +947,190 @@ const PassesWallet: React.FC<PassesWalletProps> = ({
             </View>
           </View>
         </Modal>
+        {businessInviteRequestModal}
+      </View>
+    );
+  }
+
+  if (layout === "compact") {
+    const pass = deck.find((candidate) => !candidate.isArchived) ?? deck[0];
+    const activePass = !pass.isArchived;
+    const backgroundColor = activePass
+      ? uiTokens.colors.light.accentFill
+      : colors.background.paper;
+    const textColor = activePass
+      ? uiTokens.colors.light.onAccent
+      : colors.text.primary;
+    const secondaryTextColor = activePass
+      ? withAlpha(uiTokens.colors.light.onAccent, 204)
+      : colors.text.secondary;
+
+    return (
+      <View>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={t(
+            "wallet.showPassQr",
+            `Show QR for ${pass.eventName} pass`,
+          )}
+          onPress={() =>
+            router.push({
+              pathname: "/(shared)/dashboard/pass-details",
+              params: {
+                passId: pass.pass_id,
+                eventId: pass.eventId ?? pass.event_id,
+              },
+            } as any)
+          }
+        >
+          <Surface
+            mode={isDark ? "dark" : "light"}
+            style={{
+              position: "relative",
+              backgroundColor,
+              borderColor: activePass ? backgroundColor : colors.divider,
+              borderRadius: uiTokens.radius.card,
+              borderWidth: 1,
+              gap: uiTokens.space.md,
+              minHeight: 176,
+              overflow: "hidden",
+              padding: uiTokens.space.lg,
+            }}
+          >
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                width: 156,
+                height: 156,
+                top: -68,
+                right: -22,
+                borderRadius: uiTokens.radius.pill,
+                borderWidth: uiTokens.control.borderWidth + 1,
+                borderColor: withAlpha(uiTokens.colors.light.onAccent, 30),
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <View
+                style={{
+                  width: 110,
+                  height: 110,
+                  borderRadius: uiTokens.radius.pill,
+                  borderWidth: uiTokens.control.borderWidth + 1,
+                  borderStyle: "dashed",
+                  borderColor: withAlpha(uiTokens.colors.light.onAccent, 46),
+                }}
+              />
+            </View>
+            <View
+              style={{
+                alignItems: "center",
+                flexDirection: "row",
+                gap: uiTokens.space.sm,
+                justifyContent: "space-between",
+                zIndex: 1,
+              }}
+            >
+              <Badge
+                mode={isDark ? "dark" : "light"}
+                tone={activePass ? "onMedia" : "neutral"}
+                compact
+              >
+                {`${passSystemService.getPassTypeDisplayName(pass.pass_type).toUpperCase()} · ${t("wallet.entry", "Entry").toUpperCase()}`}
+              </Badge>
+            </View>
+
+            <View style={{ gap: uiTokens.space.xs, zIndex: 1 }}>
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: textColor,
+                  fontSize: uiTokens.type.title,
+                  fontWeight: "700",
+                  letterSpacing: -0.5,
+                }}
+              >
+                {pass.eventName}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: secondaryTextColor,
+                  fontSize: uiTokens.type.caption,
+                  marginTop: uiTokens.space.xs,
+                }}
+              >
+                {[pass.eventDateLabel, pass.eventLocation]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+            </View>
+
+            <View
+              style={{
+                alignItems: "center",
+                flexDirection: "row",
+                justifyContent: "space-between",
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: secondaryTextColor,
+                paddingTop: uiTokens.space.sm,
+                zIndex: 1,
+              }}
+            >
+              <View style={{ gap: uiTokens.space.xs }}>
+                <Text
+                  style={{
+                    color: secondaryTextColor,
+                    fontSize: uiTokens.type.caption,
+                    fontWeight: "700",
+                    letterSpacing: 0.5,
+                    textTransform: "uppercase",
+                  }}
+                >
+                  {activePass
+                    ? t("wallet.readyToScan", "Ready to scan")
+                    : pass.status}
+                </Text>
+                <Text
+                  style={{
+                    color: textColor,
+                    fontSize: uiTokens.type.caption,
+                    fontWeight: "600",
+                  }}
+                >
+                  {t("wallet.passNumber", `Pass #${pass.pass_number}`)}
+                </Text>
+              </View>
+              <View
+                style={{
+                  alignItems: "center",
+                  backgroundColor: uiTokens.colors.light.canvas,
+                  borderRadius: uiTokens.radius.input,
+                  flexDirection: "row",
+                  gap: uiTokens.space.sm,
+                  minHeight: uiTokens.control.compactHeight,
+                  paddingHorizontal: uiTokens.space.md,
+                }}
+              >
+                <NativeSafeIcon
+                  name="qr-code"
+                  size={16}
+                  color={uiTokens.colors.light.accent}
+                />
+                <Text
+                  style={{
+                    color: uiTokens.colors.light.accent,
+                    fontSize: uiTokens.type.caption,
+                    fontWeight: "700",
+                  }}
+                >
+                  {t("wallet.showQr", "Show QR")}
+                </Text>
+              </View>
+            </View>
+          </Surface>
+        </Pressable>
         {businessInviteRequestModal}
       </View>
     );
@@ -1302,7 +1500,8 @@ const WalletSkeleton: React.FC<{
   colors: any;
   label: string;
   sublabel?: string;
-}> = ({ colors, label, sublabel }) => {
+  compact?: boolean;
+}> = ({ colors, label, sublabel, compact = false }) => {
   const pulse = useSharedValue(0.5);
 
   useEffect(() => {
@@ -1318,20 +1517,25 @@ const WalletSkeleton: React.FC<{
         borderRadius: 20,
         borderWidth: 1,
         borderColor: colors.divider,
-        paddingVertical: 34,
-        paddingHorizontal: 24,
+        paddingVertical: compact ? uiTokens.space.lg : 34,
+        paddingHorizontal: compact ? uiTokens.space.md : 24,
         alignItems: "center",
+        minHeight: compact ? 144 : undefined,
+        justifyContent: "center",
       }}
     >
       <Animated.View style={style}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator
+          size={compact ? "small" : "large"}
+          color={colors.primary}
+        />
       </Animated.View>
       <Text
         style={{
           fontSize: 15,
           fontWeight: "700",
           color: colors.text.primary,
-          marginTop: 12,
+          marginTop: compact ? uiTokens.space.sm : 12,
         }}
       >
         {label}

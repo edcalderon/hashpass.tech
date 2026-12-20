@@ -114,7 +114,7 @@ describe('oauth login api', () => {
     expect(response.status).toBe(302);
     const location = response.headers.get('location') || '';
     const redirectUrl = getRedirectTarget(location);
-    expect(redirectUrl.searchParams.get('returnTo')).toBe('/dashboard/explore');
+    expect(redirectUrl.searchParams.get('returnTo')).toBe('/dashboard');
   });
 
   it('falls back to the default dashboard route for auth paths', async () => {
@@ -133,7 +133,7 @@ describe('oauth login api', () => {
     expect(response.status).toBe(302);
     const location = response.headers.get('location') || '';
     const redirectUrl = getRedirectTarget(location);
-    expect(redirectUrl.searchParams.get('returnTo')).toBe('/dashboard/explore');
+    expect(redirectUrl.searchParams.get('returnTo')).toBe('/dashboard');
   });
 
   it('derives the real frontend origin when the request lands on api.hashpass.tech', async () => {

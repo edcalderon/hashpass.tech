@@ -17,7 +17,7 @@ const DIRECTUS_STATIC_TOKEN =
   process.env.DIRECTUS_TOKEN ||
   process.env.EXPO_PUBLIC_DIRECTUS_TOKEN ||
   '';
-const DEFAULT_RETURN_TO = '/dashboard/explore';
+const DEFAULT_RETURN_TO = '/dashboard';
 const DEFAULT_FRONTEND_ORIGIN =
   process.env.EXPO_PUBLIC_FRONTEND_URL ||
   process.env.FRONTEND_URL ||

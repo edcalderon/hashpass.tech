@@ -2,6 +2,8 @@
 
 const mockGetSupabaseServerForRequest = jest.fn();
 const mockVerifyUserToken = jest.fn();
+const mockDatabaseQuery = jest.fn();
+const mockHasDatabaseConnectionString = jest.fn();
 
 jest.mock('@/lib/supabase-server', () => ({
   getSupabaseServerForRequest: (...args: unknown[]) => mockGetSupabaseServerForRequest(...args),
@@ -9,6 +11,11 @@ jest.mock('@/lib/supabase-server', () => ({
 
 jest.mock('@hashpass/auth', () => ({
   verifyUserToken: (...args: unknown[]) => mockVerifyUserToken(...args),
+}));
+
+jest.mock('@/lib/server/database-pool', () => ({
+  getDatabasePool: () => ({ query: (...args: unknown[]) => mockDatabaseQuery(...args) }),
+  hasDatabaseConnectionString: () => mockHasDatabaseConnectionString(),
 }));
 
 // Regression tests for a real bug found by code review, confirmed live
@@ -25,15 +32,20 @@ jest.mock('@hashpass/auth', () => ({
 // despite the account-deletion disclosure promising complete deletion.
 describe('/api/auth/delete-account cleanup coverage', () => {
   const deleteCalls: Array<{ table: string; column: string; value: string }> = [];
+  let authenticatedUser: { id: string; email: string } | null = {
+    id: 'user-1',
+    email: 'ada@hashpass.tech',
+  };
+  let adminUsers: Array<{ id: string; email: string }> = [];
 
   const buildSupabaseMock = () => ({
     auth: {
       getUser: jest.fn(async () => ({
-        data: { user: { id: 'user-1', email: 'ada@hashpass.tech' } },
+        data: { user: authenticatedUser },
       })),
       admin: {
         listUsers: jest.fn(async () => ({
-          data: { users: [{ id: 'user-1', email: 'ada@hashpass.tech' }] },
+          data: { users: adminUsers },
         })),
         deleteUser: jest.fn(async () => ({ error: null })),
       },
@@ -48,22 +60,29 @@ describe('/api/auth/delete-account cleanup coverage', () => {
     }),
   });
 
+  let currentSupabase: ReturnType<typeof buildSupabaseMock>;
+
   beforeEach(() => {
     jest.resetModules();
     deleteCalls.length = 0;
+    authenticatedUser = { id: 'user-1', email: 'ada@hashpass.tech' };
+    adminUsers = [{ id: 'user-1', email: 'ada@hashpass.tech' }];
     mockGetSupabaseServerForRequest.mockReset();
     mockVerifyUserToken.mockReset();
-    mockGetSupabaseServerForRequest.mockReturnValue(buildSupabaseMock());
+    mockDatabaseQuery.mockReset().mockResolvedValue({ rows: [] });
+    mockHasDatabaseConnectionString.mockReset().mockReturnValue(true);
+    currentSupabase = buildSupabaseMock();
+    mockGetSupabaseServerForRequest.mockReturnValue(currentSupabase);
   });
 
-  const callDeleteAccount = async () => {
+  const callDeleteAccount = async (body: unknown = { userId: 'user-1' }) => {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const { POST } = require('../../../app/api/auth/delete-account+api');
     return POST(
       new Request('https://api.hashpass.tech/api/auth/delete-account', {
         method: 'POST',
         headers: { authorization: 'Bearer token-1', 'content-type': 'application/json' },
-        body: JSON.stringify({ userId: 'user-1' }),
+        body: JSON.stringify(body),
       })
     );
   };
@@ -114,5 +133,53 @@ describe('/api/auth/delete-account cleanup coverage', () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.success).toBe(true);
+    expect(currentSupabase.auth.admin.deleteUser).toHaveBeenCalledWith('user-1');
+  });
+
+  it.each([
+    ['Apple', 'apple-provider-user-id'],
+    ['Google', 'google-provider-user-id'],
+  ])('uses the verified Supabase account when the %s ID differs', async (_provider, providerUserId) => {
+    authenticatedUser = { id: 'verified-supabase-user', email: 'ada@hashpass.tech' };
+    currentSupabase = buildSupabaseMock();
+    mockGetSupabaseServerForRequest.mockReturnValue(currentSupabase);
+
+    const response = await callDeleteAccount({ userId: providerUserId });
+
+    expect(response.status).toBe(200);
+    expect(deleteCalls.some((call) => call.table === 'passes' && call.value === 'verified-supabase-user')).toBe(true);
+    expect(deleteCalls.some((call) => call.value === providerUserId)).toBe(false);
+    expect(currentSupabase.auth.admin.deleteUser).toHaveBeenCalledWith('verified-supabase-user');
+    expect(mockDatabaseQuery).toHaveBeenCalledWith(
+      'DELETE FROM public.ba_users WHERE lower(email) = lower($1)',
+      ['ada@hashpass.tech']
+    );
+  });
+
+  it('maps provider-routed sessions to a linked Supabase account by verified email', async () => {
+    authenticatedUser = null;
+    adminUsers = [{ id: 'linked-supabase-user', email: 'ada@hashpass.tech' }];
+    currentSupabase = buildSupabaseMock();
+    mockGetSupabaseServerForRequest.mockReturnValue(currentSupabase);
+    mockVerifyUserToken.mockResolvedValue({
+      user: { id: 'directus-user', email: 'ada@hashpass.tech' },
+      error: null,
+    });
+
+    const response = await callDeleteAccount({ userId: 'untrusted-client-id' });
+
+    expect(response.status).toBe(200);
+    expect(deleteCalls.some((call) => call.table === 'passes' && call.value === 'linked-supabase-user')).toBe(true);
+    expect(deleteCalls.some((call) => call.value === 'untrusted-client-id')).toBe(false);
+    expect(currentSupabase.auth.admin.deleteUser).toHaveBeenCalledWith('linked-supabase-user');
+  });
+
+  it('reports linked OAuth account deletion failures before deleting the Supabase auth user', async () => {
+    mockDatabaseQuery.mockRejectedValueOnce(new Error('database unavailable'));
+
+    const response = await callDeleteAccount();
+
+    expect(response.status).toBe(500);
+    expect(currentSupabase.auth.admin.deleteUser).not.toHaveBeenCalled();
   });
 });

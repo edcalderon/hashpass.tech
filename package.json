@@ -1,7 +1,7 @@
 {
   "name": "hashpass.tech",
   "main": "index.js",
-  "version": "1.9.241",
+  "version": "1.9.244",
   "packageManager": "pnpm@9.15.5",
   "pnpm": {
     "overrides": {
@@ -72,7 +72,7 @@
     "dev:companion": "bash packages/tools/scripts/dev-command.sh companion -- pnpm --filter @hashpass/companion dev",
     "dev:directus": "bash packages/tools/scripts/dev-command.sh directus -- pnpm --filter hashpass-directus dev",
     "dev:video-studio": "bash packages/tools/scripts/dev-command.sh video-studio -- pnpm --filter hashpass-video-studio dev",
-    "dev:all": "npm run env:propagate local && bash ./packages/tools/scripts/dev-all.sh",
+    "dev:all": "node ./packages/tools/scripts/dev-all-env-watch.mjs",
     "video-studio:render": "pnpm --filter hashpass-video-studio render",
     "video-studio:record": "pnpm --filter hashpass-video-studio record:web --",
     "infra:dev": "pnpm --filter @hashpass/infra run dev",

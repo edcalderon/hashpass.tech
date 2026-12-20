@@ -162,7 +162,7 @@ describe('oauth callback api', () => {
 
     expect(response.status).toBe(302);
     const location = response.headers.get('location') || '';
-    expect(location).toContain('hashpass://auth/callback?returnTo=%2Fdashboard%2Fexplore');
+    expect(location).toContain('hashpass://auth/callback?returnTo=%2Fdashboard');
     expect(location).toContain('access_token=access123');
     expect(location).toContain('refresh_token=refresh456');
     expect(location).toContain('sb_access_token=sb-access-123');
@@ -234,7 +234,7 @@ describe('oauth callback api', () => {
 
     expect(response.status).toBe(302);
     const location = response.headers.get('location') || '';
-    expect(location).toContain('hashpass://auth/callback?returnTo=%2Fdashboard%2Fexplore');
+    expect(location).toContain('hashpass://auth/callback?returnTo=%2Fdashboard');
     expect(location).toContain('access_token=access123');
     expect(location).toContain('refresh_token=refresh456');
     expect(location).toContain('sb_access_token=sb-access-123');

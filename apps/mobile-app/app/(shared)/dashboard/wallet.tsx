@@ -12,7 +12,7 @@ import WalletEnrollmentView from '../../../components/wallet/WalletEnrollmentVie
 import type { State as WalletEnrollmentState } from '../../../components/wallet/WalletEnrollmentView.types';
 import WalletVaultFlow from '../../../components/wallet/WalletVaultFlow';
 import { walletEnrollmentClient } from '../../../lib/wallet/enrollment-client';
-import type { WalletEnrollment } from '../../../lib/wallet/enrollment-types';
+import type { WalletEnrollment } from '../../../lib/wallet/enrollment.types';
 import WalletHelpDrawer, { WalletHelpButton } from '../../../components/wallet/WalletHelpDrawer';
 import ContactsScreen from '../../../components/contacts/ContactsScreen';
 import AuthenticatorFlow from '../../../components/security/AuthenticatorFlow';

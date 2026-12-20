@@ -22,45 +22,67 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612191726, // Updated to current timestamp
-  releaseDate: '2026-12-19',
+  buildNumber: 202612202255, // Updated to current timestamp
+  releaseDate: '2026-12-20',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   features: [
-    'secure Infisical SMTP bootstrap and document live baseline',
-    'add restricted Infisical Route 53 edge',
-    'add OVH host provisioning for Infisical',
-    'add secure backup and deployment controls',
-    'add portable self-hosted Infisical package',
-    'use OVH native public cloud provider',
-    'add opt-in OpenAI-compatible inference',
-    'add docs/architecture.md',
-    'add infra/ovh/main.tf',
-    'add k8s/base/resources.yaml',
-    'add k8s/base/kustomization.yaml',
-    'add compose.yaml',
-    'add Dockerfile',
-    'add tests/server.test.ts',
-    'add src/server.ts',
-    'add src/types.ts',
-    'add .dockerignore',
-    'add .gitignore',
-    'add tsconfig.json',
-    'add package.json',
-    'add README.md'
+    'refresh dashboard and wallet flows'
   ],
   bugfixes: [
-    'correct Infisical edge configuration and status',
-    'use supported OVH provider settings',
-    'require unique Infisical recovery credentials',
-    'normalize inference endpoint path'
+    // No bugfixes
   ],
   breakingChanges: [],
-  notes: 'secure Infisical SMTP bootstrap and document live baseline; add restricted Infisical Route 53 edge; add OVH host provisioning for Infisical; add secure backup and deployment controls; add portable self-hosted Infisical package; use OVH native public cloud provider; add opt-in OpenAI-compatible inference; add docs/architecture.md; add infra/ovh/main.tf; add k8s/base/resources.yaml; add k8s/base/kustomization.yaml; add compose.yaml; add Dockerfile; add tests/server.test.ts; add src/server.ts; add src/types.ts; add .dockerignore; add .gitignore; add tsconfig.json; add package.json; add README.md; correct Infisical edge configuration and status; use supported OVH provider settings; require unique Infisical recovery credentials; normalize inference endpoint path'
+  notes: 'refresh dashboard and wallet flows'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.244': {
+    version: '1.9.244',
+    buildNumber: 202612202255,
+    releaseDate: '2026-12-20',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      'refresh dashboard and wallet flows'
+    ],
+    bugfixes: [
+      // No bugfixes
+    ],
+    breakingChanges: [],
+    notes: 'refresh dashboard and wallet flows'
+  },
+  '1.9.243': {
+    version: '1.9.243',
+    buildNumber: 202612202232,
+    releaseDate: '2026-12-20',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      'refresh dashboard and wallet flows'
+    ],
+    bugfixes: [
+      // No bugfixes
+    ],
+    breakingChanges: [],
+    notes: 'refresh dashboard and wallet flows'
+  },
+  '1.9.242': {
+    version: '1.9.242',
+    buildNumber: 202612200436,
+    releaseDate: '2026-12-20',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      'refresh dashboard and wallet flows'
+    ],
+    bugfixes: [
+      // No bugfixes
+    ],
+    breakingChanges: [],
+    notes: 'refresh dashboard and wallet flows'
+  },
   '1.9.241': {
     version: '1.9.241',
     buildNumber: 202612191726,

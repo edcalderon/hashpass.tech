@@ -1,4 +1,4 @@
-const DEFAULT_RETURN_TO = '/dashboard/explore';
+const DEFAULT_RETURN_TO = '/dashboard';
 
 export const normalizeSafeReturnToPath = (rawPath: string): string => {
   // Router query parameters are already decoded once. Preserve percent-encoded

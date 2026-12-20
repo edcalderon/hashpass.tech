@@ -3,7 +3,7 @@
 const mockAuthenticateRequest = jest.fn();
 const mockRpc = jest.fn();
 const mockResolveNotificationIdentity = jest.fn();
-const mockRateLimitOk = jest.fn(() => true);
+const mockRateLimitOk = jest.fn((_key: string) => true);
 
 jest.mock("@hashpass/auth", () => ({
   authenticateRequest: (...args: unknown[]) => mockAuthenticateRequest(...args),
@@ -66,6 +66,46 @@ describe("GET /api/admin/users", () => {
       p_limit: 25,
       p_cursor: null,
     });
+  });
+
+  it("keeps the App Review demo user picker scoped to demo event attendees", async () => {
+    mockRpc
+      .mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: "8f60f5d2-5948-4df1-9670-2f9177cf2fe4",
+            email: "demo-attendee@hashpass.tech",
+            name: "Demo Attendee",
+          },
+        ],
+        error: null,
+      });
+
+    const response = await get("eventId=apple-review-demo&q=demo&limit=25");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: [
+        {
+          id: "8f60f5d2-5948-4df1-9670-2f9177cf2fe4",
+          email: "demo-attendee@hashpass.tech",
+          name: "Demo Attendee",
+        },
+      ],
+      nextCursor: null,
+    });
+    expect(mockRpc).toHaveBeenNthCalledWith(2, "admin_list_event_attendees", {
+      p_actor_user_id: actorId,
+      p_event_id: "apple-review-demo",
+      p_query: "demo",
+      p_limit: 25,
+      p_cursor: null,
+    });
+    expect(mockRpc).not.toHaveBeenCalledWith(
+      "admin_search_active_users",
+      expect.anything(),
+    );
   });
 
   it("bounds search input and returns a cursor for another page", async () => {

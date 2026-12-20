@@ -1,4 +1,5 @@
 import { getSupabaseServerForRequest } from '@/lib/supabase-server';
+import { getDatabasePool, hasDatabaseConnectionString } from '@/lib/server/database-pool';
 import { verifyUserToken } from '@hashpass/auth';
 
 /**
@@ -8,7 +9,7 @@ import { verifyUserToken } from '@hashpass/auth';
  * Uses the service-role client so it can delete from auth.users.
  *
  * Auth: Bearer <access_token> in Authorization header.
- * Body: { userId: string } — must match the authenticated user's ID.
+ * The deletion target is resolved from the verified caller, never from the request body.
  *
  * Token verification strategy:
  *   1. Try supabase.auth.getUser(token) — works for native Android (Supabase JWT)
@@ -28,10 +29,10 @@ export async function POST(request: Request) {
     const token = authHeader.replace('Bearer ', '');
 
     // Try Supabase JWT first (covers native Android + web Supabase sessions)
-    let callerUser: { id: string; email?: string } | null = null;
+    let callerUser: { id: string; email?: string; isSupabaseUser: boolean } | null = null;
     const { data: { user: supabaseUser } } = await supabase.auth.getUser(token);
     if (supabaseUser) {
-      callerUser = { id: supabaseUser.id, email: supabaseUser.email };
+      callerUser = { id: supabaseUser.id, email: supabaseUser.email, isSupabaseUser: true };
     } else {
       // Fall back to provider-routed verification (covers web Directus sessions)
       const { user: providerUser, error: providerErr } = await verifyUserToken(token, request);
@@ -39,19 +40,42 @@ export async function POST(request: Request) {
         console.error('[delete-account] token verification failed (both paths):', providerErr);
         return json({ error: 'Unauthorized' }, 401);
       }
-      callerUser = { id: providerUser.id, email: providerUser.email };
+      callerUser = { id: providerUser.id, email: providerUser.email, isSupabaseUser: false };
     }
 
-    const body = await request.json();
-    const { userId } = body;
+    // Supabase sessions already identify the canonical auth.users row. For
+    // provider-routed sessions, resolve the linked Supabase row by the email
+    // returned by the verified token. Never trust a user ID supplied in JSON:
+    // Better Auth, Supabase, and legacy Directus identities may all differ.
+    let accountUserId = callerUser.id;
+    let supabaseAuthId: string | null = callerUser.isSupabaseUser ? callerUser.id : null;
+    const email = callerUser.email?.trim() || '';
 
-    if (!userId) {
-      return json({ error: 'userId is required' }, 400);
-    }
-
-    // Users can only delete their own account
-    if (callerUser.id !== userId) {
-      return json({ error: 'Forbidden: cannot delete another user\'s account' }, 403);
+    if (!supabaseAuthId && email) {
+      try {
+        let linkedSupabaseUser: any = null;
+        let page = 1;
+        while (!linkedSupabaseUser) {
+          const { data: listData, error: listError } = await (supabase as any).auth.admin.listUsers({
+            page,
+            perPage: 1000,
+          });
+          if (listError) throw listError;
+          const users = listData?.users ?? [];
+          linkedSupabaseUser = users.find(
+            (candidate: any) => String(candidate.email || '').toLowerCase() === email.toLowerCase()
+          );
+          if (linkedSupabaseUser || users.length < 1000) break;
+          page += 1;
+        }
+        if (linkedSupabaseUser?.id) {
+          supabaseAuthId = linkedSupabaseUser.id;
+          accountUserId = linkedSupabaseUser.id;
+        }
+      } catch (lookupError: any) {
+        console.error('[delete-account] linked Supabase account lookup failed:', lookupError?.message || lookupError);
+        return json({ error: 'Unable to verify the account to delete. Please try again.' }, 500);
+      }
     }
 
     // ── Data cleanup ──────────────────────────────────────────────────────────
@@ -80,24 +104,24 @@ export async function POST(request: Request) {
     // distinct from meeting_chat_messages, the end-to-end encrypted
     // meeting-specific chat) were never cleaned up at all.
     const cleanupSteps: Array<{ table: string; filter: Record<string, string> }> = [
-      { table: 'passes',              filter: { user_id: userId } },
-      { table: 'pass_request_limits', filter: { user_id: userId } },
-      { table: 'user_request_limits', filter: { user_id: userId } },
-      { table: 'user_tutorial_progress', filter: { user_id: userId } },
-      { table: 'meeting_requests',    filter: { requester_id: userId } },
-      { table: 'meetings',            filter: { host_id: userId } },
-      { table: 'user_blocks',         filter: { blocker_user_id: userId } },
-      { table: 'user_agenda_status',  filter: { user_id: userId } },
-      { table: 'user_email_tracking', filter: { user_id: userId } },
-      { table: 'user_profiles',       filter: { user_id: userId } },
-      { table: 'user_roles',          filter: { user_id: userId } },
-      { table: 'otp_codes',           filter: { email: callerUser.email ?? '' } },
-      { table: 'chat_last_seen',      filter: { user_id: userId } },
-      { table: 'meeting_chat_messages', filter: { sender_id: userId } },
-      { table: 'event_chat_messages', filter: { sender_id: userId } },
-      { table: 'event_chat_direct_messages', filter: { sender_id: userId } },
+      { table: 'passes',              filter: { user_id: accountUserId } },
+      { table: 'pass_request_limits', filter: { user_id: accountUserId } },
+      { table: 'user_request_limits', filter: { user_id: accountUserId } },
+      { table: 'user_tutorial_progress', filter: { user_id: accountUserId } },
+      { table: 'meeting_requests',    filter: { requester_id: accountUserId } },
+      { table: 'meetings',            filter: { host_id: accountUserId } },
+      { table: 'user_blocks',         filter: { blocker_user_id: accountUserId } },
+      { table: 'user_agenda_status',  filter: { user_id: accountUserId } },
+      { table: 'user_email_tracking', filter: { user_id: accountUserId } },
+      { table: 'user_profiles',       filter: { user_id: accountUserId } },
+      { table: 'user_roles',          filter: { user_id: accountUserId } },
+      { table: 'otp_codes',           filter: { email } },
+      { table: 'chat_last_seen',      filter: { user_id: accountUserId } },
+      { table: 'meeting_chat_messages', filter: { sender_id: accountUserId } },
+      { table: 'event_chat_messages', filter: { sender_id: accountUserId } },
+      { table: 'event_chat_direct_messages', filter: { sender_id: accountUserId } },
       // Canonical user registry — match by email to cover all provider IDs
-      { table: 'user',                filter: { email: callerUser.email ?? '' } },
+      ...(email ? [{ table: 'user', filter: { email } }] : []),
     ];
 
     for (const step of cleanupSteps) {
@@ -127,7 +151,7 @@ export async function POST(request: Request) {
     ];
     for (const step of secondSideCleanupSteps) {
       try {
-        const { error } = await (supabase as any).from(step.table).delete().eq(step.column, userId);
+        const { error } = await (supabase as any).from(step.table).delete().eq(step.column, accountUserId);
         if (error) {
           console.warn(`[delete-account] cleanup ${step.table} (${step.column}):`, error.message);
         }
@@ -136,37 +160,32 @@ export async function POST(request: Request) {
       }
     }
 
-    // ── Delete from auth.users ────────────────────────────────────────────────
-    // userId from the client may be a Directus UUID when the user authenticated via
-    // the browser OAuth/Directus path. In that case Supabase won't find it.
-    // Always resolve the real Supabase UUID by email first (reliable across providers).
-    let supabaseAuthId = userId;
-    const email = callerUser.email;
-
-    if (email) {
+    // Better Auth stores Apple and Google identities separately from
+    // Supabase auth.users. Deleting its ba_users row cascades to the linked
+    // `account` and `session` records, preventing the old OAuth mapping from
+    // surviving account deletion. The SQL uses a bound value and the email
+    // comes only from the verified caller token.
+    if (email && hasDatabaseConnectionString()) {
       try {
-        const { data: listData } = await (supabase as any).auth.admin.listUsers({ page: 1, perPage: 1000 });
-        const supabaseUser = (listData?.users ?? []).find((u: any) => u.email === email);
-        if (supabaseUser?.id) {
-          supabaseAuthId = supabaseUser.id;
-          console.log(`[delete-account] Resolved Supabase auth ID by email: ${supabaseAuthId}`);
-        } else {
-          console.warn(`[delete-account] No Supabase auth user found for email ${email}; skipping auth deletion`);
-          // User may not have a Supabase account (pure Directus). Data is already cleaned — treat as success.
-          return json({ success: true, message: 'Account data deleted (no Supabase auth user found)' }, 200);
-        }
-      } catch (listErr: any) {
-        console.warn('[delete-account] listUsers failed, falling back to provided userId:', listErr?.message);
+        await getDatabasePool().query(
+          'DELETE FROM public.ba_users WHERE lower(email) = lower($1)',
+          [email]
+        );
+      } catch (betterAuthDeleteError) {
+        console.error('[delete-account] Better Auth account deletion failed:', betterAuthDeleteError);
+        return json({ error: 'Failed to remove linked sign-in accounts. Please try again.' }, 500);
       }
     }
 
-    const { error: deleteAuthError } = await supabase.auth.admin.deleteUser(supabaseAuthId);
-    if (deleteAuthError) {
-      console.error('[delete-account] auth.admin.deleteUser failed:', deleteAuthError);
-      return json({ error: `Failed to delete auth user: ${deleteAuthError.message}` }, 500);
+    if (supabaseAuthId) {
+      const { error: deleteAuthError } = await supabase.auth.admin.deleteUser(supabaseAuthId);
+      if (deleteAuthError) {
+        console.error('[delete-account] auth.admin.deleteUser failed:', deleteAuthError);
+        return json({ error: `Failed to delete auth user: ${deleteAuthError.message}` }, 500);
+      }
     }
 
-    console.log(`[delete-account] User ${userId} deleted successfully`);
+    console.log(`[delete-account] User ${accountUserId} deleted successfully`);
     return json({ success: true, message: 'Account deleted successfully' }, 200);
 
   } catch (error: any) {

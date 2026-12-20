@@ -2,11 +2,12 @@ import { hasAuthenticatorAccess } from '../../../lib/server/authenticator-api';
 import { getSupabaseServerForRequest, getSupabaseServerEnv } from '../../../lib/supabase-server';
 import { resolveNotificationIdentity, isResolveIdentityError } from '../../../lib/server/resolve-notification-identity';
 import { parsePublicWallet } from '@hashpass/wallet/manifest';
-import type { WalletEnrollment } from '../../../lib/wallet/enrollment-types';
+import type { PublicWalletBalanceSource, WalletEnrollment } from '../../../lib/wallet/enrollment.types';
 import { verifyStepUpProof } from '../../../lib/server/pin-auth';
 import { STEP_UP_HEADER } from '../../../lib/step-up-session';
 
 const FIELDS = 'id,user_id,state,operation_id,network,ethereum_address,bitcoin_address,solana_address';
+const PUBLIC_BALANCE_FIELDS = 'state,network,ethereum_address,bitcoin_address,solana_address';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const failure = (error: string, status: number) => reply({ error }, status);
@@ -42,6 +43,19 @@ function present(row: any, environment: 'development' | 'production', enabled: b
     operationId: row.operation_id, network: row.network, wallet, setupEnabled: enabled };
 }
 
+function presentPublicBalanceSource(row: any): PublicWalletBalanceSource {
+  if (!row || !['enrolled', 'provisioning', 'registered'].includes(row.state)) {
+    throw new Error('invalid_wallet_metadata');
+  }
+  const wallet = row.state === 'registered' ? parsePublicWallet({
+    version: 1, accountIndex: 0, network: row.network,
+    ethereum: { path: "m/44'/60'/0'/0/0", address: row.ethereum_address },
+    bitcoin: { path: `m/84'/${row.network === 'mainnet' ? 0 : 1}'/0'/0/0`, address: row.bitcoin_address },
+    solana: { path: "m/44'/501'/0'/0'", address: row.solana_address },
+  }) : null;
+  return { state: row.state, network: row.network, wallet };
+}
+
 async function boundedJson(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) throw new Error();
   const reader = request.body?.getReader();
@@ -67,12 +81,17 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const auth = await identity(request);
     if ('response' in auth) return auth.response;
-    if (!await hasAuthenticatorAccess(request, auth.ownerId, ['access', 'critical'])) return failure('authenticator_required', 403);
-    if (!verifyStepUpProof(request.headers.get(STEP_UP_HEADER), { userId: auth.ownerId, scope: 'wallet:unlock' }) &&
-      !verifyStepUpProof(request.headers.get(STEP_UP_HEADER), { userId: auth.ownerId, scope: 'wallet:recover' }) &&
-      !await hasAuthenticatorAccess(request, auth.ownerId, 'critical')) return failure('step_up_required', 403);
+    // This projection supports read-only balance estimates before a PIN unlock.
+    // It remains authenticated and omits wallet IDs, owner IDs, operation IDs, and setup controls.
+    const balanceView = new URL(request.url).searchParams.get('view') === 'balance';
+    if (!balanceView) {
+      if (!await hasAuthenticatorAccess(request, auth.ownerId, ['access', 'critical'])) return failure('authenticator_required', 403);
+      if (!verifyStepUpProof(request.headers.get(STEP_UP_HEADER), { userId: auth.ownerId, scope: 'wallet:unlock' }) &&
+        !verifyStepUpProof(request.headers.get(STEP_UP_HEADER), { userId: auth.ownerId, scope: 'wallet:recover' }) &&
+        !await hasAuthenticatorAccess(request, auth.ownerId, 'critical')) return failure('step_up_required', 403);
+    }
     const { data, error } = await getSupabaseServerForRequest(request).from('user_wallet')
-      .select(FIELDS).eq('user_id', auth.ownerId).maybeSingle();
+      .select(balanceView ? PUBLIC_BALANCE_FIELDS : FIELDS).eq('user_id', auth.ownerId).maybeSingle();
     if (error) {
       // Reason (message only, never payloads/keys) so a 503 is diagnosable from the server log.
       console.warn('[wallet/enrollment] lookup failed:', String((error as { message?: string }).message ?? '').slice(0, 200));
@@ -85,7 +104,7 @@ export async function GET(request: Request): Promise<Response> {
       console.warn('[wallet/enrollment] no user_wallet row for a resolved registry user');
       return failure('wallet_not_enrolled', 409);
     }
-    return reply(present(data, auth.environment, auth.enabled));
+    return reply(balanceView ? presentPublicBalanceSource(data) : present(data, auth.environment, auth.enabled));
   } catch (error) {
     console.warn('[wallet/enrollment] request failed:', String((error as Error)?.message ?? '').slice(0, 200));
     return failure('wallet_enrollment_unavailable', 503);

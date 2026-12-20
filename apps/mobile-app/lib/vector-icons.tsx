@@ -4,6 +4,7 @@ import {
   Activity,
   Apple,
   ArrowDown,
+  ArrowLeftRight,
   ArrowUpDown,
   ArrowLeft,
   ArrowRight,
@@ -51,6 +52,7 @@ import {
   CirclePlay,
   CircleX,
   Eye,
+  EyeOff,
   ExternalLink,
   FilterX,
   Fingerprint,
@@ -94,6 +96,8 @@ import {
   SearchX,
   Send,
   Share2,
+  Shapes,
+  Sparkles,
   Shield,
   ShieldCheck,
   LogIn,
@@ -142,7 +146,7 @@ type IconProps = { name: string; size?: number; color?: string; style?: any };
 type WebIconComponent = React.ComponentType<LucideProps>;
 
 /**
- * SVG-backed icons for the Explorer controls.
+ * SVG-backed icons for shared dashboard and Explorer controls.
  *
  * These controls are shared by native and web. Keep them off the font-based
  * MaterialIcons path: an icon name that is missing from a native font set is
@@ -162,8 +166,14 @@ export type NativeSafeIconName =
   | "search-off"
   | "arrow-up"
   | "arrow-up-right"
+  | "arrow-down-left"
   | "arrow-left"
   | "arrow-right"
+  | "swap"
+  | "plus"
+  | "copy"
+  | "eye"
+  | "eye-off"
   | "refresh"
   | "close"
   | "event"
@@ -179,6 +189,12 @@ export type NativeSafeIconName =
   | "schedule"
   | "history"
   | "qr-code"
+  | "wallet"
+  | "lock"
+  | "sparkles"
+  | "shapes"
+  | "chat"
+  | "chevron-right"
   | "notifications"
   | "person"
   | "support";
@@ -195,8 +211,14 @@ const NATIVE_SAFE_ICONS: Record<NativeSafeIconName, WebIconComponent> = {
   "search-off": SearchX,
   "arrow-up": ArrowUp,
   "arrow-up-right": ArrowUpRight,
+  "arrow-down-left": ArrowDownLeft,
   "arrow-left": ArrowLeft,
   "arrow-right": ArrowRight,
+  swap: ArrowLeftRight,
+  plus: Plus,
+  copy: Copy,
+  eye: Eye,
+  "eye-off": EyeOff,
   refresh: RefreshCw,
   close: X,
   event: CalendarDays,
@@ -212,6 +234,12 @@ const NATIVE_SAFE_ICONS: Record<NativeSafeIconName, WebIconComponent> = {
   schedule: Clock,
   history: History,
   "qr-code": QrCode,
+  wallet: Wallet,
+  lock: Lock,
+  sparkles: Sparkles,
+  shapes: Shapes,
+  chat: MessageCircle,
+  "chevron-right": ChevronRight,
   notifications: Bell,
   person: User,
   support: Headset,
@@ -269,8 +297,8 @@ function GoogleIcon({
 
 export const WEB_MATERIAL_ICONS: Record<string, WebIconComponent> = {
   // Keep every Material icon used by web/native shared screens mapped here;
-  // unmapped names intentionally fall back to CircleHelp, so add new names
-  // before using them in UI copy or controls.
+  // unmapped names fall back to Info and warn once in development, so add
+  // names here before using them in UI copy or controls.
   add: Plus,
   archive: Archive,
   "archive-outline": Archive,
@@ -286,6 +314,7 @@ export const WEB_MATERIAL_ICONS: Record<string, WebIconComponent> = {
   analytics: ChartBar,
   "bar-chart": ChartBar,
   apps: Grid3x3,
+  "auto-awesome": Sparkles,
   "arrow-back": ArrowLeft,
   "arrow-downward": ArrowDown,
   "arrow-forward": ArrowRight,
@@ -460,8 +489,19 @@ export const WEB_MATERIAL_ICONS: Record<string, WebIconComponent> = {
   wallet: Wallet,
 };
 
+const warnedMissingWebMaterialIcons = new Set<string>();
+
 function WebMaterialIcons({ name, ...props }: IconProps) {
-  const MappedIcon = WEB_MATERIAL_ICONS[name] ?? CircleHelp;
+  const MappedIcon = WEB_MATERIAL_ICONS[name];
+  if (!MappedIcon) {
+    if (__DEV__ && !warnedMissingWebMaterialIcons.has(name)) {
+      warnedMissingWebMaterialIcons.add(name);
+      console.warn(
+        `[vector-icons] Missing web mapping for Material icon: ${name}`,
+      );
+    }
+    return <Info {...props} />;
+  }
   // Lucide's Star renders as an outline by default; MaterialIcons distinguishes
   // the filled 'star' from the hollow 'star-border' as two different glyphs, so
   // fill it here to preserve that same filled/outline contrast.
@@ -473,6 +513,8 @@ function WebMaterialIcons({ name, ...props }: IconProps) {
       : undefined;
   return <MappedIcon {...props} {...fillProps} />;
 }
+
+const warnedMissingWebIonicons = new Set<string>();
 
 function WebIonicons({ name, ...props }: IconProps) {
   if (name === "logo-google") {
@@ -487,7 +529,14 @@ function WebIonicons({ name, ...props }: IconProps) {
     return <Apple {...props} />;
   }
 
-  const mappedName = WEB_IONICONS_TO_MATERIAL_ICONS[name] ?? "help-outline";
+  const mappedName = WEB_IONICONS_TO_MATERIAL_ICONS[name];
+  if (!mappedName) {
+    if (__DEV__ && !warnedMissingWebIonicons.has(name)) {
+      warnedMissingWebIonicons.add(name);
+      console.warn(`[vector-icons] Missing web mapping for Ionicons: ${name}`);
+    }
+    return <WebMaterialIcons {...props} name="info-outline" />;
+  }
   return <WebMaterialIcons {...props} name={mappedName} />;
 }
 
@@ -503,6 +552,13 @@ export const WEB_IONICONS_TO_MATERIAL_ICONS: Record<string, string> = {
   "briefcase-outline": "work-outline",
   "business-outline": "business",
   "calendar-outline": "calendar-today",
+  "grid-outline": "dashboard",
+  "scan-outline": "qr-code-scanner",
+  "sparkles-outline": "auto-awesome",
+  "chatbubbles-outline": "forum",
+  "chatbubble-ellipses-outline": "chat-bubble-outline",
+  "shapes-outline": "apps",
+  "time-outline": "schedule",
   "call-outline": "call",
   "camera-outline": "camera-alt",
   "checkmark-circle": "check-circle",

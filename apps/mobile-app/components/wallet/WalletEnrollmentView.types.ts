@@ -1,4 +1,4 @@
-import type { WalletEnrollment } from '../../lib/wallet/enrollment-types';
+import type { WalletEnrollment } from '../../lib/wallet/enrollment.types';
 import type { UsePin } from '../../hooks/usePin';
 
 export type WalletChain = 'ethereum' | 'bitcoin' | 'solana';

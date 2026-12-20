@@ -35,6 +35,7 @@ import { useToastHelpers } from '@contexts/ToastContext';
 import { useTranslation, getCurrentLocale } from '../../../../i18n/i18n';
 import type { Meeting, TimeSlot, DaySchedule } from '@/types/networking';
 import ScheduleConfirmationModal from '../../../../components/ScheduleConfirmationModal';
+import { downloadAgendaShareImage } from '../../../../lib/schedule-share-image';
 import * as Haptics from 'expo-haptics';
 import { AgendaItem } from '../../../../types/events';
 import { CopilotStep, walkthroughable } from '@lib/copilot-shim';
@@ -1283,61 +1284,11 @@ const MySchedule = () => {
   const handleDownloadImage = async () => {
     if (!shareSheet.imageUrl) return;
     if (Platform.OS === 'web') {
-      // The API keeps SVG as its canonical format so it remains lightweight
-      // and renders crisply everywhere. Convert it to PNG in the browser for
-      // downloads, which is accepted by social apps that do not preview SVG.
-      try {
-        const response = await fetch(shareSheet.imageUrl);
-        if (!response.ok) throw new Error(`Image request failed (${response.status})`);
-        let svgText = await response.text();
-        const imageRefs = [...svgText.matchAll(/href="(https?:[^\"]+)"/g)].map((match) => match[1]);
-        await Promise.all(imageRefs.map(async (imageUrl) => {
-          try {
-            const assetResponse = await fetch(imageUrl);
-            if (!assetResponse.ok) return;
-            const assetBlob = await assetResponse.blob();
-            const dataUrl = await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result));
-              reader.onerror = () => reject(reader.error);
-              reader.readAsDataURL(assetBlob);
-            });
-            svgText = svgText.split(`href="${imageUrl}"`).join(`href="${dataUrl}"`);
-          } catch {
-            // The SVG fallback can still render the original URL.
-          }
-        }));
-        const svgBlob = new Blob([svgText], { type: 'image/svg+xml' });
-        const objectUrl = URL.createObjectURL(svgBlob);
-        const image = new Image();
-        image.crossOrigin = 'anonymous';
-        await new Promise<void>((resolve, reject) => {
-          image.onload = () => resolve();
-          image.onerror = () => reject(new Error('Unable to rasterize agenda image'));
-          image.src = objectUrl;
-        });
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth || 1080;
-        canvas.height = image.naturalHeight || 1350;
-        canvas.getContext('2d')?.drawImage(image, 0, 0);
-        URL.revokeObjectURL(objectUrl);
-        const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-        if (!pngBlob) throw new Error('Unable to create PNG');
-        const pngUrl = URL.createObjectURL(pngBlob);
-        const link = document.createElement('a');
-        link.href = pngUrl;
-        link.download = shareSheet.imageFileName || `${eventId}-my-agenda-day1.png`;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(pngUrl), 1000);
-        setShareSheet((prev) => ({ ...prev, visible: false }));
-      } catch (error) {
-        console.warn('[schedule-share] PNG conversion failed; downloading SVG', error);
-        const link = document.createElement('a');
-        link.href = shareSheet.imageUrl;
-        link.download = (shareSheet.imageFileName || `${eventId}-my-agenda-day1.png`).replace(/\.png$/, '.svg');
-        link.click();
-        setShareSheet((prev) => ({ ...prev, visible: false }));
-      }
+      await downloadAgendaShareImage(
+        shareSheet.imageUrl,
+        shareSheet.imageFileName || `${eventId}-my-agenda-day1.png`,
+      );
+      setShareSheet((prev) => ({ ...prev, visible: false }));
     } else {
       const { Linking } = await import('react-native');
       await Linking.openURL(shareSheet.imageUrl);

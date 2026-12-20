@@ -297,8 +297,8 @@ async signInWithOAuth(provider: 'google' | 'github' | 'facebook' | 'twitter'): P
       // For web, use our API base URL to start OAuth on the backend host.
       // In staging/prod this is cross-origin (api-*.hashpass.tech) and cannot use window.location.origin.
       const apiBaseUrl = this.resolveOAuthApiBaseUrl();
-      const storedReturnTo = window.localStorage?.getItem('oauth_return_url') || '/dashboard/explore';
-      const returnTo = storedReturnTo.replace(/\/\([^/]+\)/g, '') || '/dashboard/explore';
+      const storedReturnTo = window.localStorage?.getItem('oauth_return_url') || '/dashboard';
+      const returnTo = storedReturnTo.replace(/\/\([^/]+\)/g, '') || '/dashboard';
       
       // Use our proxy API to start OAuth
       const oauthUrl = `${apiBaseUrl}/auth/oauth/login?provider=${encodeURIComponent(provider)}&returnTo=${encodeURIComponent(returnTo)}`;

@@ -617,7 +617,8 @@ describe("dashboard drawer visual controls", () => {
         await Promise.resolve();
       });
 
-      expect(mockHandleNth).toHaveBeenCalledWith(4);
+      // Events is now its own navigation item before Wallet & Contacts.
+      expect(mockHandleNth).toHaveBeenCalledWith(5);
     } finally {
       jest.useRealTimers();
     }

@@ -1,3 +1,11 @@
+const mockApiGet = jest.fn();
+
+jest.mock('../../lib/api-client', () => ({
+  apiClient: {
+    get: (...args: unknown[]) => mockApiGet(...args),
+  },
+}));
+
 import { fetchWalletBalanceSnapshot } from '../../lib/wallet/balance-client';
 
 const wallet = {
@@ -16,15 +24,17 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
+beforeEach(() => {
+  mockApiGet.mockReset().mockResolvedValue({
+    success: true,
+    data: { network: 'testnet', balances: { ethereum: 1, bitcoin: 0.1, solana: 2 } },
+  });
+});
+
 it('reads public chain balances and converts the total into fiat currencies', async () => {
   globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    const parsed = new URL(url);
-    if (parsed.hostname === 'rpc.sepolia.org') return response({ result: '0xde0b6b3a7640000' });
-    if (parsed.hostname === 'blockstream.info' && parsed.pathname.startsWith('/testnet/')) {
-      return response({ chain_stats: { funded_txo_sum: 10_000_000, spent_txo_sum: 0 }, mempool_stats: {} });
-    }
-    if (parsed.hostname === 'api.devnet.solana.com') return response({ result: { value: 2_000_000_000 } });
+    const parsed = new URL(url, 'https://hashpass.test');
     return response({
       ethereum: { usd: 2_000, ars: 2_000_000, brl: 10, clp: 1_800_000, cop: 8_000_000, cup: 2_000_000, dop: 100_000, mxn: 40_000, uyu: 80_000 },
       bitcoin: { usd: 30_000, cop: 120_000_000, mxn: 600_000 },
@@ -39,6 +49,10 @@ it('reads public chain balances and converts the total into fiat currencies', as
   expect(snapshot.totals.MXN).toBe(104_000);
   expect(snapshot.totals.LKS).toBeGreaterThan(0);
   expect(snapshot.updatedAt).toEqual(expect.any(String));
+  expect(mockApiGet).toHaveBeenCalledWith('/wallet/balance', expect.objectContaining({
+    skipEventSegment: true,
+    retries: 0,
+  }));
 });
 
 it('fails closed when an indexer or quote source is unavailable', async () => {

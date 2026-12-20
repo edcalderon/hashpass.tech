@@ -54,7 +54,7 @@ type DirectusSupabaseSyncResult = {
   user: DirectusOAuthUser | null;
 };
 
-const DEFAULT_RETURN_TO = '/dashboard/explore';
+const DEFAULT_RETURN_TO = '/dashboard';
 
 const normalizeReturnToPath = (value: string | null | undefined): string => {
   let normalized = value || DEFAULT_RETURN_TO;

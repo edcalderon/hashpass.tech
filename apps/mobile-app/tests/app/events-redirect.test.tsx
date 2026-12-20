@@ -7,6 +7,6 @@ it.each([{}, { eventId: 'hash-poker' }])('redirects legacy discovery while prese
   mockParams = params;
   let view: ReturnType<typeof create>;
   act(() => { view = create(<EventsIndexRedirect />); });
-  expect(view!.root.findByType('Redirect' as any).props.href).toEqual({ pathname: '/dashboard/explore', params });
+  expect(view!.root.findByType('Redirect' as any).props.href).toEqual({ pathname: '/dashboard/events', params });
   act(() => view!.unmount());
 });

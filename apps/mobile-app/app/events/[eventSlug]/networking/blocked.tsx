@@ -306,7 +306,7 @@ export default function BlockedUsersView() {
             <MaterialIcons name="block" size={64} color={colors.text.textSecondary} />
             <Text style={styles.emptyTitle}>No Blocked Users</Text>
             <Text style={styles.emptyDescription}>
-              You haven't blocked any users yet. Blocked users won't be able to send you meeting requests.
+              You haven&apos;t blocked any users yet. Blocked users won&apos;t be able to send you meeting requests.
             </Text>
           </View>
         ) : (

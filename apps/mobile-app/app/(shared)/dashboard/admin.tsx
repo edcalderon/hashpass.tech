@@ -364,7 +364,7 @@ export default function AdminPanel() {
 
     // If auth finished loading and no user, redirect
     if (!user) {
-      router.replace("/(shared)/dashboard/explore");
+      router.replace("/(shared)/dashboard");
       return;
     }
 
@@ -404,7 +404,7 @@ export default function AdminPanel() {
 
   const checkAdminAccess = async () => {
     if (!user) {
-      router.replace("/(shared)/dashboard/explore");
+      router.replace("/(shared)/dashboard");
       return;
     }
 
@@ -431,7 +431,7 @@ export default function AdminPanel() {
       const eventRoles = access.eventRoles;
       if (eventRoles.length === 0) {
         Alert.alert("Access Denied", "You do not have admin privileges.");
-        router.replace("/(shared)/dashboard/explore");
+        router.replace("/(shared)/dashboard");
         return;
       }
 
@@ -458,7 +458,7 @@ export default function AdminPanel() {
     } catch (error) {
       console.error("Error checking admin access:", error);
       Alert.alert("Error", "Failed to verify admin access. Please try again.");
-      router.replace("/(shared)/dashboard/explore");
+      router.replace("/(shared)/dashboard");
     }
   };
 

@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HashPass Agents Desktop</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.th-light{--bg:#F5F4F2;--surface:#FFFFFF;--subtle:#F1EFEC;--subtle2:#F8F7F5;--border:#E6E3DF;--text:#141414;--text2:#3D3D3D;--muted:#5F5F5F;--tint:#FBE7EA;--link:#B00E27;--pos:#17693A;--posbg:#E7F6EC;--warn:#B35400;--fab:#141414;--hero-border:transparent;--on:#FFFFFF;--onshadow:0 1px 2px rgba(0,0,0,0.08)}
+.th-dark{--bg:#0C0C0C;--surface:#181818;--subtle:#242424;--subtle2:#1F1F1F;--border:#2E2E2E;--text:#F2F2F2;--text2:#D0D0D0;--muted:#A3A3A3;--tint:rgba(200,16,46,0.22);--link:#FF7A8A;--pos:#4ADE80;--posbg:rgba(74,222,128,0.14);--warn:#FFA24D;--fab:#2A2A2A;--hero-border:rgba(255,255,255,0.1);--on:#2E2E2E;--onshadow:none}
+.th-light,.th-dark{transition:background-color .2s ease,color .2s ease}
+@media (prefers-reduced-motion: reduce){.th-light,.th-dark{transition:none}}
+a{color:var(--link)}a:hover{opacity:.85}
+button,input{font-family:inherit}
+button{color:inherit}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.at{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.at th,.at td{padding:12px 8px;border-bottom:1px solid var(--subtle);vertical-align:middle}
+.at thead th{padding-top:0;padding-bottom:10px}
+.at tbody tr:last-child th,.at tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="min-height: 980px; background: var(--bg); font-family: Inter, system-ui, sans-serif; color: var(--text); display: flex; flex-direction: column">
+
+<header style="height: 64px; flex-shrink: 0; background: #131313; color: #FFFFFF; display: flex; align-items: center; gap: 16px; padding: 0 20px 0 12px; box-sizing: border-box; border-bottom: 1px solid rgba(255,255,255,0.08)">
+<button aria-label="{{burgerLabel}}" aria-expanded="{{menuExpanded}}" aria-controls="dsidebar" onClick="{{toggleSidebar}}" style="{{burgerStyle}}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><path d="M4 7h16"></path><path d="M4 12h16"></path><path d="M4 17h10"></path></svg></button>
+<a href="#" aria-label="HashPass home" style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 18px; letter-spacing: 4px; color: #FFFFFF; text-decoration: none; white-space: nowrap">HASHP<span style="color: #FF5A6E">&gt;</span>SS</a>
+<div style="flex-grow: 1; display: flex; justify-content: center; min-width: 0">
+<label for="dsearch" class="sr">Search</label>
+<div style="height: 40px; width: 480px; max-width: 100%; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); box-sizing: border-box"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#BDBDBD" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input id="dsearch" placeholder="Search assets, passes, events" style="border: 0; outline: none; background: transparent; font-size: 14px; color: #FFFFFF; flex-grow: 1; min-width: 0"></div>
+</div>
+<div role="group" aria-label="Theme" style="display: flex; gap: 2px; padding: 2px; border-radius: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12)">
+<button aria-label="Light mode" aria-pressed="{{lightOn}}" onClick="{{setLight}}" style="{{lightOnStyle}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg></button>
+<button aria-label="Dark mode" aria-pressed="{{darkOn}}" onClick="{{setDark}}" style="{{darkOnStyle}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg></button>
+</div>
+<button style="height: 40px; padding: 0 14px; border-radius: 12px; border: 0; background: #C8102E; color: #FFFFFF; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"></path><path d="M7 12h10"></path></svg>Scan</button>
+<button aria-label="Notifications" style="width: 44px; height: 44px; border-radius: 12px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; position: relative; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg><span style="position: absolute; top: 10px; right: 11px; width: 8px; height: 8px; border-radius: 4px; background: #C8102E; border: 2px solid #131313"></span></button>
+<button aria-label="Account" style="width: 44px; height: 44px; border: 0; padding: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center"><span style="width: 34px; height: 34px; border-radius: 17px; background: #C8102E; color: #FFFFFF; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">EC</span></button>
+</header>
+
+<div style="flex-grow: 1; display: flex; flex-wrap: wrap; align-items: stretch">
+
+<sc-if value="{{sidebarOpen}}" hint-placeholder-val="{{ true }}">
+<aside id="dsidebar" aria-label="Sidebar" style="flex: 1 1 272px; background: #131313; color: #FFFFFF; padding: 16px 16px 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<nav aria-label="Main" style="display: flex; flex-direction: column; gap: 2px">
+<a href="Desktop.dc.html" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg><span style="flex-grow: 1">Wallet</span></a>
+<a href="AgentsDesktop.dc.html" aria-current="page" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; background: rgba(200,16,46,0.2); color: #FFFFFF; text-decoration: none; font-size: 14px; font-weight: 600"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FF5A6E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.5l-1.8-5L5 9.7l5.2-1.8z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg><span style="flex-grow: 1">Agents</span><span style="font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: rgba(34,197,94,0.16); color: #86EFAC">2 live</span></a>
+<a href="#" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg><span style="flex-grow: 1">Events</span><span style="font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: rgba(255,255,255,0.08); color: #D6D6D6">1 upcoming</span></a>
+<a href="#" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a3 3 0 0 0 0 6v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3a3 3 0 0 0 0-6V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"></path></svg><span style="flex-grow: 1">Passes</span><span style="font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: rgba(255,255,255,0.08); color: #D6D6D6">3</span></a>
+<a href="#" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg><span style="flex-grow: 1">Profile</span></a>
+</nav>
+<nav aria-label="Account" style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #A8A8A8; padding: 0 12px 6px 12px">Account</span>
+<a href="#" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"></path><path d="M22 2 15 22l-4-9-9-4z"></path></svg><span style="flex-grow: 1">Requests &amp; Boosts</span><span style="font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: rgba(255,255,255,0.08); color: #D6D6D6">0 / 10</span></a>
+<a href="#" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"></rect><path d="M12 8v13"></path><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"></path><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"></path></svg><span style="flex-grow: 1">HASH Rewards</span><span style="font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: rgba(200,16,46,0.25); color: #FFC2CA">2,450</span></a>
+<a href="#" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"></path><path d="M4 19.5V21h16"></path></svg><span style="flex-grow: 1">Address book</span></a>
+<a href="#" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"></path></svg><span style="flex-grow: 1">Networks</span><span style="font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: rgba(255,255,255,0.08); color: #D6D6D6">2 active</span></a>
+</nav>
+<nav aria-label="App" style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #A8A8A8; padding: 0 12px 6px 12px">App</span>
+<a href="#" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"></path></svg><span style="flex-grow: 1">Settings</span></a>
+<a href="#" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg><span style="flex-grow: 1">Security &amp; backup</span></a>
+<a href="#" style="height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 12px; color: #D6D6D6; text-decoration: none; font-size: 14px; font-weight: 500"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"></path><path d="M12 17h.01"></path></svg><span style="flex-grow: 1">Help &amp; support</span></a>
+</nav>
+<div style="margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: rgba(255,255,255,0.06)">
+<span style="width: 40px; height: 40px; border-radius: 20px; background: #C8102E; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">EC</span>
+<div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1; min-width: 0"><span style="font-size: 14px; font-weight: 600">Ed Calderón</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #A8A8A8">0x7a3F…e208</span></div>
+<button aria-label="Sign out" style="width: 44px; height: 44px; border: 0; background: transparent; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A8A8A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path></svg></button>
+</div>
+</aside>
+</sc-if>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 916px">
+
+<section aria-label="Your agents" style="flex: 1 1 288px; max-width: 360px; background: var(--surface); border-right: 1px solid var(--border); padding: 20px 12px 16px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.4px">Agents</h1>
+<button onClick="{{openCreate}}" style="height: 40px; padding: 0 14px; border-radius: 12px; border: 0; background: #C8102E; color: #FFFFFF; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>New agent</button>
+</div>
+<div style="margin: 0 8px; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 12px; background: var(--subtle); color: var(--muted)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><label for="asearch" class="sr">Search agents</label><input id="asearch" placeholder="Search agents" style="border: 0; outline: none; background: transparent; color: var(--text); font-size: 13px; flex-grow: 1; min-width: 0"></div>
+<div style="margin: 0 8px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="padding: 10px; border-radius: 12px; background: var(--subtle2); display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: var(--muted)">Live</span><span style="font-size: 18px; font-weight: 600; font-family: 'Space Grotesk', sans-serif">2</span></div>
+<div style="padding: 10px; border-radius: 12px; background: var(--subtle2); display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: var(--muted)">7d PnL</span><span style="font-size: 18px; font-weight: 600; font-family: 'Space Grotesk', sans-serif; color: var(--pos)">+$52.70</span></div>
+<div style="padding: 10px; border-radius: 12px; background: var(--tint); display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: var(--link)">Approvals</span><span style="font-size: 18px; font-weight: 600; font-family: 'Space Grotesk', sans-serif; color: var(--link)">1</span></div>
+</div>
+<nav aria-label="Agents list" style="display: flex; flex-direction: column; gap: 2px; overflow-y: auto">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); padding: 8px 8px 4px 8px">Trading agents</span>
+<button onClick="{{pick_momentum}}" aria-pressed="{{sel_momentum}}" style="{{rowStyle_momentum}}">
+<span style="width: 40px; height: 40px; border-radius: 12px; background: #C8102E; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"></path><path d="M14 7h7v7"></path></svg></span>
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1; min-width: 0; text-align: left">
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Momentum Scout</span><span style="font-size: 12px; font-weight: 600; color: var(--pos); white-space: nowrap">+4.2% 7d</span></span>
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">BTC · ETH perps</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 4px; background: #22C55E"></span>Live</span></span>
+</span>
+</button>
+<button onClick="{{pick_yield}}" aria-pressed="{{sel_yield}}" style="{{rowStyle_yield}}">
+<span style="width: 40px; height: 40px; border-radius: 12px; background: #2775CA; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M14.5 9.5a3 3 0 0 0-2.5-1c-1.7 0-2.8.9-2.8 2s1 1.6 2.8 2 2.8.9 2.8 2-1.1 2-2.8 2a3 3 0 0 1-2.5-1"></path><path d="M12 6.5v11"></path></svg></span>
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1; min-width: 0; text-align: left">
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Stable Yield</span><span style="font-size: 12px; font-weight: 600; color: var(--pos); white-space: nowrap">+0.3% 7d</span></span>
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">USDC lending vaults</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 4px; background: #22C55E"></span>Live</span></span>
+</span>
+</button>
+<button onClick="{{pick_grid}}" aria-pressed="{{sel_grid}}" style="{{rowStyle_grid}}">
+<span style="width: 40px; height: 40px; border-radius: 12px; background: #5B6B73; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg></span>
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1; min-width: 0; text-align: left">
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Grid Bot</span><span style="font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap">−0.8% 7d</span></span>
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">SOL / USDC range</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 4px; background: #A3A3A3"></span>Paused</span></span>
+</span>
+</button>
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); padding: 8px 8px 4px 8px">Assistants</span>
+<button onClick="{{pick_assistant}}" aria-pressed="{{sel_assistant}}" style="{{rowStyle_assistant}}">
+<span style="width: 40px; height: 40px; border-radius: 12px; background: #131313; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.5l-1.8-5L5 9.7l5.2-1.8z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg></span>
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1; min-width: 0; text-align: left">
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">HashPass Assistant</span></span>
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Wallet, passes &amp; events</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 4px; background: #22C55E"></span>Online</span></span>
+</span>
+</button>
+<button onClick="{{pick_concierge}}" aria-pressed="{{sel_concierge}}" style="{{rowStyle_concierge}}">
+<span style="width: 40px; height: 40px; border-radius: 12px; background: #1F4E5F; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a3 3 0 0 0 0 6v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3a3 3 0 0 0 0-6V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"></path></svg></span>
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1; min-width: 0; text-align: left">
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Event Concierge</span></span>
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Schedules, tickets, travel</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 4px; background: #22C55E"></span>Online</span></span>
+</span>
+</button>
+</nav>
+</section>
+
+<section aria-label="Chat" style="flex: 3 1 480px; min-width: 0; display: flex; flex-direction: column; background: var(--bg)">
+<div style="display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--surface); flex-wrap: wrap">
+<span style="{{headAvatarStyle}}"><sc-if value="{{is_momentum}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"></path><path d="M14 7h7v7"></path></svg></sc-if><sc-if value="{{is_yield}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M14.5 9.5a3 3 0 0 0-2.5-1c-1.7 0-2.8.9-2.8 2s1 1.6 2.8 2 2.8.9 2.8 2-1.1 2-2.8 2a3 3 0 0 1-2.5-1"></path><path d="M12 6.5v11"></path></svg></sc-if><sc-if value="{{is_grid}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg></sc-if><sc-if value="{{is_assistant}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.5l-1.8-5L5 9.7l5.2-1.8z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg></sc-if><sc-if value="{{is_concierge}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a3 3 0 0 0 0 6v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3a3 3 0 0 0 0-6V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"></path></svg></sc-if></span>
+<div style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1; min-width: 0">
+<span style="font-size: 17px; font-weight: 700">{{selName}}</span>
+<span style="font-size: 12px; color: var(--muted)">{{selMeta}}</span>
+</div>
+<button style="height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="5" width="4" height="14" rx="1"></rect><rect x="14" y="5" width="4" height="14" rx="1"></rect></svg>Pause</button>
+<button aria-label="Agent settings" style="width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--border); background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"></path></svg></button>
+</div>
+<sc-if value="{{isMomentum}}" hint-placeholder-val="{{ true }}">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border)">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 12px; background: var(--subtle2); min-width: 0"><span style="font-size: 11px; color: var(--muted); white-space: nowrap">7d PnL</span><span style="font-size: 16px; font-weight: 600; font-family: 'Space Grotesk', sans-serif; color: var(--pos); white-space: nowrap">+$52.40</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 12px; background: var(--subtle2); min-width: 0"><span style="font-size: 11px; color: var(--muted); white-space: nowrap">Open positions</span><span style="font-size: 16px; font-weight: 600; font-family: 'Space Grotesk', sans-serif; color: var(--text); white-space: nowrap">1</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 12px; background: var(--subtle2); min-width: 0"><span style="font-size: 11px; color: var(--muted); white-space: nowrap">Win rate · 30d</span><span style="font-size: 16px; font-weight: 600; font-family: 'Space Grotesk', sans-serif; color: var(--text); white-space: nowrap">62%</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 12px; background: var(--subtle2); min-width: 0"><span style="font-size: 11px; color: var(--muted); white-space: nowrap">Daily loss limit</span><span style="font-size: 16px; font-weight: 600; font-family: 'Space Grotesk', sans-serif; color: var(--text); white-space: nowrap">3%</span></div>
+</div>
+<div style="flex-grow: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="align-self: center; font-size: 12px; font-weight: 600; color: var(--muted)">Today</div>
+<div style="display: flex; align-items: flex-start; gap: 10px; max-width: 92%">
+<span style="width: 28px; height: 28px; border-radius: 9px; background: #C8102E; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"></path><path d="M14 7h7v7"></path></svg></span>
+<div style="background: var(--subtle); color: var(--text); border-radius: 4px 16px 16px 16px; padding: 10px 14px; font-size: 14px; line-height: 1.5; display: flex; flex-direction: column; gap: 10px"><span>Signal: BTC broke above its 4h range on rising volume. Funding is neutral. I'd like to open a long.</span><div style="background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<span style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted)">Proposed trade</span>
+<span style="font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--posbg); color: var(--pos)">LONG · BTC-PERP</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: var(--muted)">Size</span><span style="font-size: 13px; font-weight: 600; font-family: 'Space Grotesk', sans-serif">0.004 BTC · $400</span></div><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: var(--muted)">Entry</span><span style="font-size: 13px; font-weight: 600; font-family: 'Space Grotesk', sans-serif">Market</span></div><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: var(--muted)">Stop loss</span><span style="font-size: 13px; font-weight: 600; font-family: 'Space Grotesk', sans-serif">−2%</span></div><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: var(--muted)">Take profit</span><span style="font-size: 13px; font-weight: 600; font-family: 'Space Grotesk', sans-serif">+5%</span></div><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 11px; color: var(--muted)">Max risk</span><span style="font-size: 13px; font-weight: 600; font-family: 'Space Grotesk', sans-serif">$8 · 0.6% of wallet</span></div></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<button style="height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: #C8102E; color: #FFFFFF; font-size: 13px; font-weight: 700; cursor: pointer">Approve</button>
+<button style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer">Edit</button>
+<button style="height: 40px; padding: 0 14px; border-radius: 10px; border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer">Decline</button>
+</div>
+<span style="font-size: 12px; color: var(--muted)">Above this agent's $250 auto-limit, so it needs your approval.</span>
+</div></div>
+</div>
+<div style="align-self: flex-end; max-width: 80%; background: #C8102E; color: #FFFFFF; border-radius: 16px 4px 16px 16px; padding: 10px 14px; font-size: 14px; line-height: 1.5">Approve, but halve the size.</div>
+<div style="display: flex; align-items: flex-start; gap: 10px; max-width: 92%">
+<span style="width: 28px; height: 28px; border-radius: 9px; background: #C8102E; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"></path><path d="M14 7h7v7"></path></svg></span>
+<div style="background: var(--subtle); color: var(--text); border-radius: 4px 16px 16px 16px; padding: 10px 14px; font-size: 14px; line-height: 1.5; display: flex; flex-direction: column; gap: 10px"><span>Done. Opened 0.002 BTC long ($200) with the same stop and take-profit. I'll message you if price nears either level.</span></div>
+</div>
+<div style="align-self: center; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 6px 12px; border-radius: 999px; border: 1px dashed var(--border)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"></path></svg>Position opened · BTC-PERP long · $200</div>
+</div>
+</sc-if>
+<sc-if value="{{notMomentum}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="align-self: center; font-size: 12px; font-weight: 600; color: var(--muted)">Today</div>
+<div style="display: flex; align-items: flex-start; gap: 10px; max-width: 92%"><span style="{{bubbleAvatarStyle}}"><sc-if value="{{is_momentum}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"></path><path d="M14 7h7v7"></path></svg></sc-if><sc-if value="{{is_yield}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M14.5 9.5a3 3 0 0 0-2.5-1c-1.7 0-2.8.9-2.8 2s1 1.6 2.8 2 2.8.9 2.8 2-1.1 2-2.8 2a3 3 0 0 1-2.5-1"></path><path d="M12 6.5v11"></path></svg></sc-if><sc-if value="{{is_grid}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg></sc-if><sc-if value="{{is_assistant}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.5l-1.8-5L5 9.7l5.2-1.8z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg></sc-if><sc-if value="{{is_concierge}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a3 3 0 0 0 0 6v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3a3 3 0 0 0 0-6V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"></path></svg></sc-if></span><div style="background: var(--subtle); color: var(--text); border-radius: 4px 16px 16px 16px; padding: 10px 14px; font-size: 14px; line-height: 1.5">{{selGreeting}}</div></div>
+</div>
+</sc-if>
+<div style="padding: 12px 24px 20px 24px; display: flex; flex-direction: column; gap: 10px; background: var(--bg)">
+<div style="display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none">
+<button style="height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; flex-shrink: 0">Status report</button>
+<button style="height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; flex-shrink: 0">Explain last trade</button>
+<button style="height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; flex-shrink: 0">Tighten stop to −1.5%</button>
+<button style="height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; flex-shrink: 0">Pause until Monday</button>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface)">
+<label for="amsg" class="sr">Message</label>
+<input id="amsg" placeholder="Message your agent…" style="border: 0; outline: none; background: transparent; color: var(--text); font-size: 14px; flex-grow: 1; min-width: 0; height: 36px">
+<button aria-label="Send message" style="width: 40px; height: 40px; border-radius: 12px; border: 0; background: #C8102E; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"></path><path d="M22 2 15 22l-4-9-9-4z"></path></svg></button>
+</div>
+</div>
+</section>
+
+<sc-if value="{{isMomentum}}" hint-placeholder-val="{{ true }}">
+<aside aria-label="Agent details" style="flex: 1 1 280px; max-width: 340px; background: var(--surface); border-left: 1px solid var(--border); padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; overflow-y: auto">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 15px; font-weight: 700">Performance · 7d</h2>
+<div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 24px; font-weight: 600; font-family: 'Space Grotesk', sans-serif">$1,302.40</span><span style="font-size: 13px; font-weight: 600; color: var(--pos)">+4.2%</span></div>
+<svg role="img" aria-label="Momentum Scout value over the last 7 days, trending up" width="100%" height="64" viewBox="0 0 260 64" preserveAspectRatio="none"><path d="M0 50 L37 46 L74 52 L111 40 L148 42 L185 30 L222 24 L260 14" fill="none" stroke="#22C55E" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path><path d="M0 50 L37 46 L74 52 L111 40 L148 42 L185 30 L222 24 L260 14 L260 64 L0 64 Z" fill="rgba(34,197,94,0.12)"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column">
+<h2 style="margin: 0 0 4px 0; font-size: 15px; font-weight: 700">Strategy</h2>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--subtle)"><span style="font-size: 13px; color: var(--muted)">Type</span><span style="font-size: 13px; font-weight: 600; text-align: right">Momentum breakout</span></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--subtle)"><span style="font-size: 13px; color: var(--muted)">Markets</span><span style="font-size: 13px; font-weight: 600; text-align: right">BTC-PERP, ETH-PERP</span></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--subtle)"><span style="font-size: 13px; color: var(--muted)">Timeframe</span><span style="font-size: 13px; font-weight: 600; text-align: right">4h</span></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--subtle)"><span style="font-size: 13px; color: var(--muted)">Mode</span><span style="font-size: 13px; font-weight: 600; text-align: right">Live · since Dec 14</span></div>
+</div>
+<div style="display: flex; flex-direction: column">
+<h2 style="margin: 0 0 4px 0; font-size: 15px; font-weight: 700">Risk limits</h2>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--subtle)"><span style="font-size: 13px; color: var(--muted)">Max position</span><span style="font-size: 13px; font-weight: 600; text-align: right">$500</span></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--subtle)"><span style="font-size: 13px; color: var(--muted)">Auto-execute up to</span><span style="font-size: 13px; font-weight: 600; text-align: right">$250</span></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--subtle)"><span style="font-size: 13px; color: var(--muted)">Daily loss limit</span><span style="font-size: 13px; font-weight: 600; text-align: right">3%</span></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--subtle)"><span style="font-size: 13px; color: var(--muted)">Max leverage</span><span style="font-size: 13px; font-weight: 600; text-align: right">2×</span></div>
+</div>
+<div style="display: flex; flex-direction: column">
+<h2 style="margin: 0 0 6px 0; font-size: 15px; font-weight: 700">Permissions</h2>
+<div style="display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px"><span style="width: 24px; height: 24px; border-radius: 12px; background: var(--posbg); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pos)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"></path></svg></span>Open and close perp positions</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px"><span style="width: 24px; height: 24px; border-radius: 12px; background: var(--posbg); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pos)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"></path></svg></span>Ask before trades over $250</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px"><span style="width: 24px; height: 24px; border-radius: 12px; background: var(--tint); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C8102E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></span>Withdraw or send funds</div>
+</div>
+<button style="height: 44px; border-radius: 12px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer">Edit agent</button>
+</aside>
+</sc-if>
+
+</main>
+</div>
+
+<sc-if value="{{createOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 24px">
+<button aria-label="Close" onClick="{{closeCreate}}" style="position: absolute; inset: 0; border: 0; background: rgba(12,12,12,0.55); cursor: pointer"></button>
+<div role="dialog" aria-label="Create agent" style="position: relative; width: 560px; max-width: 100%; background: var(--surface); color: var(--text); border-radius: 24px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 24px 64px rgba(0,0,0,0.3)">
+<div style="display: flex; align-items: center; justify-content: space-between"><h2 style="margin: 0; font-size: 20px; font-weight: 700">Create an agent</h2><button aria-label="Close" onClick="{{closeCreate}}" style="width: 40px; height: 40px; border-radius: 12px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<button aria-pressed="true" style="text-align: left; padding: 16px; border-radius: 16px; border: 2px solid #C8102E; background: var(--tint); color: var(--text); display: flex; flex-direction: column; gap: 10px; cursor: pointer">
+<span style="width: 40px; height: 40px; border-radius: 12px; background: #C8102E; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"></path><path d="M14 7h7v7"></path></svg></span>
+<span style="font-size: 15px; font-weight: 700">Trading agent</span>
+<span style="font-size: 13px; color: var(--muted); line-height: 1.45">Runs a strategy on markets you pick, inside risk limits you set.</span>
+</button>
+<button aria-pressed="false" style="text-align: left; padding: 16px; border-radius: 16px; border: 2px solid var(--border); background: transparent; color: var(--text); display: flex; flex-direction: column; gap: 10px; cursor: pointer">
+<span style="width: 40px; height: 40px; border-radius: 12px; background: #131313; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.5l-1.8-5L5 9.7l5.2-1.8z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg></span>
+<span style="font-size: 15px; font-weight: 700">Assistant</span>
+<span style="font-size: 13px; color: var(--muted); line-height: 1.45">Answers questions and handles tasks across your wallet, passes and events.</span>
+</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="aname" style="font-size: 13px; font-weight: 600">Name</label><input id="aname" placeholder="e.g. ETH Swing" style="height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px; outline: none"></div>
+<div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 13px; font-weight: 600">Start from a template</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<button style="text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--subtle2); color: var(--text); display: flex; flex-direction: column; gap: 2px; cursor: pointer"><span style="font-size: 13px; font-weight: 600">Momentum</span><span style="font-size: 12px; color: var(--muted)">Breakouts on perps</span></button>
+<button style="text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--subtle2); color: var(--text); display: flex; flex-direction: column; gap: 2px; cursor: pointer"><span style="font-size: 13px; font-weight: 600">Grid</span><span style="font-size: 12px; color: var(--muted)">Range trading</span></button>
+<button style="text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--subtle2); color: var(--text); display: flex; flex-direction: column; gap: 2px; cursor: pointer"><span style="font-size: 13px; font-weight: 600">DCA</span><span style="font-size: 12px; color: var(--muted)">Buy on a schedule</span></button>
+</div></div>
+<div style="display: flex; justify-content: flex-end; gap: 8px"><button onClick="{{closeCreate}}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer">Cancel</button><button style="height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: #C8102E; color: #FFFFFF; font-size: 14px; font-weight: 700; cursor: pointer">Continue to risk limits</button></div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"agent":{"editor":"enum","options":["momentum","yield","grid","assistant","concierge"],"default":"momentum"},"createOpen":{"editor":"boolean","default":false},"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"sidebarCollapsed":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: null, create: null, collapsed: null, theme: null };
+  }
+  renderVals() {
+    var self = this;
+    var A = {"momentum": {"name": "Momentum Scout", "color": "#C8102E", "meta": "Live · BTC · ETH perps · running since Dec 14", "greet": ""}, "yield": {"name": "Stable Yield", "color": "#2775CA", "meta": "Live · USDC lending vaults · running since Nov 30", "greet": "Your USDC is spread across 2 lending vaults earning a blended 4.1% APY. Nothing needs your attention."}, "grid": {"name": "Grid Bot", "color": "#5B6B73", "meta": "Paused · SOL / USDC range", "greet": "I'm paused. SOL left my range on Dec 16. Want me to recenter the grid or stay paused?"}, "assistant": {"name": "HashPass Assistant", "color": "#131313", "meta": "Online · wallet, passes and events", "greet": "Hi Ed. I can see your wallet, passes and events. Ask me anything, or tell me what to set up."}, "concierge": {"name": "Event Concierge", "color": "#1F4E5F", "meta": "Online · schedules, tickets, travel", "greet": "75K Turbo is Dec 22 at 6:05 PM in Provenza. Want me to add it to your calendar and set a reminder?"}};
+    var sel = this.state.sel || this.props.agent || 'momentum';
+    var create = this.state.create === null ? (this.props.createOpen ?? false) : this.state.create;
+    var collapsed = this.state.collapsed === null ? (this.props.sidebarCollapsed ?? false) : this.state.collapsed;
+    var theme = this.state.theme || this.props.theme || 'light';
+    var dark = theme === 'dark';
+    var seg = 'width: 40px; height: 36px; border: 0; border-radius: 9px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #FFFFFF; background: ';
+    var row = 'width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 8px; border: 0; border-radius: 12px; cursor: pointer; font-family: inherit; background: ';
+    var cur = A[sel];
+    var out = {
+      themeClass: dark ? 'th-dark' : 'th-light',
+      setLight: function () { self.setState({ theme: 'light' }); },
+      setDark: function () { self.setState({ theme: 'dark' }); },
+      lightOn: String(!dark), darkOn: String(dark),
+      lightOnStyle: seg + (dark ? 'transparent' : 'rgba(255,255,255,0.16)'),
+      darkOnStyle: seg + (dark ? 'rgba(255,255,255,0.16)' : 'transparent'),
+      sidebarOpen: !collapsed, sidebarClosed: collapsed,
+      toggleSidebar: function () { self.setState({ collapsed: !collapsed }); },
+      burgerLabel: collapsed ? 'Show sidebar' : 'Hide sidebar',
+      menuExpanded: String(!collapsed),
+      burgerStyle: 'width: 44px; height: 44px; border: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; background: ' + (collapsed ? 'transparent' : 'rgba(255,255,255,0.1)'),
+      createOpen: create,
+      openCreate: function () { self.setState({ create: true }); },
+      closeCreate: function () { self.setState({ create: false }); },
+      isMomentum: sel === 'momentum', notMomentum: sel !== 'momentum',
+      selName: cur.name, selMeta: cur.meta, selGreeting: cur.greet,
+      headAvatarStyle: 'width: 44px; height: 44px; border-radius: 13px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: ' + cur.color,
+      bubbleAvatarStyle: 'width: 28px; height: 28px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: ' + cur.color
+    };
+    Object.keys(A).forEach(function (k) {
+      out['pick_' + k] = function () { self.setState({ sel: k }); };
+      out['sel_' + k] = String(sel === k);
+      out['is_' + k] = sel === k;
+      out['rowStyle_' + k] = row + (sel === k ? 'var(--subtle)' : 'transparent');
+    });
+    return out;
+  }
+}
+</script>
+</body>
+</html>

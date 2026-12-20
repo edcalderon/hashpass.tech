@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import SpeakerAvatar from './SpeakerAvatar';
-import OptimizedImage, { OptimizedAvatar, OptimizedBanner } from './OptimizedImage';
+import OptimizedImage, { OptimizedAvatar, OptimizedBanner, OptimizedThumbnail } from './OptimizedImage';
 import CloudinaryImageUpload from './CloudinaryImageUpload';
 import { getAvatarUrl, getBannerUrl, getThumbnailUrl } from '../lib/cloudinary';
 

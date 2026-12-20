@@ -677,10 +677,11 @@ export default function SettingsScreen({ embedded = false, onBack, initialSettin
       const userEmail = user.email;
       const userName = user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0];
 
-      // Call server-side delete endpoint (handles data cleanup + auth.users deletion)
-      const deleteResult = await apiClient.post('/auth/delete-account', {
-        userId: user.id,
-      }, { skipEventSegment: true });
+      // The server derives the account ID from the verified session. OAuth
+      // providers can expose a Better Auth ID here while the API bearer token
+      // belongs to the linked Supabase account, so never send a client ID as
+      // the deletion target.
+      const deleteResult = await apiClient.post('/auth/delete-account', {}, { skipEventSegment: true });
 
       if (!deleteResult.success) {
         const errorMessage = deleteResult.error || 'Failed to delete account';
@@ -945,10 +946,10 @@ export default function SettingsScreen({ embedded = false, onBack, initialSettin
             onPress: async () => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               await resetTutorial('main');
-              showSuccess('Tutorial Reset', 'The main screen tutorial will start automatically when you visit the explore screen.');
+              showSuccess('Tutorial Reset', 'The main screen tutorial will start automatically when you visit the Events screen.');
               // Navigate after a delay to ensure state is fully updated and preferences reloaded
               setTimeout(() => {
-                router.push('./explore');
+                router.push('./events');
               }, 1000);
             },
             showChevron: true,
