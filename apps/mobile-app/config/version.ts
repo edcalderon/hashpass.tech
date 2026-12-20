@@ -22,7 +22,7 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612200436, // Updated to current timestamp
+  buildNumber: 202612202232, // Updated to current timestamp
   releaseDate: '2026-12-20',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
@@ -38,6 +38,21 @@ export const CURRENT_VERSION: VersionInfo = {
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.243': {
+    version: '1.9.243',
+    buildNumber: 202612202232,
+    releaseDate: '2026-12-20',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      'refresh dashboard and wallet flows'
+    ],
+    bugfixes: [
+      // No bugfixes
+    ],
+    breakingChanges: [],
+    notes: 'refresh dashboard and wallet flows'
+  },
   '1.9.242': {
     version: '1.9.242',
     buildNumber: 202612200436,
