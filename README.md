@@ -20,27 +20,13 @@
   HASHPASS is the active monorepo for the mobile product, the new <code>hashpass.club</code> web app, shared UI, docs, and deployment tooling.
 </p>
 
-## 📋 Latest Changes (v1.9.246)
+## 📋 Latest Changes (v1.9.247)
 
-### Bug Fixes
-
-* **ci:** stop checking retired site pipelines ([1e0e258](https://github.com/hashpass-tech/hashpass.tech/commit/1e0e258cd29fe0a4724b7d56eec472a955d538d8))
-* **ios:** correct Explore app store screenshots ([6595406](https://github.com/hashpass-tech/hashpass.tech/commit/6595406179f1430b2bd304fe88ac65ff5e9a2163))
-* **mobile:** add iPhone and iPad frames to store screenshots ([ef6883b](https://github.com/hashpass-tech/hashpass.tech/commit/ef6883bd443220451309f3fbdf2defa742e96ce4))
-* **mobile:** guard screenshot-only App Store uploads ([29d08c1](https://github.com/hashpass-tech/hashpass.tech/commit/29d08c1b0efc10a6f94468aec152d8aeb15b923b))
-* **mobile:** refine iOS dashboard and wallet UI ([73a80a1](https://github.com/hashpass-tech/hashpass.tech/commit/73a80a18ffb74d86489dffb185e290c1cb726a25))
-* **mobile:** refresh App Store review screenshots ([5d2c25f](https://github.com/hashpass-tech/hashpass.tech/commit/5d2c25fcfe2462257783b6820f6ba028bdcf4f17)), closes [#650](https://github.com/hashpass-tech/hashpass.tech/issues/650)
-* **mobile:** remove wallet screenshot from App Store set ([43b0d76](https://github.com/hashpass-tech/hashpass.tech/commit/43b0d76471c3a164b2094c0aa8e919ab89a20c85)), closes [#650](https://github.com/hashpass-tech/hashpass.tech/issues/650)
-
-
-### Features
-
-* **mobile:** add screenshot-only App Store upload mode ([17e0d2e](https://github.com/hashpass-tech/hashpass.tech/commit/17e0d2e12adcb758f299e30887ef5bc997f5a20c)), closes [#650](https://github.com/hashpass-tech/hashpass.tech/issues/650)
-### Release Highlights
-- add screenshot-only App Store upload mode; refine iOS dashboard and wallet UI; correct Explore app store screenshots; guard screenshot-only App Store uploads; add iPhone and iPad frames to store screenshots; remove wallet screenshot from App Store set; refresh App Store review screenshots; stop checking retired site pipelines
+### Released
+- Version 1.9.247 release
 
 ### Release scope
-- Compared with: `v1.9.245` (the previous global release tag)
+- Compared with: `v1.9.246` (the previous global release tag)
 
 ### Affected products & packages
 - Mobile app
