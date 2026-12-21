@@ -23,12 +23,16 @@ function run(script: string, env: Record<string, string>) {
 describe('core production site deployment', () => {
   it('builds only production from main and schedules no deploy from develop', () => {
     const production = run(scripts[0], { BRANCH: 'main' });
-    expect(JSON.parse(production.slice('matrix='.length)).include).toMatchObject([
+    const productionMatrix = production.split('\n').find((line) => line.startsWith('matrix='));
+    expect(production).toContain('has-targets=true\n');
+    expect(JSON.parse(productionMatrix!.slice('matrix='.length)).include).toMatchObject([
       { target: 'production', environment: 'production', artifactPath: 'dist' },
     ]);
 
     const development = run(scripts[0], { BRANCH: 'develop' });
-    expect(JSON.parse(development.slice('matrix='.length)).include).toEqual([]);
+    const developmentMatrix = development.split('\n').find((line) => line.startsWith('matrix='));
+    expect(development).toContain('has-targets=false\n');
+    expect(JSON.parse(developmentMatrix!.slice('matrix='.length)).include).toEqual([]);
   });
 
   it.each(['bsl-production', 'bsl-development', 'cbweek-production', 'development'])
@@ -54,6 +58,7 @@ describe('core production site deployment', () => {
     const deploy = workflow.split('\n  deploy:\n')[1];
 
     expect(build).toContain('runs-on: ubuntu-latest');
+    expect(build).toContain("if: ${{ needs.targets.outputs.has-targets == 'true' }}");
     expect(build).not.toContain('id-token: write');
     expect(build).not.toContain('configure-aws-credentials');
     expect(deploy).toContain('group: static-site-deploy-${{ matrix.target }}');

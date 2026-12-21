@@ -52,6 +52,12 @@ The primary workflows build without AWS credentials on standard GitHub-hosted
 deployment environments enforce the target's source branch. Manual dispatch
 defaults to build-only; publishing requires `deploy=true`.
 
+The core production-site workflow also applies core database migrations on
+`develop` pushes. Since `develop` has no production site target, its site build
+and deploy jobs are explicitly skipped; only the development database migration
+runs. On `main`, the workflow resolves the production target and can build and
+deploy the production site after migration succeeds.
+
 The two remaining AWS core site pipelines are **manual recovery only**: no V2
 push triggers and explicit source `DetectChanges=false`:
 

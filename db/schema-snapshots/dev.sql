@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 1cQeYKAjmxvTcyNRaUeTXgnXQAgkiBKzqoeOamBHy647fZpy9mY4gYr7Rxy7zZz
+\restrict 5YB6HTlykAIYLERoa1fO7D4k4gT2ZX8pWaTMh1lJn1nLYx52UnML18imVtmsQKr
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.11
@@ -501,6 +501,591 @@ $$;
 
 
 --
+-- Name: admin_ack_notification_push_batch(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_ack_notification_push_batch(p_claim_token uuid, p_results jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_item jsonb;
+  v_job record;
+  v_campaign_id uuid;
+  v_campaign_ids uuid[] := ARRAY[]::uuid[];
+  v_acknowledged integer := 0;
+  v_status text;
+BEGIN
+  IF p_claim_token IS NULL OR p_results IS NULL OR jsonb_typeof(p_results) <> 'array' THEN
+    RAISE EXCEPTION 'Invalid push batch acknowledgement' USING ERRCODE = '22023';
+  END IF;
+  IF jsonb_array_length(p_results) > 20 THEN
+    RAISE EXCEPTION 'Invalid push batch acknowledgement' USING ERRCODE = '22023';
+  END IF;
+
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_results)
+  LOOP
+    v_status := v_item->>'status';
+    IF v_status IS NULL OR v_status NOT IN ('sent', 'failed', 'retry') THEN
+      RAISE EXCEPTION 'Invalid push delivery status' USING ERRCODE = '22023';
+    END IF;
+    UPDATE public.admin_notification_push_deliveries p
+    SET status = CASE
+          WHEN v_status = 'retry' AND p.attempts < 5 THEN 'pending'
+          WHEN v_status = 'retry' THEN 'failed'
+          ELSE v_status
+        END,
+        available_at = CASE WHEN v_status = 'retry' AND p.attempts < 5
+          THEN now() + interval '1 minute' ELSE p.available_at END,
+        provider_ticket_id = NULLIF(left(v_item->>'ticketId', 512), ''),
+        push_error = NULLIF(left(v_item->>'error', 300), ''),
+        claim_token = NULL,
+        claimed_at = NULL,
+        updated_at = now()
+    WHERE p.id = (v_item->>'id')::uuid
+      AND p.claim_token = p_claim_token
+      AND p.status = 'processing'
+    RETURNING p.campaign_id, p.token_id INTO v_job;
+
+    IF FOUND THEN
+      v_acknowledged := v_acknowledged + 1;
+      v_campaign_ids := array_append(v_campaign_ids, v_job.campaign_id);
+      IF v_item->>'disableToken' = 'true' THEN
+        UPDATE public.notification_push_tokens
+        SET enabled = false, updated_at = now()
+        WHERE id = v_job.token_id;
+      END IF;
+    END IF;
+  END LOOP;
+
+  FOREACH v_campaign_id IN ARRAY v_campaign_ids
+  LOOP
+    PERFORM public.admin_finalize_notification_campaign(v_campaign_id);
+  END LOOP;
+
+  RETURN jsonb_build_object('acknowledged', v_acknowledged);
+END;
+$$;
+
+
+--
+-- Name: admin_claim_due_notification_campaign(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_claim_due_notification_campaign() RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'auth', 'pg_temp'
+    AS $$
+DECLARE
+  v_campaign public.admin_notification_campaigns;
+  v_recipient_count integer := 0;
+  v_push_device_count integer := 0;
+BEGIN
+  UPDATE public.admin_notification_campaigns
+  SET status = 'expired', completed_at = now()
+  WHERE status = 'scheduled'
+    AND expires_at IS NOT NULL
+    AND expires_at <= now();
+
+  SELECT * INTO v_campaign
+  FROM public.admin_notification_campaigns
+  WHERE status = 'scheduled'
+    AND scheduled_at <= now()
+    AND (expires_at IS NULL OR expires_at > now())
+  ORDER BY scheduled_at, id
+  LIMIT 1
+  FOR UPDATE SKIP LOCKED;
+
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  IF v_campaign.expiry_mode = 'after_delivery' THEN
+    v_campaign.expires_at := now() + make_interval(secs => v_campaign.expires_after_seconds);
+  END IF;
+
+  UPDATE public.admin_notification_campaigns
+  SET status = 'sending',
+      expires_at = v_campaign.expires_at
+  WHERE id = v_campaign.id;
+
+  WITH recipients AS (
+    SELECT DISTINCT requested.recipient_id AS user_id
+    FROM unnest(v_campaign.recipient_ids) AS requested(recipient_id)
+  ), inserted_notifications AS (
+    INSERT INTO public.notifications (
+      user_id, type, title, message, is_read, is_urgent, level, data, expires_at
+    )
+    SELECT r.user_id, 'admin_announcement', v_campaign.title, v_campaign.message, false,
+      v_campaign.level = 'important', v_campaign.level,
+      jsonb_strip_nulls(jsonb_build_object(
+        'deepLink', v_campaign.deep_link,
+        'adminNotificationCampaignId', v_campaign.id,
+        'dismissOnRead', CASE WHEN v_campaign.expiry_mode = 'after_read' THEN true ELSE NULL END
+      )), v_campaign.expires_at
+    FROM recipients r
+    JOIN auth.users au ON au.id = r.user_id AND au.deleted_at IS NULL
+    JOIN public."user" registry
+      ON registry.provider_ids->>'supabase' = r.user_id::text
+     AND registry.status = 'active'
+     AND registry.deleted_at IS NULL
+    RETURNING id AS notification_id, user_id
+  ), inserted_deliveries AS (
+    INSERT INTO public.admin_notification_deliveries (
+      campaign_id, user_id, notification_id, push_status
+    )
+    SELECT v_campaign.id, i.user_id, i.notification_id,
+      CASE WHEN v_campaign.push_requested THEN 'pending' ELSE 'not_requested' END
+    FROM inserted_notifications i
+    RETURNING user_id, notification_id
+  )
+  SELECT count(*)::integer
+  INTO v_recipient_count
+  FROM inserted_deliveries;
+
+  IF v_recipient_count = 0 THEN
+    UPDATE public.admin_notification_campaigns
+    SET status = 'failed',
+        recipient_count = 0,
+        in_app_sent_count = 0,
+        push_error = 'No active linked users remained in the saved audience',
+        completed_at = now()
+    WHERE id = v_campaign.id;
+    RETURN jsonb_build_object('campaign_id', v_campaign.id, 'status', 'failed');
+  END IF;
+
+  IF v_campaign.push_requested THEN
+    INSERT INTO public.admin_notification_push_deliveries (campaign_id, user_id, token_id)
+    SELECT v_campaign.id, d.user_id, token.id
+    FROM public.admin_notification_deliveries d
+    JOIN public.notification_push_tokens token
+      ON token.user_id = d.user_id AND token.enabled = true
+    WHERE d.campaign_id = v_campaign.id
+    ON CONFLICT (campaign_id, token_id) DO NOTHING;
+    GET DIAGNOSTICS v_push_device_count = ROW_COUNT;
+  END IF;
+
+  UPDATE public.admin_notification_campaigns
+  SET recipient_count = v_recipient_count,
+      in_app_sent_count = v_recipient_count
+  WHERE id = v_campaign.id;
+
+  PERFORM public.admin_finalize_notification_campaign(v_campaign.id);
+
+  RETURN jsonb_build_object(
+    'campaign_id', v_campaign.id,
+    'title', v_campaign.title,
+    'message', v_campaign.message,
+    'level', v_campaign.level,
+    'deep_link', v_campaign.deep_link,
+    'push_requested', v_campaign.push_requested,
+    'expires_at', v_campaign.expires_at,
+    'expiry_mode', v_campaign.expiry_mode,
+    'expires_after_seconds', v_campaign.expires_after_seconds,
+    'recipient_count', v_recipient_count,
+    'push_device_count', v_push_device_count
+  );
+END;
+$$;
+
+
+--
+-- Name: admin_claim_notification_push_batch(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_claim_notification_push_batch(p_limit integer DEFAULT 20) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_campaign public.admin_notification_campaigns;
+  v_claim_token uuid := gen_random_uuid();
+  v_jobs jsonb := '[]'::jsonb;
+BEGIN
+  UPDATE public.admin_notification_push_deliveries p
+  SET status = CASE WHEN p.attempts >= 5 THEN 'failed' ELSE 'pending' END,
+      available_at = now() + interval '1 minute',
+      claim_token = NULL,
+      claimed_at = NULL,
+      push_error = COALESCE(p.push_error, 'Push worker claim expired; delivery will be retried'),
+      updated_at = now()
+  WHERE p.status = 'processing'
+    AND p.claimed_at < now() - interval '2 minutes';
+
+  UPDATE public.admin_notification_push_deliveries p
+  SET status = 'skipped',
+      push_error = CASE WHEN c.expires_at IS NOT NULL AND c.expires_at <= now()
+        THEN 'Notification expired before push delivery'
+        ELSE 'Push device was disabled before delivery' END,
+      updated_at = now()
+  FROM public.admin_notification_campaigns c
+  WHERE c.id = p.campaign_id
+    AND p.status = 'pending'
+    AND (
+      (c.expires_at IS NOT NULL AND c.expires_at <= now())
+      OR NOT EXISTS (
+        SELECT 1 FROM public.notification_push_tokens token
+        WHERE token.id = p.token_id AND token.enabled = true
+      )
+    );
+
+  FOR v_campaign IN
+    SELECT DISTINCT c.*
+    FROM public.admin_notification_campaigns c
+    JOIN public.admin_notification_push_deliveries p ON p.campaign_id = c.id
+    WHERE c.status = 'sending'
+    LOOP
+      PERFORM public.admin_finalize_notification_campaign(v_campaign.id);
+  END LOOP;
+
+  SELECT c.* INTO v_campaign
+  FROM public.admin_notification_campaigns c
+  WHERE c.status = 'sending'
+    AND (c.expires_at IS NULL OR c.expires_at > now())
+    AND EXISTS (
+      SELECT 1
+      FROM public.admin_notification_push_deliveries p
+      WHERE p.campaign_id = c.id
+        AND p.status = 'pending'
+        AND p.available_at <= now()
+    )
+  ORDER BY c.created_at, c.id
+  LIMIT 1;
+
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  WITH selected_jobs AS (
+    SELECT delivery.id
+    FROM public.admin_notification_push_deliveries delivery
+    WHERE delivery.campaign_id = v_campaign.id
+      AND delivery.status = 'pending'
+      AND delivery.available_at <= now()
+      AND EXISTS (
+        SELECT 1 FROM public.notification_push_tokens token
+        WHERE token.id = delivery.token_id AND token.enabled = true
+      )
+    ORDER BY delivery.available_at, delivery.created_at, delivery.id
+    LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 20), 20))
+    FOR UPDATE OF delivery SKIP LOCKED
+  ), claimed_jobs AS (
+    UPDATE public.admin_notification_push_deliveries p
+    SET status = 'processing',
+        claim_token = v_claim_token,
+        claimed_at = now(),
+        attempts = attempts + 1,
+        updated_at = now()
+    FROM selected_jobs s
+    WHERE p.id = s.id
+    RETURNING p.id, p.user_id, p.token_id
+  )
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'id', job.id,
+    'user_id', job.user_id,
+    'token_id', token.id,
+    'token', token.token,
+    'platform', token.platform,
+    'subscription', token.subscription
+  )), '[]'::jsonb)
+  INTO v_jobs
+  FROM claimed_jobs job
+  JOIN public.notification_push_tokens token ON token.id = job.token_id AND token.enabled = true;
+
+  IF jsonb_array_length(v_jobs) = 0 THEN
+    PERFORM public.admin_finalize_notification_campaign(v_campaign.id);
+    RETURN NULL;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'claim_token', v_claim_token,
+    'campaign_id', v_campaign.id,
+    'title', v_campaign.title,
+    'message', v_campaign.message,
+    'level', v_campaign.level,
+    'deep_link', v_campaign.deep_link,
+    'expires_at', v_campaign.expires_at,
+    'jobs', v_jobs
+  );
+END;
+$$;
+
+
+--
+-- Name: admin_create_notification_campaign(uuid, text, text, text, text, boolean, boolean, jsonb, uuid[], timestamp with time zone, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_create_notification_campaign(p_actor_id uuid, p_title text, p_message text, p_level text, p_deep_link text, p_push_requested boolean, p_is_test boolean, p_audience jsonb, p_recipient_ids uuid[], p_scheduled_at timestamp with time zone, p_expires_at timestamp with time zone) RETURNS jsonb
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'auth', 'pg_temp'
+    AS $$
+  SELECT public.admin_create_notification_campaign(
+    p_actor_id, p_title, p_message, p_level, p_deep_link, p_push_requested,
+    p_is_test, p_audience, p_recipient_ids, p_scheduled_at, p_expires_at,
+    CASE WHEN p_expires_at IS NULL THEN 'never' ELSE 'at_time' END::text,
+    NULL::integer
+  );
+$$;
+
+
+--
+-- Name: admin_create_notification_campaign(uuid, text, text, text, text, boolean, boolean, jsonb, uuid[], timestamp with time zone, timestamp with time zone, text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_create_notification_campaign(p_actor_id uuid, p_title text, p_message text, p_level text, p_deep_link text, p_push_requested boolean, p_is_test boolean, p_audience jsonb, p_recipient_ids uuid[], p_scheduled_at timestamp with time zone, p_expires_at timestamp with time zone, p_expiry_mode text, p_expires_after_seconds integer) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'auth', 'pg_temp'
+    AS $$
+DECLARE
+  v_campaign_id uuid := gen_random_uuid();
+  v_recipient_count integer := 0;
+  v_push_device_count integer := 0;
+  v_is_scheduled boolean := p_scheduled_at IS NOT NULL;
+  v_effective_expires_at timestamptz;
+BEGIN
+  IF p_actor_id IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.user_roles r
+    WHERE r.user_id = p_actor_id
+      AND r.role IN ('admin', 'super_admin')
+      AND (r.expires_at IS NULL OR r.expires_at > now())
+  ) THEN
+    RAISE EXCEPTION 'Forbidden: active global administrator required'
+      USING ERRCODE = '42501';
+  END IF;
+  IF p_title IS NULL OR length(btrim(p_title)) NOT BETWEEN 1 AND 120
+     OR p_message IS NULL OR length(btrim(p_message)) NOT BETWEEN 1 AND 2000
+     OR p_level IS NULL OR p_level NOT IN ('info', 'important') THEN
+    RAISE EXCEPTION 'Invalid notification content' USING ERRCODE = '22023';
+  END IF;
+  IF cardinality(COALESCE(p_recipient_ids, ARRAY[]::uuid[])) = 0
+     OR cardinality(p_recipient_ids) > 10000 THEN
+    RAISE EXCEPTION 'Recipient list must contain between 1 and 10000 users'
+      USING ERRCODE = '22023';
+  END IF;
+  IF p_scheduled_at IS NOT NULL AND p_scheduled_at <= now() THEN
+    RAISE EXCEPTION 'Scheduled time must be in the future' USING ERRCODE = '22023';
+  END IF;
+  IF p_expiry_mode IS NULL OR p_expiry_mode NOT IN ('never', 'at_time', 'after_delivery', 'after_read') THEN
+    RAISE EXCEPTION 'Invalid notification expiry mode' USING ERRCODE = '22023';
+  END IF;
+  IF p_expiry_mode = 'at_time' AND p_expires_at IS NULL THEN
+    RAISE EXCEPTION 'An expiry timestamp is required for at-time notifications' USING ERRCODE = '22023';
+  END IF;
+  IF p_expiry_mode <> 'at_time' AND p_expires_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Expiry timestamp is only valid for at-time notifications' USING ERRCODE = '22023';
+  END IF;
+  IF p_expiry_mode = 'after_delivery'
+     AND (p_expires_after_seconds IS NULL OR p_expires_after_seconds NOT BETWEEN 60 AND 2419200) THEN
+    RAISE EXCEPTION 'Delivery expiry must be between 1 minute and 28 days' USING ERRCODE = '22023';
+  END IF;
+  IF p_expiry_mode <> 'after_delivery' AND p_expires_after_seconds IS NOT NULL THEN
+    RAISE EXCEPTION 'Expiry duration is only valid for delivery-based expiry' USING ERRCODE = '22023';
+  END IF;
+  IF p_expiry_mode = 'at_time' AND p_expires_at <= COALESCE(p_scheduled_at, now()) THEN
+    RAISE EXCEPTION 'Notification expiry must be later than its send time' USING ERRCODE = '22023';
+  END IF;
+  IF COALESCE(p_is_test, false) AND p_scheduled_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Test notifications cannot be scheduled' USING ERRCODE = '22023';
+  END IF;
+
+  v_effective_expires_at := CASE p_expiry_mode
+    WHEN 'at_time' THEN p_expires_at
+    WHEN 'after_delivery' THEN CASE
+      WHEN v_is_scheduled THEN NULL
+      ELSE now() + make_interval(secs => p_expires_after_seconds)
+    END
+    ELSE NULL
+  END;
+
+  INSERT INTO public.admin_notification_campaigns (
+    id, created_by, title, message, level, deep_link, push_requested,
+    is_test, audience, status, scheduled_at, expires_at, recipient_ids,
+    recipient_count, expiry_mode, expires_after_seconds
+  ) VALUES (
+    v_campaign_id, p_actor_id, btrim(p_title), btrim(p_message), p_level,
+    NULLIF(btrim(p_deep_link), ''), COALESCE(p_push_requested, false),
+    COALESCE(p_is_test, false), COALESCE(p_audience, '{}'::jsonb),
+    CASE WHEN v_is_scheduled THEN 'scheduled' ELSE 'sending' END,
+    p_scheduled_at, v_effective_expires_at,
+    ARRAY(SELECT DISTINCT requested.recipient_id FROM unnest(p_recipient_ids) AS requested(recipient_id)),
+    cardinality(p_recipient_ids), p_expiry_mode, p_expires_after_seconds
+  );
+
+  IF v_is_scheduled THEN
+    RETURN jsonb_build_object(
+      'campaign_id', v_campaign_id,
+      'recipient_count', cardinality(p_recipient_ids),
+      'scheduled', true,
+      'scheduled_at', p_scheduled_at,
+      'expires_at', v_effective_expires_at,
+      'push_requested', COALESCE(p_push_requested, false),
+      'push_device_count', 0
+    );
+  END IF;
+
+  WITH recipients AS (
+    SELECT DISTINCT requested.recipient_id AS user_id
+    FROM unnest(p_recipient_ids) AS requested(recipient_id)
+  ), inserted_notifications AS (
+    INSERT INTO public.notifications (
+      user_id, type, title, message, is_read, is_urgent, level, data, expires_at
+    )
+    SELECT r.user_id, 'admin_announcement', btrim(p_title), btrim(p_message), false,
+      p_level = 'important', p_level,
+      jsonb_strip_nulls(jsonb_build_object(
+        'deepLink', NULLIF(btrim(p_deep_link), ''),
+        'adminNotificationCampaignId', v_campaign_id,
+        'dismissOnRead', CASE WHEN p_expiry_mode = 'after_read' THEN true ELSE NULL END
+      )), v_effective_expires_at
+    FROM recipients r
+    JOIN auth.users au ON au.id = r.user_id AND au.deleted_at IS NULL
+    JOIN public."user" registry
+      ON registry.provider_ids->>'supabase' = r.user_id::text
+     AND registry.status = 'active'
+     AND registry.deleted_at IS NULL
+    RETURNING id AS notification_id, user_id
+  ), inserted_deliveries AS (
+    INSERT INTO public.admin_notification_deliveries (
+      campaign_id, user_id, notification_id, push_status
+    )
+    SELECT v_campaign_id, i.user_id, i.notification_id,
+      CASE WHEN COALESCE(p_push_requested, false) THEN 'pending' ELSE 'not_requested' END
+    FROM inserted_notifications i
+    RETURNING user_id, notification_id
+  )
+  SELECT count(*)::integer
+  INTO v_recipient_count
+  FROM inserted_deliveries;
+
+  IF v_recipient_count = 0 THEN
+    RAISE EXCEPTION 'No active linked users remain in this audience'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF COALESCE(p_push_requested, false) THEN
+    INSERT INTO public.admin_notification_push_deliveries (campaign_id, user_id, token_id)
+    SELECT v_campaign_id, d.user_id, token.id
+    FROM public.admin_notification_deliveries d
+    JOIN public.notification_push_tokens token
+      ON token.user_id = d.user_id AND token.enabled = true
+    WHERE d.campaign_id = v_campaign_id
+    ON CONFLICT (campaign_id, token_id) DO NOTHING;
+    GET DIAGNOSTICS v_push_device_count = ROW_COUNT;
+  END IF;
+
+  UPDATE public.admin_notification_campaigns
+  SET recipient_count = v_recipient_count,
+      in_app_sent_count = v_recipient_count
+  WHERE id = v_campaign_id;
+
+  PERFORM public.admin_finalize_notification_campaign(v_campaign_id);
+
+  RETURN jsonb_build_object(
+    'campaign_id', v_campaign_id,
+    'recipient_count', v_recipient_count,
+    'scheduled', false,
+    'scheduled_at', NULL,
+    'expires_at', v_effective_expires_at,
+    'push_requested', COALESCE(p_push_requested, false),
+    'push_device_count', v_push_device_count
+  );
+END;
+$$;
+
+
+--
+-- Name: admin_finalize_notification_campaign(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_finalize_notification_campaign(p_campaign_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_campaign public.admin_notification_campaigns;
+  v_sent integer := 0;
+  v_failed integer := 0;
+  v_skipped integer := 0;
+BEGIN
+  SELECT * INTO v_campaign
+  FROM public.admin_notification_campaigns
+  WHERE id = p_campaign_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  IF v_campaign.status <> 'sending' THEN
+    RETURN jsonb_build_object('finalized', true, 'status', v_campaign.status);
+  END IF;
+  IF NOT v_campaign.push_requested THEN
+    UPDATE public.admin_notification_campaigns
+    SET status = 'sent', completed_at = now()
+    WHERE id = p_campaign_id;
+    RETURN jsonb_build_object('finalized', true, 'status', 'sent');
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.admin_notification_push_deliveries
+    WHERE campaign_id = p_campaign_id AND status IN ('pending', 'processing')
+  ) THEN
+    RETURN jsonb_build_object('finalized', false, 'status', 'sending');
+  END IF;
+
+  UPDATE public.admin_notification_deliveries d
+  SET push_status = CASE
+        WHEN EXISTS (
+          SELECT 1 FROM public.admin_notification_push_deliveries p
+          WHERE p.campaign_id = d.campaign_id AND p.user_id = d.user_id AND p.status = 'sent'
+        ) THEN 'sent'
+        WHEN EXISTS (
+          SELECT 1 FROM public.admin_notification_push_deliveries p
+          WHERE p.campaign_id = d.campaign_id AND p.user_id = d.user_id AND p.status = 'failed'
+        ) THEN 'failed'
+        ELSE 'skipped'
+      END,
+      push_error = CASE
+        WHEN EXISTS (
+          SELECT 1 FROM public.admin_notification_push_deliveries p
+          WHERE p.campaign_id = d.campaign_id AND p.user_id = d.user_id AND p.status = 'failed'
+        ) AND NOT EXISTS (
+          SELECT 1 FROM public.admin_notification_push_deliveries p
+          WHERE p.campaign_id = d.campaign_id AND p.user_id = d.user_id AND p.status = 'sent'
+        ) THEN 'Push service did not accept any registered device for this account'
+        ELSE NULL
+      END,
+      push_ticket_ids = COALESCE((
+        SELECT jsonb_agg(p.provider_ticket_id)
+        FROM public.admin_notification_push_deliveries p
+        WHERE p.campaign_id = d.campaign_id AND p.user_id = d.user_id
+          AND p.provider_ticket_id IS NOT NULL
+      ), '[]'::jsonb),
+      updated_at = now()
+  WHERE d.campaign_id = p_campaign_id;
+
+  SELECT
+    count(*) FILTER (WHERE push_status = 'sent')::integer,
+    count(*) FILTER (WHERE push_status = 'failed')::integer,
+    count(*) FILTER (WHERE push_status = 'skipped')::integer
+  INTO v_sent, v_failed, v_skipped
+  FROM public.admin_notification_deliveries
+  WHERE campaign_id = p_campaign_id;
+
+  UPDATE public.admin_notification_campaigns
+  SET status = CASE WHEN v_failed > 0 THEN 'partial' ELSE 'sent' END,
+      push_sent_count = v_sent,
+      push_failed_count = v_failed,
+      push_skipped_count = v_skipped,
+      push_error = CASE WHEN v_failed > 0 THEN 'Push delivery failed for one or more accounts' ELSE NULL END,
+      completed_at = now()
+  WHERE id = p_campaign_id;
+
+  RETURN jsonb_build_object(
+    'finalized', true,
+    'status', CASE WHEN v_failed > 0 THEN 'partial' ELSE 'sent' END,
+    'push_sent_count', v_sent,
+    'push_failed_count', v_failed,
+    'push_skipped_count', v_skipped
+  );
+END;
+$$;
+
+
+--
 -- Name: admin_list_event_attendees(uuid, text, text, uuid, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -679,6 +1264,7 @@ DECLARE
   v_target_email text;
   v_speaker_name text;
   v_is_active boolean;
+  v_is_event_speaker boolean := false;
 BEGIN
   IF NOT public.has_event_admin_access(p_actor_user_id, p_event_id, false) THEN
     RAISE EXCEPTION 'Only an event administrator may manage speaker assignments'
@@ -698,7 +1284,16 @@ BEGIN
      AND event_id = p_event_id
    FOR UPDATE;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Unknown speaker profile for this event' USING ERRCODE = '22023';
+    SELECT user_id, name, COALESCE((metadata->>'is_active')::boolean, false)
+      INTO v_speaker_user_id, v_speaker_name, v_is_active
+      FROM public.speakers
+     WHERE id::text = p_speaker_id
+       AND event_id = p_event_id
+     FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Unknown speaker profile for this event' USING ERRCODE = '22023';
+    END IF;
+    v_is_event_speaker := true;
   END IF;
 
   IF p_action = 'grant' THEN
@@ -721,86 +1316,130 @@ BEGIN
       RAISE EXCEPTION 'This speaker is already assigned to another account; revoke it first'
         USING ERRCODE = '23505';
     END IF;
-    IF EXISTS (
-      SELECT 1
-        FROM public.bsl_speakers
-       WHERE user_id = v_target_user_id
-         AND id::text <> p_speaker_id
-    ) THEN
-      RAISE EXCEPTION 'This account is already assigned to another speaker profile'
-        USING ERRCODE = '23505';
-    END IF;
-    IF EXISTS (
-      SELECT 1
-        FROM public.speaker_identity_claims
-       WHERE claimed_user_id = v_target_user_id
-         AND speaker_id <> p_speaker_id
-    ) THEN
-      RAISE EXCEPTION 'This account already has a claimed speaker identity'
-        USING ERRCODE = '23505';
-    END IF;
-    IF EXISTS (
-      SELECT 1
-        FROM public.speaker_identity_claims
-       WHERE email_normalized = v_target_email
-         AND speaker_id <> p_speaker_id
-    ) THEN
-      RAISE EXCEPTION 'This email is configured for another speaker identity'
-        USING ERRCODE = '23505';
-    END IF;
 
-    UPDATE public.bsl_speakers
-       SET user_id = v_target_user_id,
-           is_active = true,
-           updated_at = now()
-     WHERE id::text = p_speaker_id
-       AND event_id = p_event_id;
+    IF v_is_event_speaker THEN
+      IF EXISTS (
+        SELECT 1
+          FROM public.speakers
+         WHERE event_id = p_event_id
+           AND user_id = v_target_user_id
+           AND id::text <> p_speaker_id
+      ) THEN
+        RAISE EXCEPTION 'This account is already assigned to another speaker profile'
+          USING ERRCODE = '23505';
+      END IF;
 
-    INSERT INTO public.speaker_identity_claims (
-      speaker_id,
-      email_normalized,
-      status,
-      configured_by,
-      claimed_user_id,
-      claimed_at,
-      metadata
-    ) VALUES (
-      p_speaker_id,
-      v_target_email,
-      'claimed',
-      p_actor_user_id,
-      v_target_user_id,
-      now(),
-      jsonb_build_object('source', 'admin_speaker_role')
-    )
-    ON CONFLICT (speaker_id) DO UPDATE
-      SET email_normalized = EXCLUDED.email_normalized,
-          status = 'claimed',
-          configured_by = EXCLUDED.configured_by,
-          claimed_user_id = EXCLUDED.claimed_user_id,
-          claimed_at = EXCLUDED.claimed_at,
-          claim_error = NULL,
-          metadata = EXCLUDED.metadata,
-          updated_at = now();
+      UPDATE public.speakers
+         SET user_id = v_target_user_id,
+             metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object(
+               'is_active', true,
+               'is_accepting_meetings', true,
+               'directory_visible', true,
+               'claimed_via', 'admin_speaker_role'
+             ),
+             updated_at = now()
+       WHERE id::text = p_speaker_id
+         AND event_id = p_event_id;
+    ELSE
+      IF EXISTS (
+        SELECT 1
+          FROM public.bsl_speakers
+         WHERE user_id = v_target_user_id
+           AND id::text <> p_speaker_id
+      ) THEN
+        RAISE EXCEPTION 'This account is already assigned to another speaker profile'
+          USING ERRCODE = '23505';
+      END IF;
+      IF EXISTS (
+        SELECT 1
+          FROM public.speaker_identity_claims
+         WHERE claimed_user_id = v_target_user_id
+           AND speaker_id <> p_speaker_id
+      ) THEN
+        RAISE EXCEPTION 'This account already has a claimed speaker identity'
+          USING ERRCODE = '23505';
+      END IF;
+      IF EXISTS (
+        SELECT 1
+          FROM public.speaker_identity_claims
+         WHERE email_normalized = v_target_email
+           AND speaker_id <> p_speaker_id
+      ) THEN
+        RAISE EXCEPTION 'This email is configured for another speaker identity'
+          USING ERRCODE = '23505';
+      END IF;
+
+      UPDATE public.bsl_speakers
+         SET user_id = v_target_user_id,
+             is_active = true,
+             updated_at = now()
+       WHERE id::text = p_speaker_id
+         AND event_id = p_event_id;
+
+      INSERT INTO public.speaker_identity_claims (
+        speaker_id,
+        email_normalized,
+        status,
+        configured_by,
+        claimed_user_id,
+        claimed_at,
+        metadata
+      ) VALUES (
+        p_speaker_id,
+        v_target_email,
+        'claimed',
+        p_actor_user_id,
+        v_target_user_id,
+        now(),
+        jsonb_build_object('source', 'admin_speaker_role')
+      )
+      ON CONFLICT (speaker_id) DO UPDATE
+        SET email_normalized = EXCLUDED.email_normalized,
+            status = 'claimed',
+            configured_by = EXCLUDED.configured_by,
+            claimed_user_id = EXCLUDED.claimed_user_id,
+            claimed_at = EXCLUDED.claimed_at,
+            claim_error = NULL,
+            metadata = EXCLUDED.metadata,
+            updated_at = now();
+    END IF;
 
   ELSIF p_action = 'revoke' THEN
-    UPDATE public.bsl_speakers
-       SET user_id = NULL,
-           is_active = false,
-           updated_at = now()
-     WHERE id::text = p_speaker_id
-       AND event_id = p_event_id;
-    DELETE FROM public.speaker_identity_claims WHERE speaker_id = p_speaker_id;
+    IF v_is_event_speaker THEN
+      UPDATE public.speakers
+         SET user_id = NULL,
+             metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('is_active', false),
+             updated_at = now()
+       WHERE id::text = p_speaker_id
+         AND event_id = p_event_id;
+    ELSE
+      UPDATE public.bsl_speakers
+         SET user_id = NULL,
+             is_active = false,
+             updated_at = now()
+       WHERE id::text = p_speaker_id
+         AND event_id = p_event_id;
+      DELETE FROM public.speaker_identity_claims WHERE speaker_id = p_speaker_id;
+    END IF;
 
   ELSE
     IF p_action = 'activate' AND v_speaker_user_id IS NULL THEN
       RAISE EXCEPTION 'Assign an account before activating a speaker' USING ERRCODE = '22023';
     END IF;
-    UPDATE public.bsl_speakers
-       SET is_active = (p_action = 'activate'),
-           updated_at = now()
-     WHERE id::text = p_speaker_id
-       AND event_id = p_event_id;
+    IF v_is_event_speaker THEN
+      UPDATE public.speakers
+         SET metadata = COALESCE(metadata, '{}'::jsonb)
+               || jsonb_build_object('is_active', p_action = 'activate'),
+             updated_at = now()
+       WHERE id::text = p_speaker_id
+         AND event_id = p_event_id;
+    ELSE
+      UPDATE public.bsl_speakers
+         SET is_active = (p_action = 'activate'),
+             updated_at = now()
+       WHERE id::text = p_speaker_id
+         AND event_id = p_event_id;
+    END IF;
   END IF;
 
   INSERT INTO public.admin_action_log (actor_user_id, event_id, action, target_type, target_id, metadata)
@@ -813,11 +1452,19 @@ BEGIN
     jsonb_build_object('speaker_name', v_speaker_name, 'target_email', v_target_email)
   );
 
-  SELECT COALESCE(is_active, false)
-    INTO v_is_active
-    FROM public.bsl_speakers
-   WHERE id::text = p_speaker_id
-     AND event_id = p_event_id;
+  IF v_is_event_speaker THEN
+    SELECT COALESCE((metadata->>'is_active')::boolean, false)
+      INTO v_is_active
+      FROM public.speakers
+     WHERE id::text = p_speaker_id
+       AND event_id = p_event_id;
+  ELSE
+    SELECT COALESCE(is_active, false)
+      INTO v_is_active
+      FROM public.bsl_speakers
+     WHERE id::text = p_speaker_id
+       AND event_id = p_event_id;
+  END IF;
 
   RETURN jsonb_build_object(
     'speaker_id', p_speaker_id,
@@ -835,11 +1482,12 @@ $$;
 CREATE FUNCTION public.admin_mutate_event_pass(p_actor_user_id uuid, p_event_id text, p_action text, p_user_id uuid DEFAULT NULL::uuid, p_pass_id text DEFAULT NULL::text, p_pass_type text DEFAULT NULL::text, p_status text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
-    AS $$
+    AS $_$
 DECLARE
   v_pass_id text;
   v_current_event text;
   v_tier public.event_pass_tiers%ROWTYPE;
+  v_status_type text;
 BEGIN
   IF NOT public.has_event_admin_access(p_actor_user_id, p_event_id, false) THEN
     RAISE EXCEPTION 'Event administrator access required' USING ERRCODE = '42501';
@@ -891,22 +1539,39 @@ BEGIN
       END IF;
     END IF;
 
-    UPDATE public.passes SET
-      pass_type = COALESCE(p_pass_type::public.pass_type, pass_type),
-      status = COALESCE(p_status, status),
-      max_meeting_requests = CASE WHEN p_pass_type IS NOT NULL THEN v_tier.max_meeting_requests ELSE max_meeting_requests END,
-      max_boost_amount = CASE WHEN p_pass_type IS NOT NULL THEN v_tier.max_boost_amount ELSE max_boost_amount END,
-      access_features = CASE WHEN p_pass_type IS NULL THEN access_features
-        WHEN p_pass_type = 'vip' THEN ARRAY['all_sessions', 'networking', 'exclusive_events', 'priority_seating', 'speaker_access']
-        WHEN p_pass_type = 'business' THEN ARRAY['all_sessions', 'networking', 'business_events']
-        ELSE ARRAY['general_sessions'] END,
-      special_perks = CASE WHEN p_pass_type IS NULL THEN special_perks
-        WHEN p_pass_type = 'vip' THEN ARRAY['concierge_service', 'exclusive_lounge', 'premium_swag']
-        WHEN p_pass_type = 'business' THEN ARRAY['business_lounge', 'networking_tools']
-        ELSE ARRAY['basic_swag'] END,
-      updated_at = now()
-    WHERE id::text = p_pass_id
-    RETURNING id::text INTO v_pass_id;
+    SELECT format('%I.%I', status_namespace.nspname, status_type.typname)
+    INTO v_status_type
+    FROM pg_attribute AS pass_status_column
+    JOIN pg_type AS status_type ON status_type.oid = pass_status_column.atttypid
+    JOIN pg_namespace AS status_namespace ON status_namespace.oid = status_type.typnamespace
+    WHERE pass_status_column.attrelid = 'public.passes'::regclass
+      AND pass_status_column.attname = 'status'
+      AND pass_status_column.attnum > 0
+      AND NOT pass_status_column.attisdropped;
+    IF v_status_type IS NULL THEN
+      RAISE EXCEPTION 'Unable to determine pass status column type' USING ERRCODE = '42704';
+    END IF;
+
+    EXECUTE format($update$
+      UPDATE public.passes SET
+        pass_type = COALESCE($1::public.pass_type, pass_type),
+        status = COALESCE($2::%s, status),
+        max_meeting_requests = CASE WHEN $1 IS NOT NULL THEN $4 ELSE max_meeting_requests END,
+        max_boost_amount = CASE WHEN $1 IS NOT NULL THEN $5 ELSE max_boost_amount END,
+        access_features = CASE WHEN $1 IS NULL THEN access_features
+          WHEN $1 = 'vip' THEN ARRAY['all_sessions', 'networking', 'exclusive_events', 'priority_seating', 'speaker_access']
+          WHEN $1 = 'business' THEN ARRAY['all_sessions', 'networking', 'business_events']
+          ELSE ARRAY['general_sessions'] END,
+        special_perks = CASE WHEN $1 IS NULL THEN special_perks
+          WHEN $1 = 'vip' THEN ARRAY['concierge_service', 'exclusive_lounge', 'premium_swag']
+          WHEN $1 = 'business' THEN ARRAY['business_lounge', 'networking_tools']
+          ELSE ARRAY['basic_swag'] END,
+        updated_at = now()
+      WHERE id::text = $3
+      RETURNING id::text
+    $update$, v_status_type)
+    INTO v_pass_id
+    USING p_pass_type, p_status, p_pass_id, v_tier.max_meeting_requests, v_tier.max_boost_amount;
   ELSE
     RAISE EXCEPTION 'Unsupported pass action' USING ERRCODE = '22023';
   END IF;
@@ -916,7 +1581,7 @@ BEGIN
     jsonb_strip_nulls(jsonb_build_object('user_id', p_user_id, 'pass_type', p_pass_type, 'status', p_status)));
   RETURN jsonb_build_object('id', v_pass_id);
 END;
-$$;
+$_$;
 
 
 --
@@ -998,6 +1663,59 @@ BEGIN
       OR lower(COALESCE(u.raw_user_meta_data->>'name', u.raw_user_meta_data->>'full_name', '')) LIKE '%' || v_query || '%')
   ORDER BY u.id LIMIT LEAST(GREATEST(p_limit, 1), 50) + 1;
 END $$;
+
+
+--
+-- Name: admin_send_notification_preview(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.admin_send_notification_preview(p_actor_id uuid, p_preview_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_preview public.admin_notification_previews;
+  v_result jsonb;
+BEGIN
+  SELECT * INTO v_preview
+  FROM public.admin_notification_previews
+  WHERE id = p_preview_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR v_preview.created_by <> p_actor_id THEN
+    RAISE EXCEPTION 'Preview not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_preview.consumed_at IS NOT NULL OR v_preview.expires_at <= now() THEN
+    RAISE EXCEPTION 'Preview expired or already used' USING ERRCODE = '22023';
+  END IF;
+
+  v_result := public.admin_create_notification_campaign(
+    p_actor_id,
+    v_preview.title,
+    v_preview.message,
+    v_preview.level,
+    v_preview.deep_link,
+    v_preview.push_requested,
+    false,
+    v_preview.audience,
+    v_preview.recipient_ids,
+    v_preview.scheduled_at,
+    v_preview.notification_expires_at,
+    CASE
+      WHEN v_preview.notification_expiry_mode = 'never'
+        AND v_preview.notification_expires_at IS NOT NULL THEN 'at_time'
+      ELSE v_preview.notification_expiry_mode
+    END,
+    v_preview.notification_expires_after_seconds
+  );
+
+  UPDATE public.admin_notification_previews
+  SET consumed_at = now()
+  WHERE id = p_preview_id;
+
+  RETURN v_result;
+END;
+$$;
 
 
 --
@@ -1143,6 +1861,119 @@ BEGIN
     'max_boost_amount', p_max_boost_amount,
     'used_boost_amount', p_used_boost_amount
   );
+END;
+$$;
+
+
+--
+-- Name: archive_one_time_admin_notification(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.archive_one_time_admin_notification() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  IF OLD.is_read IS DISTINCT FROM true
+     AND NEW.is_read IS TRUE
+     AND NEW.type = 'admin_announcement'
+     AND NEW.data->>'dismissOnRead' = 'true' THEN
+    NEW.is_archived := true;
+    NEW.archived_at := COALESCE(NEW.archived_at, now());
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: auto_approve_external_ticket_claim(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_approve_external_ticket_claim(p_claim_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_claim public.external_ticket_claims%ROWTYPE;
+  v_actor uuid;
+BEGIN
+  SELECT * INTO v_claim FROM public.external_ticket_claims WHERE id = p_claim_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Ticket claim not found' USING ERRCODE = '22023';
+  END IF;
+  IF v_claim.requested_pass_type <> 'general' THEN
+    RAISE EXCEPTION 'Only general tickets are approved automatically' USING ERRCODE = '42501';
+  END IF;
+  IF v_claim.status <> 'pending' OR v_claim.revoked_at IS NOT NULL THEN
+    RETURN jsonb_build_object('id', v_claim.id, 'status', v_claim.status, 'pass_id', v_claim.hashpass_pass_id);
+  END IF;
+
+  SELECT ur.user_id INTO v_actor
+  FROM public.user_roles ur
+  WHERE ur.role IN ('admin'::public.user_role, 'super_admin'::public.user_role)
+    AND (ur.expires_at IS NULL OR ur.expires_at > now())
+  ORDER BY (ur.role = 'super_admin'::public.user_role) DESC, ur.granted_at NULLS LAST
+  LIMIT 1;
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'No administrator is available to approve this ticket' USING ERRCODE = '22023';
+  END IF;
+
+  RETURN public.review_external_ticket_claim(
+    p_claim_id, v_actor, 'approve', 'general', 'Auto-approved: general original ticket'
+  );
+END;
+$$;
+
+
+--
+-- Name: auto_generate_pass_qr(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_generate_pass_qr() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_qr_id uuid;
+BEGIN
+  -- Only generate a QR for an active pass that was just created or activated.
+  IF NEW.status = 'active' AND (OLD.status IS NULL OR OLD.status != 'active') THEN
+    BEGIN
+      SELECT public.generate_pass_qr(NEW.id::text, NEW.user_id::text, 30, 1)
+      INTO v_qr_id;
+
+      IF v_qr_id IS NULL THEN
+        RAISE WARNING 'Failed to auto-generate QR code for pass %', NEW.id;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      -- QR issuance is non-blocking for pass creation or activation.
+      RAISE WARNING 'Error auto-generating QR code for pass %: %', NEW.id, SQLERRM;
+    END;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: begin_user_authenticator(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.begin_user_authenticator(p_user_id uuid, p_secret text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF length(p_secret) NOT BETWEEN 40 AND 512 THEN RETURN false; END IF;
+  -- Never replace an active factor, or reset guessing limits through re-enrollment.
+  INSERT INTO public.user_authenticator(user_id, secret) VALUES(p_user_id, p_secret)
+  ON CONFLICT (user_id) DO UPDATE SET secret = excluded.secret,
+    pending_until = now() + interval '10 minutes', created_at = now(), last_counter = -1
+  WHERE NOT user_authenticator.enabled AND user_authenticator.pending_until <= now()
+    AND (user_authenticator.locked_until IS NULL OR user_authenticator.locked_until <= now());
+  RETURN FOUND;
 END;
 $$;
 
@@ -2176,6 +3007,125 @@ $$;
 
 
 --
+-- Name: close_cancelled_marketing_campaign_approval(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.close_cancelled_marketing_campaign_approval() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  UPDATE public.marketing_campaigns
+  SET approval_status = 'cancelled', approval_decided_at = now(), updated_at = now()
+  WHERE id = NEW.id AND approval_status = 'pending';
+
+  UPDATE public.notifications
+  SET type = 'marketing_campaign_cancelled',
+      title = 'Campaign approval cancelled',
+      message = message || E'\n\nThis campaign was cancelled. The approval request is closed; no email was sent.',
+      is_read = true,
+      read_at = now(),
+      is_urgent = false
+  WHERE campaign_id = NEW.id
+    AND user_id = NEW.approval_requested_to
+    AND type = 'marketing_campaign_approval_requested';
+
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: complete_pass_transfer(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.complete_pass_transfer(p_request_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  transfer_row public.pass_transfer_requests%ROWTYPE;
+  pass_user text;
+  recipient_pass_id text;
+BEGIN
+  SELECT * INTO transfer_row
+  FROM public.pass_transfer_requests
+  WHERE id = p_request_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR transfer_row.status <> 'pending' THEN
+    RETURN false;
+  END IF;
+
+  IF transfer_row.expires_at <= now() THEN
+    UPDATE public.pass_transfer_requests
+    SET status = 'expired', updated_at = now()
+    WHERE id = transfer_row.id;
+    RETURN false;
+  END IF;
+
+  IF transfer_row.sender_confirmed_at IS NULL OR transfer_row.recipient_confirmed_at IS NULL THEN
+    RETURN false;
+  END IF;
+
+  -- The request route checks this before sending confirmation emails. This
+  -- locked recheck covers entitlements created after that preflight check.
+  SELECT id::text INTO recipient_pass_id
+  FROM public.passes
+  WHERE user_id::text = transfer_row.recipient_user_id
+    AND event_id = transfer_row.event_id
+  FOR UPDATE;
+  IF FOUND THEN
+    UPDATE public.pass_transfer_requests
+    SET status = 'cancelled', updated_at = now()
+    WHERE id = transfer_row.id;
+    RETURN false;
+  END IF;
+
+  SELECT user_id::text INTO pass_user
+  FROM public.passes
+  WHERE id::text = transfer_row.pass_id
+    AND event_id = transfer_row.event_id
+    AND status = 'active'
+  FOR UPDATE;
+
+  IF NOT FOUND OR pass_user <> transfer_row.sender_user_id THEN
+    RETURN false;
+  END IF;
+
+  BEGIN
+    UPDATE public.passes
+    SET user_id = transfer_row.recipient_user_id
+    WHERE id::text = transfer_row.pass_id;
+  EXCEPTION WHEN unique_violation THEN
+    -- A concurrent pass provision can win after the recheck. Do not surface a
+    -- 503 to the confirmer or leave a pending transfer behind.
+    UPDATE public.pass_transfer_requests
+    SET status = 'cancelled', updated_at = now()
+    WHERE id = transfer_row.id;
+    RETURN false;
+  END;
+
+  -- Existing QR codes authorize the prior owner. Revoking them in this
+  -- transaction prevents a saved image from admitting the transferred pass.
+  UPDATE public.qr_codes
+  SET status = 'revoked',
+      revoked_by = transfer_row.sender_user_id,
+      revoked_at = now(),
+      revoked_reason = 'Pass ownership transferred',
+      updated_at = now()
+  WHERE pass_id = transfer_row.pass_id
+    AND status = 'active';
+
+  UPDATE public.pass_transfer_requests
+  SET status = 'completed', completed_at = now(), updated_at = now()
+  WHERE id = transfer_row.id;
+  RETURN true;
+END;
+$$;
+
+
+--
 -- Name: configure_speaker_identity_claim(uuid, text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2280,6 +3230,46 @@ BEGIN
   );
 END;
 $$;
+
+
+--
+-- Name: connect_accepted_meeting(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.connect_accepted_meeting(p_requester uuid, p_speaker text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE requester uuid; speaker uuid;
+BEGIN
+  SELECT id INTO requester FROM public."user" WHERE deleted_at IS NULL
+    AND (provider_ids->>'supabase' = p_requester::text OR auth_user_id = p_requester::text) LIMIT 1;
+  SELECT u.id INTO speaker FROM public."user" u JOIN bsl_speakers s
+    ON (u.provider_ids->>'supabase' = s.user_id::text OR u.auth_user_id = s.user_id::text)
+    WHERE (s.id::text = p_speaker OR s.user_id::text = p_speaker) AND u.deleted_at IS NULL LIMIT 1;
+  IF requester IS NULL OR speaker IS NULL OR requester = speaker THEN RETURN; END IF;
+  INSERT INTO contact_profiles(id,name,identity_mode)
+    SELECT id,left(coalesce(nullif(full_name,''),'HASHPASS member'),80), CASE WHEN id = speaker THEN 'speaker' ELSE 'attendee' END FROM public."user" WHERE id IN (requester,speaker)
+    ON CONFLICT DO NOTHING;
+  INSERT INTO contact_requests(sender,recipient,status) VALUES(requester,speaker,'accepted')
+    ON CONFLICT (LEAST(sender,recipient), GREATEST(sender,recipient)) DO UPDATE SET status = 'accepted';
+END $$;
+
+
+--
+-- Name: connect_on_meeting_acceptance(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.connect_on_meeting_acceptance() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  IF NEW.status::text = 'accepted' THEN
+    PERFORM connect_accepted_meeting(NEW.requester_id,NEW.speaker_id::text);
+  END IF;
+  RETURN NEW;
+END $$;
 
 
 --
@@ -2447,10 +3437,137 @@ $$;
 
 
 --
+-- Name: consume_user_authenticator(uuid, text, bigint, boolean, text, text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.consume_user_authenticator(p_user_id uuid, p_secret text, p_counter bigint DEFAULT NULL::bigint, p_enroll boolean DEFAULT false, p_recovery_hash text DEFAULT NULL::text, p_recovery_hashes text[] DEFAULT '{}'::text[]) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+DECLARE a public.user_authenticator; valid boolean;
+BEGIN
+  SELECT * INTO a FROM public.user_authenticator WHERE user_id = p_user_id FOR UPDATE;
+  IF NOT FOUND OR a.secret <> p_secret OR (a.locked_until IS NOT NULL AND a.locked_until > now()) THEN RETURN false; END IF;
+  IF (p_enroll AND (a.enabled OR a.pending_until <= now())) OR (NOT p_enroll AND NOT a.enabled) THEN RETURN false; END IF;
+  valid := p_counter IS NOT NULL AND p_counter > a.last_counter
+    AND abs(p_counter - floor(extract(epoch FROM clock_timestamp()) / 30)::bigint) <= 1;
+  IF NOT p_enroll AND p_recovery_hash IS NOT NULL AND p_recovery_hash = ANY(a.recovery_hashes) THEN
+    UPDATE public.user_authenticator SET recovery_hashes = array_remove(recovery_hashes, p_recovery_hash),
+      failed_attempts = 0, locked_until = NULL WHERE user_id = p_user_id;
+    RETURN true;
+  END IF;
+  IF valid THEN
+    IF p_enroll AND (cardinality(p_recovery_hashes) <> 8 OR EXISTS (
+      SELECT 1 FROM unnest(p_recovery_hashes) h WHERE h !~ '^[0-9a-f]{64}$')) THEN RETURN false; END IF;
+    UPDATE public.user_authenticator SET enabled = true, last_counter = p_counter,
+      failed_attempts = 0, locked_until = NULL,
+      recovery_hashes = CASE WHEN p_enroll THEN p_recovery_hashes ELSE recovery_hashes END
+    WHERE user_id = p_user_id;
+    RETURN true;
+  END IF;
+  UPDATE public.user_authenticator SET
+    failed_attempts = CASE WHEN a.locked_until <= now() THEN 1 ELSE a.failed_attempts + 1 END,
+    locked_until = CASE WHEN (CASE WHEN a.locked_until <= now() THEN 1 ELSE a.failed_attempts + 1 END) >= 5
+      THEN now() + interval '5 minutes' ELSE NULL END
+  WHERE user_id = p_user_id;
+  RETURN false;
+END;
+$_$;
+
+
+--
+-- Name: contact_messaging(uuid, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.contact_messaging(p_user_id uuid, p_action text, p_payload jsonb DEFAULT '{}'::jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE peer uuid; edge uuid; message_id uuid; result jsonb;
+BEGIN
+  IF p_action IN ('thread', 'send') THEN
+    peer := (p_payload->>'peer')::uuid;
+    IF p_action = 'send' THEN PERFORM pg_advisory_xact_lock(hashtextextended(p_user_id::text, 175)); END IF;
+    -- Serialize sends per connection, so sequence order matches commit order.
+    SELECT id INTO edge FROM contact_requests WHERE status = 'accepted'
+      AND LEAST(sender,recipient) = LEAST(p_user_id,peer)
+      AND GREATEST(sender,recipient) = GREATEST(p_user_id,peer) FOR UPDATE;
+    IF edge IS NULL THEN RAISE EXCEPTION 'A mutual connection is required' USING ERRCODE = '42501'; END IF;
+    IF p_action = 'send' THEN
+      message_id := (p_payload->>'id')::uuid;
+      IF EXISTS (SELECT 1 FROM contact_messages WHERE id = message_id AND
+        (sender <> p_user_id OR recipient <> peer OR body <> btrim(p_payload->>'body'))) THEN
+        RAISE EXCEPTION 'Message conflict';
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM contact_messages WHERE id = message_id) THEN
+        IF (SELECT count(*) FROM contact_messages WHERE sender = p_user_id AND created_at > now() - interval '1 minute') >= 30 THEN
+          RAISE EXCEPTION 'Please wait before sending more messages';
+        END IF;
+        INSERT INTO contact_messages(id,sender,recipient,body) VALUES(message_id,p_user_id,peer,btrim(p_payload->>'body'));
+      END IF;
+    END IF;
+    SELECT jsonb_build_object('messages', coalesce(jsonb_agg(to_jsonb(m) || jsonb_build_object('sequence', m.sequence::text) ORDER BY m.sequence), '[]')) INTO result FROM (
+      SELECT id, sequence, sender, recipient, body, created_at FROM contact_messages
+      WHERE LEAST(sender,recipient) = LEAST(p_user_id,peer) AND GREATEST(sender,recipient) = GREATEST(p_user_id,peer)
+        AND (p_action = 'send' OR nullif(p_payload->>'before','') IS NULL OR sequence < (p_payload->>'before')::bigint)
+      ORDER BY sequence DESC LIMIT 50
+    ) m;
+    RETURN result;
+  ELSIF p_action <> 'read' THEN
+    RAISE EXCEPTION 'Unknown messaging action' USING ERRCODE = '22023';
+  END IF;
+  SELECT jsonb_build_object('self',p_user_id,'conversations',coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.latest_sequence DESC NULLS LAST,c.name,c.id),'[]'))
+    INTO result FROM (
+      SELECT DISTINCT ON (p.id) p.id,p.name,p.role,p.company,p.avatar_url,h.handle,
+        last_message.body AS preview,last_message.created_at AS updated_at,last_message.sequence AS latest_sequence,
+        coalesce(last_message.sender <> p_user_id,false) AS needs_reply
+      FROM contact_requests r JOIN contact_network_profiles p ON p.id = CASE WHEN r.sender = p_user_id THEN r.recipient ELSE r.sender END
+      LEFT JOIN contact_handles h ON h.user_id = p.id
+      LEFT JOIN LATERAL (
+        SELECT * FROM contact_messages m WHERE LEAST(m.sender,m.recipient) = LEAST(p_user_id,p.id)
+          AND GREATEST(m.sender,m.recipient) = GREATEST(p_user_id,p.id) ORDER BY sequence DESC LIMIT 1
+      ) last_message ON true
+      WHERE (r.sender = p_user_id OR r.recipient = p_user_id) AND r.status = 'accepted'
+      ORDER BY p.id
+    ) c;
+  RETURN result;
+END $$;
+
+
+--
 -- Name: contact_network(uuid, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
 CREATE FUNCTION public.contact_network(p_user_id uuid, p_action text, p_payload jsonb DEFAULT '{}'::jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+DECLARE target_card uuid; result jsonb;
+BEGIN
+  IF p_action = 'handle' THEN
+    IF coalesce(p_payload->>'handle', '') !~ '^[a-z0-9_]{3,30}$' THEN
+      RAISE EXCEPTION 'Invalid handle' USING ERRCODE = '22023';
+    END IF;
+    -- A claimed handle cannot be reassigned, avoiding impersonation of old handles.
+    INSERT INTO contact_handles(user_id, handle) VALUES (p_user_id, p_payload->>'handle');
+    p_action := 'read';
+  ELSIF p_action = 'request_handle' THEN
+    SELECT p.share_id INTO target_card FROM contact_handles h
+      JOIN contact_profiles p ON p.id = h.user_id WHERE h.handle = p_payload->>'handle';
+    IF target_card IS NULL THEN RAISE EXCEPTION 'Contact request unavailable'; END IF;
+    p_action := 'request';
+    p_payload := jsonb_build_object('card', target_card);
+  END IF;
+  result := contact_network_before_messaging(p_user_id, p_action, p_payload);
+  RETURN result || jsonb_build_object('handle', (SELECT handle FROM contact_handles WHERE user_id = p_user_id));
+END $_$;
+
+
+--
+-- Name: contact_network_before_messaging(uuid, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.contact_network_before_messaging(p_user_id uuid, p_action text, p_payload jsonb DEFAULT '{}'::jsonb) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
@@ -2546,10 +3663,10 @@ $$;
 
 
 --
--- Name: FUNCTION contact_network(p_user_id uuid, p_action text, p_payload jsonb); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION contact_network_before_messaging(p_user_id uuid, p_action text, p_payload jsonb); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.contact_network(p_user_id uuid, p_action text, p_payload jsonb) IS 'Server-only Contacts read/write model with explicit attendee or speaker identity sharing.';
+COMMENT ON FUNCTION public.contact_network_before_messaging(p_user_id uuid, p_action text, p_payload jsonb) IS 'Server-only Contacts read/write model with explicit attendee or speaker identity sharing.';
 
 
 --
@@ -3314,6 +4431,42 @@ $_$;
 
 
 --
+-- Name: expire_ended_event_passes(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.expire_ended_event_passes() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  expired_count integer;
+BEGIN
+  UPDATE public.passes AS pass
+  SET status = 'expired', updated_at = statement_timestamp()
+  FROM public.events AS event
+  WHERE pass.event_id = event.id
+    AND pass.status = 'active'
+    AND event.ends_at IS NOT NULL
+    AND event.ends_at <= statement_timestamp();
+
+  GET DIAGNOSTICS expired_count = ROW_COUNT;
+
+  UPDATE public.qr_codes AS qr
+  SET status = 'expired', updated_at = statement_timestamp()
+  FROM public.passes AS pass
+  JOIN public.events AS event ON event.id = pass.event_id
+  WHERE qr.qr_type = 'pass'
+    AND qr.status = 'active'
+    AND qr.pass_id = pass.id::text
+    AND event.ends_at IS NOT NULL
+    AND event.ends_at <= statement_timestamp();
+
+  RETURN expired_count;
+END;
+$$;
+
+
+--
 -- Name: expire_old_meeting_requests(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3332,6 +4485,87 @@ BEGIN
   GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN COALESCE(v_count, 0);
 END;
+$$;
+
+
+--
+-- Name: generate_pass_qr(text, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.generate_pass_qr(p_pass_id text, p_expected_owner_id text, p_expires_in_minutes integer DEFAULT 30, p_max_uses integer DEFAULT 1) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_pass record;
+  v_qr_id uuid;
+  v_token text;
+  v_expires integer := least(greatest(coalesce(p_expires_in_minutes, 30), 1), 1440);
+  v_max_uses integer := least(greatest(coalesce(p_max_uses, 1), 1), 25);
+BEGIN
+  IF nullif(btrim(p_pass_id), '') IS NULL THEN
+    RAISE EXCEPTION 'A pass id is required' USING ERRCODE = '22023';
+  END IF;
+  IF nullif(btrim(p_expected_owner_id), '') IS NULL THEN
+    RAISE EXCEPTION 'The authorized pass owner is required' USING ERRCODE = '22023';
+  END IF;
+
+  -- FOR SHARE conflicts with the FOR UPDATE that complete_pass_transfer takes
+  -- on this row, while allowing concurrent issuance for the same owner.
+  SELECT p.* INTO v_pass
+  FROM public.passes p
+  WHERE p.id::text = btrim(p_pass_id)
+    AND p.status = 'active'
+  FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Pass not found or not active' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_pass.user_id::text <> btrim(p_expected_owner_id) THEN
+    RAISE EXCEPTION 'Pass ownership changed' USING ERRCODE = '55000';
+  END IF;
+
+  v_token := public.generate_qr_token();
+  INSERT INTO public.qr_codes (
+    token, qr_type, pass_id, user_id, qr_data, display_data,
+    expires_at, max_uses
+  ) VALUES (
+    v_token,
+    'pass',
+    v_pass.id::text,
+    v_pass.user_id::text,
+    jsonb_build_object(
+      'type', 'hashpass_qr',
+      'pass_id', v_pass.id::text,
+      'pass_number', v_pass.pass_number::text,
+      'pass_type', v_pass.pass_type::text,
+      'event_id', v_pass.event_id,
+      'issued_at', extract(epoch from now())::bigint
+    ),
+    jsonb_build_object(
+      'pass_number', v_pass.pass_number::text,
+      'pass_type', v_pass.pass_type::text,
+      'event_id', v_pass.event_id
+    ),
+    now() + make_interval(mins => v_expires),
+    v_max_uses
+  ) RETURNING id INTO v_qr_id;
+
+  RETURN v_qr_id;
+END;
+$$;
+
+
+--
+-- Name: generate_qr_token(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.generate_qr_token() RETURNS text
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT 'QR-' || upper(replace(gen_random_uuid()::text, '-', '')) ||
+    upper(substring(replace(gen_random_uuid()::text, '-', ''), 1, 8));
 $$;
 
 
@@ -3485,6 +4719,57 @@ $$;
 
 
 --
+-- Name: get_marketing_email_preference(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_marketing_email_preference(p_user_id uuid, p_email text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public."user" u
+    JOIN public.newsletter_subscribers n
+      ON lower(btrim(n.email)) = lower(btrim(p_email))
+    WHERE u.id = p_user_id
+      AND lower(btrim(u.email)) = lower(btrim(p_email))
+      AND u.deleted_at IS NULL
+      AND u.status = 'active'
+      AND NOT EXISTS (
+        SELECT 1 FROM public.marketing_suppressions s
+        WHERE s.email = lower(btrim(p_email))
+      )
+  );
+$$;
+
+
+--
+-- Name: get_marketing_partner_preference(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_marketing_partner_preference(p_user_id uuid, p_email text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public."user" u
+    JOIN public.marketing_partner_subscribers p
+      ON p.email = lower(btrim(p_email))
+      AND p.user_id = u.id
+    WHERE u.id = p_user_id
+      AND lower(btrim(u.email)) = lower(btrim(p_email))
+      AND u.deleted_at IS NULL
+      AND u.status = 'active'
+      AND NOT EXISTS (
+        SELECT 1 FROM public.marketing_suppressions s
+        WHERE s.email = lower(btrim(p_email))
+      )
+  );
+$$;
+
+
+--
 -- Name: get_meeting_chat_messages(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3544,20 +4829,24 @@ DECLARE
   v_meeting public.meetings%ROWTYPE;
   v_name text;
   v_avatar_url text;
+  v_profile_name text;
+  v_profile_avatar_url text;
 BEGIN
   SELECT * INTO v_meeting FROM public.meetings WHERE id = p_meeting_id;
   IF NOT FOUND THEN
     RETURN jsonb_build_object('success', false, 'error', 'meeting_not_found');
   END IF;
 
-  IF auth.uid() IS NULL OR (
-    auth.uid() IS DISTINCT FROM v_meeting.requester_id
-    AND auth.uid() IS DISTINCT FROM v_meeting.host_id
-    AND auth.uid() IS DISTINCT FROM v_meeting.attendee_id
-    AND NOT EXISTS (
-      SELECT 1 FROM public.bsl_speakers speaker
-      WHERE speaker.id::text = v_meeting.speaker_id::text
-        AND speaker.user_id = auth.uid()
+  IF coalesce(auth.role(), '') <> 'service_role' AND (
+    auth.uid() IS NULL OR (
+      auth.uid() IS DISTINCT FROM v_meeting.requester_id
+      AND auth.uid() IS DISTINCT FROM v_meeting.host_id
+      AND auth.uid() IS DISTINCT FROM v_meeting.attendee_id
+      AND NOT EXISTS (
+        SELECT 1 FROM public.bsl_speakers speaker
+        WHERE speaker.id::text = v_meeting.speaker_id::text
+          AND speaker.user_id = auth.uid()
+      )
     )
   ) THEN
     RETURN jsonb_build_object('success', false, 'error', 'not_authorized');
@@ -3582,24 +4871,34 @@ BEGIN
 
   IF v_name IS NULL OR v_avatar_url IS NULL THEN
     SELECT
-      COALESCE(v_name, NULLIF(profile.display_name, ''), NULLIF(profile.full_name, '')),
-      COALESCE(v_avatar_url, NULLIF(profile.avatar_url, ''))
-    INTO v_name, v_avatar_url
+      COALESCE(NULLIF(profile.display_name, ''), NULLIF(profile.full_name, '')),
+      NULLIF(profile.avatar_url, '')
+    INTO v_profile_name, v_profile_avatar_url
     FROM public.user_profiles profile
     WHERE profile.user_id::text = p_other_user_id::text
     LIMIT 1;
+
+    IF FOUND THEN
+      v_name := COALESCE(v_name, v_profile_name);
+      v_avatar_url := COALESCE(v_avatar_url, v_profile_avatar_url);
+    END IF;
   END IF;
 
   IF v_name IS NULL OR v_avatar_url IS NULL THEN
     SELECT
-      COALESCE(v_name, NULLIF(profile.full_name, ''), NULLIF(registry.full_name, '')),
-      COALESCE(v_avatar_url, NULLIF(profile.avatar_url, ''), NULLIF(registry.avatar_url, ''))
-    INTO v_name, v_avatar_url
+      COALESCE(NULLIF(profile.full_name, ''), NULLIF(registry.full_name, '')),
+      COALESCE(NULLIF(profile.avatar_url, ''), NULLIF(registry.avatar_url, ''))
+    INTO v_profile_name, v_profile_avatar_url
     FROM public."user" registry
     LEFT JOIN public.profiles profile ON profile.id = registry.id
     WHERE registry.auth_user_id = p_other_user_id::text
        OR registry.provider_ids->>'supabase' = p_other_user_id::text
     LIMIT 1;
+
+    IF FOUND THEN
+      v_name := COALESCE(v_name, v_profile_name);
+      v_avatar_url := COALESCE(v_avatar_url, v_profile_avatar_url);
+    END IF;
   END IF;
 
   RETURN jsonb_build_object(
@@ -3948,6 +5247,20 @@ $$;
 
 
 --
+-- Name: get_user_authenticator(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_user_authenticator(p_user_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT jsonb_build_object('secret', a.secret, 'enabled', a.enabled,
+    'pendingUntil', a.pending_until, 'lockedUntil', a.locked_until)
+  FROM public.user_authenticator a WHERE a.user_id = p_user_id;
+$$;
+
+
+--
 -- Name: get_user_balance(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4177,6 +5490,77 @@ CREATE FUNCTION public.get_user_wallet_vault(p_user_id uuid) RETURNS jsonb
   SELECT coalesce((SELECT jsonb_build_object('walletId', wallet_id, 'envelope', envelope,
     'version', version, 'keyVersion', key_version) FROM public.user_wallet_vault WHERE user_id = p_user_id),
     'null'::jsonb);
+$$;
+
+
+--
+-- Name: guard_external_ticket_claim_update(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_external_ticket_claim_update() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF NEW.claimant_user_id IS DISTINCT FROM OLD.claimant_user_id
+     OR NEW.event_id IS DISTINCT FROM OLD.event_id
+     OR NEW.issuer IS DISTINCT FROM OLD.issuer
+     OR NEW.ticket_code_hash IS DISTINCT FROM OLD.ticket_code_hash
+     OR NEW.requested_pass_type IS DISTINCT FROM OLD.requested_pass_type THEN
+    RAISE EXCEPTION 'An original ticket claim cannot be reassigned' USING ERRCODE = '42501';
+  END IF;
+  IF NEW.source_qr_digest IS DISTINCT FROM OLD.source_qr_digest
+     AND OLD.source_qr_digest NOT LIKE 'manual:%' THEN
+    RAISE EXCEPTION 'The QR proof of a claim cannot be replaced' USING ERRCODE = '42501';
+  END IF;
+  IF OLD.status IN ('rejected', 'converted')
+     AND NEW.status IS DISTINCT FROM OLD.status
+     AND NOT (OLD.status = 'converted' AND NEW.status = 'rejected' AND NEW.revoked_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'A finished ticket claim cannot be reopened' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: guard_marketing_campaign_approval(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_marketing_campaign_approval() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+BEGIN
+  IF OLD.approval_status = 'pending'
+    AND (NEW.name, NEW.event_id, NEW.content, NEW.scheduled_at, NEW.audience,
+         NEW.requirements, NEW.readiness)
+      IS DISTINCT FROM
+        (OLD.name, OLD.event_id, OLD.content, OLD.scheduled_at, OLD.audience,
+         OLD.requirements, OLD.readiness) THEN
+    RAISE EXCEPTION 'Campaign review is pending; wait for the assigned administrator decision';
+  END IF;
+
+  IF (NEW.name, NEW.event_id, NEW.content, NEW.scheduled_at, NEW.audience,
+      NEW.requirements, NEW.readiness)
+    IS DISTINCT FROM
+      (OLD.name, OLD.event_id, OLD.content, OLD.scheduled_at, OLD.audience,
+       OLD.requirements, OLD.readiness) THEN
+    NEW.approval_status := 'not_requested';
+    NEW.approval_requested_to := NULL;
+    NEW.approval_requested_at := NULL;
+    NEW.approval_decided_by := NULL;
+    NEW.approval_decided_at := NULL;
+    NEW.approval_snapshot := NULL;
+    NEW.approval_estimated_recipients := NULL;
+  END IF;
+
+  IF NEW.status = 'scheduled' AND OLD.status IS DISTINCT FROM 'scheduled'
+    AND NEW.approval_status <> 'approved' THEN
+    RAISE EXCEPTION 'Campaign requires approval from its assigned administrator before scheduling';
+  END IF;
+
+  RETURN NEW;
+END;
 $$;
 
 
@@ -4704,17 +6088,22 @@ BEGIN
 
   RETURN QUERY
   SELECT request.id, request.speaker_id, request.event_id,
-         speaker.name, speaker.title, speaker.company,
+         COALESCE(speaker.name, event_speaker.name),
+         COALESCE(speaker.title, event_speaker.title),
+         COALESCE(speaker.company, event_speaker.company),
          request.requester_user_id, lower(auth_user.email),
          request.status, request.request_note, request.created_at, request.review_note,
          request.claim_mode, request.claim_email, request.verification_status,
          lower(submitter.email)
     FROM public.speaker_claim_requests AS request
-    JOIN public.bsl_speakers AS speaker
+    LEFT JOIN public.bsl_speakers AS speaker
       ON speaker.id::text = request.speaker_id AND speaker.event_id = request.event_id
+    LEFT JOIN public.speakers AS event_speaker
+      ON event_speaker.id::text = request.speaker_id AND event_speaker.event_id = request.event_id
     JOIN auth.users AS auth_user ON auth_user.id = request.requester_user_id
     LEFT JOIN auth.users AS submitter ON submitter.id = request.submitted_by
    WHERE request.event_id = p_event_id
+     AND (speaker.id IS NOT NULL OR event_speaker.id IS NOT NULL)
    ORDER BY request.created_at DESC
    LIMIT 200;
 END;
@@ -5126,6 +6515,77 @@ $$;
 
 
 --
+-- Name: marketing_decide_approval(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.marketing_decide_approval(p_actor uuid, p_campaign uuid, p_decision text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  c public.marketing_campaigns;
+  next_type text;
+  next_title text;
+  decision_action text;
+BEGIN
+  IF p_decision NOT IN ('approve', 'decline') THEN
+    RAISE EXCEPTION 'Choose approve or decline';
+  END IF;
+  SELECT * INTO c FROM public.marketing_campaigns WHERE id = p_campaign FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Campaign not found'; END IF;
+  IF c.approval_status <> 'pending' OR c.approval_requested_to IS DISTINCT FROM p_actor THEN
+    RAISE EXCEPTION 'This campaign approval is no longer pending or is assigned to another administrator';
+  END IF;
+  IF c.approval_snapshot IS DISTINCT FROM jsonb_build_object(
+    'name', c.name, 'event_id', c.event_id, 'content', c.content,
+    'scheduled_at', c.scheduled_at, 'time_zone', c.time_zone,
+    'audience', c.audience, 'requirements', c.requirements,
+    'readiness', c.readiness,
+    'estimated_recipients', c.approval_estimated_recipients
+  ) THEN
+    RAISE EXCEPTION 'Campaign changed after review was requested; submit it again';
+  END IF;
+
+  IF p_decision = 'approve' THEN
+    IF c.scheduled_at IS NULL OR c.scheduled_at <= now() THEN
+      RAISE EXCEPTION 'The requested send time has passed; decline, revise the schedule, and submit again';
+    END IF;
+    UPDATE public.marketing_campaigns
+    SET approval_status = 'approved', status = 'scheduled', approval_decided_by = p_actor,
+        approval_decided_at = now(), updated_at = now()
+    WHERE id = c.id;
+    next_type := 'marketing_campaign_approved';
+    next_title := 'Campaign approved';
+    decision_action := 'approval_approved';
+  ELSE
+    UPDATE public.marketing_campaigns
+    SET approval_status = 'declined', approval_decided_by = p_actor,
+        approval_decided_at = now(), updated_at = now()
+    WHERE id = c.id;
+    next_type := 'marketing_campaign_declined';
+    next_title := 'Campaign declined';
+    decision_action := 'approval_declined';
+  END IF;
+
+  UPDATE public.notifications
+  SET type = next_type, title = next_title,
+      message = message || E'\n\nDecision recorded. No email was sent by this action.',
+      is_read = true, read_at = now()
+  WHERE campaign_id = c.id AND user_id = p_actor
+    AND type = 'marketing_campaign_approval_requested';
+
+  INSERT INTO public.marketing_audit(campaign_id, actor_id, action)
+  VALUES (c.id, p_actor, decision_action);
+
+  RETURN jsonb_build_object(
+    'campaign_id', c.id, 'approval_status',
+    CASE WHEN p_decision = 'approve' THEN 'approved' ELSE 'declined' END
+  );
+END;
+$$;
+
+
+--
 -- Name: marketing_overview(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5138,6 +6598,34 @@ SELECT jsonb_build_object(
   'deliveries', coalesce((SELECT jsonb_agg(to_jsonb(d)) FROM (SELECT id,campaign_id,user_id,status,error_code,accepted_at,created_at FROM marketing_deliveries ORDER BY created_at DESC LIMIT 100) d), '[]'),
   'audit', coalesce((SELECT jsonb_agg(to_jsonb(a)) FROM (SELECT id,campaign_id,action,created_at FROM marketing_audit ORDER BY created_at DESC LIMIT 100) a),'[]')
 );
+$$;
+
+
+--
+-- Name: marketing_pending_approvals(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.marketing_pending_approvals(p_actor uuid) RETURNS jsonb
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', c.id,
+        'key', c.key,
+        'approval_requested_at', c.approval_requested_at,
+        'approval_estimated_recipients', c.approval_estimated_recipients,
+        'approval_snapshot', c.approval_snapshot
+      ) ORDER BY c.approval_requested_at, c.created_at
+    ),
+    '[]'::jsonb
+  )
+  FROM public.marketing_campaigns c
+  WHERE p_actor IS NOT NULL
+    AND c.approval_status = 'pending'
+    AND c.approval_requested_to = p_actor
+    AND c.approval_snapshot IS NOT NULL;
 $$;
 
 
@@ -5157,6 +6645,111 @@ BEGIN
   VALUES(p_cutoff,p_manifest,p_digest,jsonb_array_length(p_manifest),p_actor)
   ON CONFLICT(cutoff,digest) DO UPDATE SET digest=EXCLUDED.digest RETURNING * INTO result;
   RETURN to_jsonb(result)-'manifest';
+END;
+$$;
+
+
+--
+-- Name: marketing_request_approval(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.marketing_request_approval(p_actor uuid, p_campaign uuid, p_approver uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  c public.marketing_campaigns;
+  estimated_count integer;
+  notification_id uuid;
+  request_message text;
+  snapshot jsonb;
+BEGIN
+  SELECT * INTO c FROM public.marketing_campaigns WHERE id = p_campaign FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Campaign not found'; END IF;
+  IF c.approval_status = 'pending' AND c.approval_requested_to = p_approver THEN
+    RETURN jsonb_build_object(
+      'campaign_id', c.id, 'approval_status', c.approval_status,
+      'estimated_recipients', c.approval_estimated_recipients, 'already_requested', true
+    );
+  END IF;
+  IF c.approval_status = 'declined' THEN
+    RAISE EXCEPTION 'Revise and save the declined campaign before requesting approval again';
+  END IF;
+  IF c.approval_status = 'approved' THEN
+    RAISE EXCEPTION 'This campaign has already been approved';
+  END IF;
+  IF c.status NOT IN ('draft', 'paused')
+    OR EXISTS (SELECT 1 FROM public.marketing_deliveries WHERE campaign_id = c.id) THEN
+    RAISE EXCEPTION 'Only an unqueued draft or paused campaign can be submitted for approval';
+  END IF;
+  IF c.scheduled_at IS NULL OR c.scheduled_at <= now() THEN
+    RAISE EXCEPTION 'Choose a future send time before requesting approval';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM unnest(c.requirements) requirement
+    WHERE coalesce(c.readiness->>requirement, 'false') <> 'true'
+  ) THEN
+    RAISE EXCEPTION 'Campaign prerequisites are incomplete';
+  END IF;
+  IF p_approver IS NULL OR p_actor IS NULL OR p_actor = p_approver THEN
+    RAISE EXCEPTION 'A separate assigned administrator is required to approve this campaign';
+  END IF;
+
+  SELECT count(DISTINCT u.id)::integer INTO estimated_count
+  FROM public."user" u
+  JOIN public.newsletter_subscribers n
+    ON lower(btrim(n.email)) = lower(btrim(u.email))
+  WHERE u.email IS NOT NULL AND btrim(u.email) <> ''
+    AND u.deleted_at IS NULL AND u.status = 'active'
+    AND NOT EXISTS (
+      SELECT 1 FROM public.marketing_suppressions s
+      WHERE s.email = lower(btrim(u.email))
+    );
+
+  snapshot := jsonb_build_object(
+    'name', c.name, 'event_id', c.event_id, 'content', c.content,
+    'scheduled_at', c.scheduled_at, 'time_zone', c.time_zone,
+    'audience', c.audience, 'requirements', c.requirements,
+    'readiness', c.readiness, 'estimated_recipients', estimated_count
+  );
+  request_message := format(
+    E'Campaign: %s\nHeadline: %s\nCampaign details (English): %s\nCampaign details (Spanish): %s\nDiscount code: %s\nEvent: %s · %s · %s\nOfficial destination: %s\nPublished artwork: %s\nRequested send: %s (America/Bogota, UTC−5)\nAudience: active registered accounts with a current HASHPASS email-update opt-in. Unsubscribed, suppressed, inactive and deleted accounts are excluded. Estimated eligible recipients now: %s; eligibility is checked again at send time.\nReview the English and Spanish copy, official destination, terms, published artwork and sender in Dashboard → Admin → Emails. Approve or decline below. Approval schedules the campaign for this future time; it does not send immediately.',
+    c.name,
+    coalesce(c.content->'en'->>'heading', c.name),
+    coalesce(c.content->'en'->>'message', 'Review the English campaign copy in Admin → Emails.'),
+    coalesce(c.content->'es'->>'message', 'Review the Spanish campaign copy in Admin → Emails.'),
+    coalesce(c.content->'en'->>'promoCode', 'See campaign copy'),
+    coalesce(c.content->'en'->'eventDetails'->>'date', 'Event date in campaign copy'),
+    coalesce(c.content->'en'->'eventDetails'->>'venue', 'Venue in campaign copy'),
+    coalesce(c.content->'en'->'eventDetails'->>'location', 'Location in campaign copy'),
+    coalesce(c.content->'en'->>'actionUrl', 'Review the campaign destination in Admin → Emails'),
+    coalesce(c.content->'en'->>'imageUrl', 'No artwork image is configured'),
+    to_char(c.scheduled_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD HH24:MI'),
+    estimated_count
+  );
+
+  UPDATE public.marketing_campaigns
+  SET approval_status = 'pending', approval_requested_to = p_approver,
+      approval_requested_at = now(), approval_decided_by = NULL,
+      approval_decided_at = NULL, approval_snapshot = snapshot,
+      approval_estimated_recipients = estimated_count, updated_at = now()
+  WHERE id = c.id;
+
+  INSERT INTO public.notifications(
+    user_id, type, title, message, is_read, is_urgent, campaign_id
+  ) VALUES (
+    p_approver, 'marketing_campaign_approval_requested',
+    'Campaign approval requested', request_message, false, true, c.id
+  ) RETURNING id INTO notification_id;
+
+  INSERT INTO public.marketing_audit(campaign_id, actor_id, action)
+  VALUES (c.id, p_actor, 'approval_requested');
+
+  RETURN jsonb_build_object(
+    'campaign_id', c.id, 'notification_id', notification_id,
+    'approval_status', 'pending', 'estimated_recipients', estimated_count,
+    'message', request_message, 'already_requested', false
+  );
 END;
 $$;
 
@@ -5184,15 +6777,112 @@ CREATE FUNCTION public.marketing_unsubscribe(p_token uuid) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-DECLARE address text;
+DECLARE
+  address text;
+  recipient_id uuid;
 BEGIN
-  SELECT email INTO address FROM marketing_deliveries WHERE unsubscribe_token=p_token;
+  SELECT email INTO address FROM marketing_deliveries WHERE unsubscribe_token = p_token;
   IF NOT FOUND THEN RETURN false; END IF;
-  INSERT INTO marketing_suppressions(email,reason) VALUES(address,'recipient_unsubscribe') ON CONFLICT DO NOTHING;
-  DELETE FROM newsletter_subscribers WHERE lower(btrim(email))=address;
-  UPDATE marketing_deliveries SET status='suppressed',error_code='recipient_unsubscribe' WHERE email=address AND status='queued';
+
+  SELECT id INTO recipient_id FROM public."user"
+  WHERE lower(btrim(email)) = address AND deleted_at IS NULL
+  LIMIT 1;
+
+  INSERT INTO marketing_consent_events (request_id, user_id, email, action, consent_version, source)
+  VALUES (gen_random_uuid()::text, recipient_id, address, 'opt_out', 'marketing-unsubscribe-v1', 'email_unsubscribe');
+
+  INSERT INTO marketing_suppressions(email, reason)
+  VALUES(address, 'recipient_unsubscribe') ON CONFLICT DO NOTHING;
+  DELETE FROM newsletter_subscribers WHERE lower(btrim(email)) = address;
+  UPDATE marketing_deliveries SET status = 'suppressed', error_code = 'recipient_unsubscribe'
+    WHERE email = address AND status = 'queued';
   RETURN true;
 END;
+$$;
+
+
+--
+-- Name: mission_control_metrics(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.mission_control_metrics() RETURNS jsonb
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  WITH days AS (
+    SELECT generate_series(
+      date_trunc('day', now()) - interval '6 days',
+      date_trunc('day', now()),
+      interval '1 day'
+    ) AS day
+  ), active_by_day AS (
+    SELECT
+      d.day,
+      count(DISTINCT a.user_id)::integer AS users
+    FROM days d
+    LEFT JOIN public.marketing_activity a
+      ON a.created_at >= d.day
+     AND a.created_at < d.day + interval '1 day'
+     AND a.source IN ('verified_server', 'observed_client')
+    GROUP BY d.day
+    ORDER BY d.day
+  ), new_by_day AS (
+    SELECT
+      d.day,
+      count(u.id)::integer AS users
+    FROM days d
+    LEFT JOIN public."user" u
+      ON u.created_at >= d.day
+     AND u.created_at < d.day + interval '1 day'
+     AND u.deleted_at IS NULL
+     AND u.status = 'active'
+    GROUP BY d.day
+    ORDER BY d.day
+  )
+  SELECT jsonb_build_object(
+    'generatedAt', now(),
+    'users', jsonb_build_object(
+      'total', (SELECT count(*) FROM public."user" WHERE deleted_at IS NULL AND status = 'active'),
+      'active30d', (
+        SELECT count(DISTINCT user_id)
+        FROM public.marketing_activity
+        WHERE created_at >= now() - interval '30 days'
+          AND source IN ('verified_server', 'observed_client')
+      ),
+      'new7d', (
+        SELECT count(*) FROM public."user"
+        WHERE deleted_at IS NULL
+          AND status = 'active'
+          AND created_at >= now() - interval '7 days'
+      )
+    ),
+    'activity', jsonb_build_object(
+      'verified30d', (
+        SELECT count(*) FROM public.marketing_activity
+        WHERE created_at >= now() - interval '30 days'
+          AND source = 'verified_server'
+      )
+    ),
+    'events', jsonb_build_object(
+      'total', (SELECT count(*) FROM public.events),
+      'published', (SELECT count(*) FROM public.events WHERE status = 'published')
+    ),
+    'passes', jsonb_build_object(
+      'total', (SELECT count(*) FROM public.passes),
+      'active', (SELECT count(*) FROM public.passes WHERE status::text = 'active')
+    ),
+    'meetings', jsonb_build_object(
+      'total', (SELECT count(*) FROM public.meetings),
+      'scheduled', (
+        SELECT count(*) FROM public.meetings
+        WHERE status IN ('scheduled', 'confirmed', 'tentative', 'in_progress')
+      )
+    ),
+    'trends', jsonb_build_object(
+      'activeUsers7d', (SELECT jsonb_agg(users ORDER BY day) FROM active_by_day),
+      'newUsers7d', (SELECT jsonb_agg(users ORDER BY day) FROM new_by_day)
+    )
+  );
 $$;
 
 
@@ -5216,6 +6906,11 @@ BEGIN
   IF NOT FOUND THEN RETURN ARRAY[]::uuid[]; END IF;
 
   SELECT name INTO v_speaker_name FROM public.bsl_speakers WHERE id::text = v_claim.speaker_id;
+  IF v_speaker_name IS NULL THEN
+    SELECT name INTO v_speaker_name
+      FROM public.speakers
+     WHERE id::text = v_claim.speaker_id AND event_id = v_claim.event_id;
+  END IF;
   v_email := COALESCE(v_claim.claim_email, (SELECT lower(email) FROM auth.users WHERE id = v_claim.requester_user_id));
   v_message := left(format(
     '%s asks to link %s to %s%s. Note: %s',
@@ -5234,6 +6929,77 @@ BEGIN
     );
   END LOOP;
   RETURN v_ids;
+END;
+$$;
+
+
+--
+-- Name: notify_ticket_claim_reviewers(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.notify_ticket_claim_reviewers(p_claim_id uuid) RETURNS uuid[]
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'auth', 'pg_temp'
+    AS $$
+DECLARE
+  v_claim public.external_ticket_claims%ROWTYPE;
+  v_email text;
+  v_message text;
+  v_ids uuid[];
+  v_id uuid;
+  v_notified uuid[] := ARRAY[]::uuid[];
+BEGIN
+  SELECT * INTO v_claim FROM public.external_ticket_claims WHERE id = p_claim_id;
+  IF NOT FOUND THEN RETURN v_notified; END IF;
+
+  SELECT lower(email) INTO v_email FROM auth.users WHERE id = v_claim.claimant_user_id;
+  v_message := left(format(
+    '%s requests a %s pass for %s with original ticket ••••%s (%s)%s.',
+    coalesce(v_email, 'A member'),
+    upper(v_claim.requested_pass_type),
+    v_claim.event_id,
+    v_claim.ticket_code_last4,
+    v_claim.issuer,
+    CASE WHEN nullif(v_claim.source_ticket_metadata ->> 'holder', '') IS NULL THEN ''
+         ELSE ', name on ticket: ' || (v_claim.source_ticket_metadata ->> 'holder') END
+  ), 500);
+
+  SELECT coalesce(array_agg(DISTINCT reviewer.user_id), ARRAY[]::uuid[]) INTO v_ids
+  FROM (
+    SELECT er.user_id
+    FROM public.event_roles er
+    WHERE er.role = 'event_admin'::public.event_role
+      AND (er.expires_at IS NULL OR er.expires_at > now())
+      AND (
+        er.event_id = v_claim.event_id
+        OR EXISTS (
+          SELECT 1 FROM public.events target_event
+          WHERE target_event.id = v_claim.event_id
+            AND target_event.metadata ->> 'hubEventId' = er.event_id
+        )
+      )
+    UNION
+    SELECT ur.user_id
+    FROM public.user_roles ur
+    WHERE ur.role IN ('admin'::public.user_role, 'super_admin'::public.user_role)
+      AND (ur.expires_at IS NULL OR ur.expires_at > now())
+  ) reviewer;
+
+  FOREACH v_id IN ARRAY v_ids LOOP
+    BEGIN
+      INSERT INTO public.notifications (
+        user_id, type, title, message, event_id, is_urgent, level
+      ) VALUES (
+        v_id, 'ticket_claim_review_required', 'HASHPASS pass approval request',
+        v_message, v_claim.event_id, false, 'important'
+      );
+      v_notified := v_notified || v_id;
+    EXCEPTION WHEN OTHERS THEN
+      -- One unreachable reviewer must not hide the request from the others.
+      RAISE WARNING 'ticket claim notification failed for %: %', v_id, SQLERRM;
+    END;
+  END LOOP;
+  RETURN v_notified;
 END;
 $$;
 
@@ -5355,15 +7121,30 @@ BEGIN
   INSERT INTO public.user_chat_keys (user_id, public_key)
   VALUES (p_user_id, p_public_key)
   ON CONFLICT (user_id) DO UPDATE SET
-    public_key = EXCLUDED.public_key,
-    updated_at = now(),
-    -- Clear encrypted backup when publishing a new public key (key rotation)
-    encrypted_private_key_backup = NULL,
-    backup_salt = NULL,
-    backup_created_at = NULL;
+    updated_at = now()
+  WHERE public.user_chat_keys.public_key = EXCLUDED.public_key;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', false, 'error', 'key_already_registered');
+  END IF;
 
   RETURN jsonb_build_object('success', true);
 END;
+$$;
+
+
+--
+-- Name: reactivate_qr_code(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reactivate_qr_code(p_token text, p_admin_user_id text) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  UPDATE public.qr_codes
+  SET status = 'active', revoked_by = NULL, revoked_at = NULL, revoked_reason = NULL, updated_at = now()
+  WHERE token = nullif(btrim(p_token), '') AND status IN ('revoked', 'suspended')
+  RETURNING true;
 $$;
 
 
@@ -5379,6 +7160,61 @@ CREATE FUNCTION public.record_marketing_activity(p_user uuid, p_key text, p_kind
   SELECT p_user,left(p_key,220),left(p_kind,60),p_event,p_source,CASE WHEN p_source='verified_server' THEN 1 ELSE 0 END
   WHERE EXISTS(SELECT 1 FROM public."user" WHERE id=p_user AND deleted_at IS NULL AND status='active')
   ON CONFLICT(user_id,event_key) DO NOTHING;
+$$;
+
+
+--
+-- Name: record_signup_marketing_opt_in(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.record_signup_marketing_opt_in(p_user_id uuid, p_email text, p_consent_version text, p_request_id text) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  SELECT public.record_signup_marketing_preferences(
+    p_user_id, p_email, true, false, p_consent_version, p_request_id
+  );
+$$;
+
+
+--
+-- Name: record_signup_marketing_preferences(uuid, text, boolean, boolean, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.record_signup_marketing_preferences(p_user_id uuid, p_email text, p_hashpass_updates boolean, p_partner_promotions boolean, p_consent_version text, p_request_id text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE preference_result text;
+BEGIN
+  IF p_consent_version IS DISTINCT FROM 'signup-marketing-v2'
+     OR p_request_id IS NULL
+     OR length(p_request_id) < 3
+     OR length(p_request_id) > 100
+     OR (p_hashpass_updates IS DISTINCT FROM true AND p_partner_promotions IS DISTINCT FROM true) THEN
+    RETURN false;
+  END IF;
+
+  IF p_hashpass_updates THEN
+    preference_result := public.set_marketing_email_preference(
+      p_user_id, p_email, true, p_consent_version, p_request_id, 'signup_auth'
+    );
+    IF preference_result NOT IN ('updated', 'unchanged') THEN
+      RAISE EXCEPTION 'Could not save HASHPASS email preference: %', preference_result;
+    END IF;
+  END IF;
+
+  IF p_partner_promotions THEN
+    preference_result := public.set_marketing_partner_preference(
+      p_user_id, p_email, true, p_consent_version, p_request_id, 'signup_auth'
+    );
+    IF preference_result NOT IN ('updated', 'unchanged') THEN
+      RAISE EXCEPTION 'Could not save partner email preference: %', preference_result;
+    END IF;
+  END IF;
+
+  RETURN true;
+END;
 $$;
 
 
@@ -5498,6 +7334,59 @@ BEGIN
      AND status = 'claimed';
 
   RETURN OLD;
+END;
+$$;
+
+
+--
+-- Name: report_external_ticket(uuid, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.report_external_ticket(p_reporter_user_id uuid, p_event_id text, p_issuer text, p_ticket_code text, p_reason text DEFAULT 'impersonation'::text, p_details text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_code text := upper(btrim(coalesce(p_ticket_code, '')));
+  v_issuer text := lower(nullif(btrim(coalesce(p_issuer, '')), ''));
+  v_event_id text := lower(nullif(btrim(coalesce(p_event_id, '')), ''));
+  v_reason text := lower(coalesce(nullif(btrim(p_reason), ''), 'impersonation'));
+  v_hash text;
+  v_claim public.external_ticket_claims%ROWTYPE;
+  v_report_id uuid;
+BEGIN
+  IF p_reporter_user_id IS NULL OR v_event_id IS NULL OR v_issuer IS NULL THEN
+    RAISE EXCEPTION 'A reporter, event and issuer are required' USING ERRCODE = '22023';
+  END IF;
+  IF length(v_code) < 4 OR length(v_code) > 128 THEN
+    RAISE EXCEPTION 'A valid original ticket code is required' USING ERRCODE = '22023';
+  END IF;
+  IF v_reason NOT IN ('impersonation', 'stolen', 'duplicate', 'other') THEN
+    RAISE EXCEPTION 'Unsupported report reason' USING ERRCODE = '22023';
+  END IF;
+
+  v_hash := encode(extensions.digest(v_code, 'sha256'), 'hex');
+
+  SELECT * INTO v_claim
+  FROM public.external_ticket_claims
+  WHERE issuer = v_issuer AND event_id = v_event_id
+    AND ticket_code_hash = v_hash AND revoked_at IS NULL;
+  IF FOUND AND v_claim.claimant_user_id = p_reporter_user_id THEN
+    RAISE EXCEPTION 'You cannot report your own ticket claim' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.external_ticket_reports (
+    claim_id, reporter_user_id, event_id, issuer, ticket_code_hash,
+    ticket_code_last4, reason, details
+  ) VALUES (
+    v_claim.id, p_reporter_user_id, v_event_id, v_issuer, v_hash,
+    right(v_code, 4), v_reason, left(nullif(btrim(p_details), ''), 1000)
+  )
+  ON CONFLICT (reporter_user_id, issuer, event_id, ticket_code_hash) WHERE status = 'open'
+  DO UPDATE SET details = coalesce(EXCLUDED.details, public.external_ticket_reports.details)
+  RETURNING id INTO v_report_id;
+
+  RETURN jsonb_build_object('id', v_report_id, 'status', 'open', 'claim_found', v_claim.id IS NOT NULL);
 END;
 $$;
 
@@ -5848,6 +7737,81 @@ $$;
 
 
 --
+-- Name: reset_user_chat_public_key(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reset_user_chat_public_key(p_user_id uuid, p_expected_public_key text, p_public_key text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+DECLARE
+  v_current_public_key text;
+  v_has_backup_columns boolean;
+BEGIN
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_user_id THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_authorized');
+  END IF;
+
+  IF coalesce(p_expected_public_key, '') !~ '^[0-9a-fA-F]{64}$'
+     OR coalesce(p_public_key, '') !~ '^[0-9a-fA-F]{64}$' THEN
+    RETURN jsonb_build_object('success', false, 'error', 'invalid_public_key');
+  END IF;
+
+  SELECT public_key
+  INTO v_current_public_key
+  FROM public.user_chat_keys
+  WHERE user_id = p_user_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', false, 'error', 'key_not_found');
+  END IF;
+
+  -- Make retries safe if the server committed the reset but the client lost
+  -- the response. A second, different reset must still match the current key.
+  IF v_current_public_key = p_public_key THEN
+    RETURN jsonb_build_object('success', true);
+  END IF;
+
+  IF v_current_public_key <> p_expected_public_key THEN
+    RETURN jsonb_build_object('success', false, 'error', 'key_changed');
+  END IF;
+
+  SELECT count(*) = 3
+  INTO v_has_backup_columns
+  FROM information_schema.columns
+  WHERE table_schema = 'public'
+    AND table_name = 'user_chat_keys'
+    AND column_name IN (
+      'encrypted_private_key_backup',
+      'backup_salt',
+      'backup_created_at'
+    );
+
+  IF v_has_backup_columns THEN
+    EXECUTE $query$
+      UPDATE public.user_chat_keys
+      SET public_key = $1,
+          updated_at = now(),
+          encrypted_private_key_backup = NULL,
+          backup_salt = NULL,
+          backup_created_at = NULL
+      WHERE user_id = $2
+    $query$
+    USING p_public_key, p_user_id;
+  ELSE
+    UPDATE public.user_chat_keys
+    SET public_key = p_public_key,
+        updated_at = now()
+    WHERE user_id = p_user_id;
+  END IF;
+
+  RETURN jsonb_build_object('success', true);
+END;
+$_$;
+
+
+--
 -- Name: reset_user_pin(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5866,6 +7830,66 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'enabled', true, 'remainingAttempts', 5, 'lockedUntil', NULL);
 END;
 $_$;
+
+
+--
+-- Name: resolve_external_ticket_report(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.resolve_external_ticket_report(p_report_id uuid, p_actor_user_id uuid, p_action text, p_note text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_report public.external_ticket_reports%ROWTYPE;
+  v_claim public.external_ticket_claims%ROWTYPE;
+  v_action text := lower(btrim(coalesce(p_action, '')));
+  v_note text := left(nullif(btrim(p_note), ''), 1000);
+BEGIN
+  IF v_action NOT IN ('confirm', 'dismiss') THEN
+    RAISE EXCEPTION 'Unsupported report action' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO v_report FROM public.external_ticket_reports WHERE id = p_report_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Ticket report not found' USING ERRCODE = '22023'; END IF;
+  IF v_report.status <> 'open' THEN
+    RETURN jsonb_build_object('id', v_report.id, 'status', v_report.status);
+  END IF;
+
+  IF v_action = 'confirm' AND v_report.claim_id IS NOT NULL THEN
+    SELECT * INTO v_claim FROM public.external_ticket_claims WHERE id = v_report.claim_id FOR UPDATE;
+    IF FOUND AND v_claim.revoked_at IS NULL THEN
+      -- Release the ticket for its genuine holder and take away whatever the
+      -- impersonator obtained from it.
+      UPDATE public.external_ticket_claims
+      SET status = 'rejected', revoked_at = now(),
+          revoked_reason = coalesce(v_note, 'Confirmed ticket impersonation'),
+          reviewer_user_id = p_actor_user_id, reviewed_at = now()
+      WHERE id = v_claim.id;
+
+      UPDATE public.passes
+      SET status = 'suspended', updated_at = now()
+      WHERE source_external_ticket_claim_id = v_claim.id
+        AND status = 'active';
+
+      UPDATE public.qr_codes
+      SET status = 'revoked', revoked_by = p_actor_user_id::text, revoked_at = now(),
+          revoked_reason = 'External ticket impersonation confirmed', updated_at = now()
+      WHERE pass_id = v_claim.hashpass_pass_id
+        AND status = 'active';
+    END IF;
+  END IF;
+
+  UPDATE public.external_ticket_reports
+  SET status = CASE v_action WHEN 'confirm' THEN 'confirmed' ELSE 'dismissed' END,
+      reviewer_user_id = p_actor_user_id, reviewer_note = v_note, resolved_at = now()
+  WHERE id = v_report.id;
+
+  RETURN jsonb_build_object(
+    'id', v_report.id,
+    'status', CASE v_action WHEN 'confirm' THEN 'confirmed' ELSE 'dismissed' END
+  );
+END;
+$$;
 
 
 --
@@ -6209,6 +8233,104 @@ $$;
 
 
 --
+-- Name: review_external_ticket_claim(uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.review_external_ticket_claim(p_claim_id uuid, p_actor_user_id uuid, p_action text, p_pass_type text DEFAULT NULL::text, p_note text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_claim public.external_ticket_claims%ROWTYPE;
+  v_pass jsonb;
+  v_pass_id text;
+  v_existing_pass_id text;
+  v_existing_pass_type text;
+  v_type text := lower(nullif(btrim(coalesce(p_pass_type, '')), ''));
+BEGIN
+  SELECT * INTO v_claim FROM public.external_ticket_claims WHERE id = p_claim_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Ticket claim not found' USING ERRCODE = '22023'; END IF;
+  IF v_claim.status IN ('rejected', 'converted') THEN
+    RETURN jsonb_build_object('id', v_claim.id, 'status', v_claim.status, 'pass_id', v_claim.hashpass_pass_id);
+  END IF;
+  IF p_action = 'reject' THEN
+    UPDATE public.external_ticket_claims
+    SET status = 'rejected', reviewer_user_id = p_actor_user_id, reviewer_note = p_note, reviewed_at = now()
+    WHERE id = v_claim.id;
+    RETURN jsonb_build_object('id', v_claim.id, 'status', 'rejected', 'pass_id', NULL);
+  END IF;
+  IF p_action <> 'approve' THEN
+    RAISE EXCEPTION 'Unsupported claim review action' USING ERRCODE = '22023';
+  END IF;
+  v_type := coalesce(v_type, v_claim.requested_pass_type);
+  IF v_type NOT IN ('general', 'business', 'vip') THEN
+    RAISE EXCEPTION 'A valid pass type is required' USING ERRCODE = '22023';
+  END IF;
+
+  -- A claim started from a wallet card already has an event pass. Lock it and
+  -- upgrade that entitlement so consumed meeting/boost usage remains intact.
+  SELECT id::text, pass_type::text INTO v_existing_pass_id, v_existing_pass_type
+  FROM public.passes
+  WHERE user_id::text = v_claim.claimant_user_id::text
+    AND event_id = v_claim.event_id
+  FOR UPDATE;
+
+  -- A repeated or delayed review must never downgrade the claimant.
+  IF v_existing_pass_type = 'vip'
+    OR (v_existing_pass_type = 'business' AND v_type = 'general') THEN
+    v_type := v_existing_pass_type;
+  END IF;
+
+  IF v_existing_pass_id IS NULL THEN
+    BEGIN
+      SELECT public.admin_mutate_event_pass(
+        p_actor_user_id, v_claim.event_id, 'create', v_claim.claimant_user_id, NULL, v_type, NULL
+      ) INTO v_pass;
+    EXCEPTION WHEN unique_violation THEN
+      -- A parallel provisioner can create the event pass after the lookup.
+      -- Re-read it under lock and apply the claim as an update instead.
+      SELECT id::text, pass_type::text INTO v_existing_pass_id, v_existing_pass_type
+      FROM public.passes
+      WHERE user_id::text = v_claim.claimant_user_id::text
+        AND event_id = v_claim.event_id
+      FOR UPDATE;
+      IF NOT FOUND THEN RAISE; END IF;
+      IF v_existing_pass_type = 'vip'
+        OR (v_existing_pass_type = 'business' AND v_type = 'general') THEN
+        v_type := v_existing_pass_type;
+      END IF;
+      SELECT public.admin_mutate_event_pass(
+        p_actor_user_id, v_claim.event_id, 'update', v_claim.claimant_user_id, v_existing_pass_id, v_type, NULL
+      ) INTO v_pass;
+    END;
+  ELSE
+    SELECT public.admin_mutate_event_pass(
+      p_actor_user_id, v_claim.event_id, 'update', v_claim.claimant_user_id, v_existing_pass_id, v_type, NULL
+    ) INTO v_pass;
+  END IF;
+
+  v_pass_id := v_pass->>'id';
+  IF nullif(v_pass_id, '') IS NULL THEN
+    RAISE EXCEPTION 'Unable to create or update the HashPass equivalent pass' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.passes
+  SET source_external_ticket_claim_id = v_claim.id,
+      source_external_ticket_metadata = v_claim.source_ticket_metadata,
+      updated_at = now()
+  WHERE id::text = v_pass_id;
+
+  UPDATE public.external_ticket_claims
+  SET status = 'converted', reviewer_user_id = p_actor_user_id, reviewer_note = p_note,
+      reviewed_at = now(), converted_at = now(), hashpass_pass_id = v_pass_id
+  WHERE id = v_claim.id;
+
+  RETURN jsonb_build_object('id', v_claim.id, 'status', 'converted', 'pass_id', v_pass_id);
+END;
+$$;
+
+
+--
 -- Name: review_speaker_profile_claim(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6218,7 +8340,9 @@ CREATE FUNCTION public.review_speaker_profile_claim(p_actor_user_id uuid, p_clai
     AS $$
 DECLARE
   v_claim public.speaker_claim_requests%ROWTYPE;
-  v_speaker public.bsl_speakers%ROWTYPE;
+  v_speaker_name text;
+  v_speaker_user_id uuid;
+  v_is_event_speaker boolean := false;
   v_email text;
   v_note text := NULLIF(left(btrim(COALESCE(p_review_note, '')), 1000), '');
 BEGIN
@@ -6237,12 +8361,19 @@ BEGIN
     RAISE EXCEPTION 'This speaker claim has already been reviewed' USING ERRCODE = '23505';
   END IF;
 
-  SELECT * INTO v_speaker
+  SELECT name, user_id INTO v_speaker_name, v_speaker_user_id
     FROM public.bsl_speakers
    WHERE id::text = v_claim.speaker_id AND event_id = v_claim.event_id
    FOR UPDATE;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Speaker profile not found for this event' USING ERRCODE = '22023';
+    SELECT name, user_id INTO v_speaker_name, v_speaker_user_id
+      FROM public.speakers
+     WHERE id::text = v_claim.speaker_id AND event_id = v_claim.event_id
+     FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Speaker profile not found for this event' USING ERRCODE = '22023';
+    END IF;
+    v_is_event_speaker := true;
   END IF;
 
   IF p_action = 'approve' THEN
@@ -6256,46 +8387,68 @@ BEGIN
     IF v_email IS NULL THEN
       RAISE EXCEPTION 'The claimant must have a confirmed email before approval' USING ERRCODE = '42501';
     END IF;
-    IF v_speaker.user_id IS NOT NULL THEN
+    IF v_speaker_user_id IS NOT NULL THEN
       RAISE EXCEPTION 'Speaker profile is already linked to an account' USING ERRCODE = '23505';
     END IF;
-    IF EXISTS (
-      SELECT 1 FROM public.bsl_speakers
-       WHERE user_id = v_claim.requester_user_id AND id::text <> v_claim.speaker_id
-    ) THEN
-      RAISE EXCEPTION 'This account is already linked to another speaker profile' USING ERRCODE = '23505';
-    END IF;
-    IF EXISTS (
-      SELECT 1 FROM public.speaker_identity_claims
-       WHERE (claimed_user_id = v_claim.requester_user_id OR email_normalized = v_email)
-         AND speaker_id <> v_claim.speaker_id
-    ) THEN
-      RAISE EXCEPTION 'This account or email is already linked to another speaker profile' USING ERRCODE = '23505';
-    END IF;
+    IF v_is_event_speaker THEN
+      IF EXISTS (
+        SELECT 1 FROM public.speakers
+         WHERE user_id = v_claim.requester_user_id
+           AND event_id = v_claim.event_id AND id::text <> v_claim.speaker_id
+      ) THEN
+        RAISE EXCEPTION 'This account is already linked to another speaker profile' USING ERRCODE = '23505';
+      END IF;
 
-    UPDATE public.bsl_speakers
-       SET user_id = v_claim.requester_user_id,
-           is_active = true, is_accepting_meetings = true, directory_visible = true,
-           updated_at = now()
-     WHERE id::text = v_claim.speaker_id AND event_id = v_claim.event_id;
+      -- speaker_identity_claims is unique per email and per account across all
+      -- events, so it is not used for event-scoped profiles: that would block
+      -- anyone who also speaks at another event. The link lives on the profile.
+      UPDATE public.speakers
+         SET user_id = v_claim.requester_user_id,
+             metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object(
+               'is_active', true, 'is_accepting_meetings', true, 'directory_visible', true,
+               'claimed_via', 'speaker_claim_request', 'claim_request_id', v_claim.id
+             ),
+             updated_at = now()
+       WHERE id::text = v_claim.speaker_id AND event_id = v_claim.event_id;
+    ELSE
+      IF EXISTS (
+        SELECT 1 FROM public.bsl_speakers
+         WHERE user_id = v_claim.requester_user_id AND id::text <> v_claim.speaker_id
+      ) THEN
+        RAISE EXCEPTION 'This account is already linked to another speaker profile' USING ERRCODE = '23505';
+      END IF;
+      IF EXISTS (
+        SELECT 1 FROM public.speaker_identity_claims
+         WHERE (claimed_user_id = v_claim.requester_user_id OR email_normalized = v_email)
+           AND speaker_id <> v_claim.speaker_id
+      ) THEN
+        RAISE EXCEPTION 'This account or email is already linked to another speaker profile' USING ERRCODE = '23505';
+      END IF;
 
-    INSERT INTO public.speaker_identity_claims (
-      speaker_id, email_normalized, status, configured_by,
-      claimed_user_id, claimed_at, metadata
-    ) VALUES (
-      v_claim.speaker_id, v_email, 'claimed', p_actor_user_id,
-      v_claim.requester_user_id, now(),
-      jsonb_build_object('source', 'speaker_claim_request', 'claim_request_id', v_claim.id)
-    )
-    ON CONFLICT (speaker_id) DO UPDATE
-      SET email_normalized = EXCLUDED.email_normalized,
-          status = 'claimed',
-          configured_by = EXCLUDED.configured_by,
-          claimed_user_id = EXCLUDED.claimed_user_id,
-          claimed_at = EXCLUDED.claimed_at,
-          claim_error = NULL,
-          metadata = EXCLUDED.metadata,
-          updated_at = now();
+      UPDATE public.bsl_speakers
+         SET user_id = v_claim.requester_user_id,
+             is_active = true, is_accepting_meetings = true, directory_visible = true,
+             updated_at = now()
+       WHERE id::text = v_claim.speaker_id AND event_id = v_claim.event_id;
+
+      INSERT INTO public.speaker_identity_claims (
+        speaker_id, email_normalized, status, configured_by,
+        claimed_user_id, claimed_at, metadata
+      ) VALUES (
+        v_claim.speaker_id, v_email, 'claimed', p_actor_user_id,
+        v_claim.requester_user_id, now(),
+        jsonb_build_object('source', 'speaker_claim_request', 'claim_request_id', v_claim.id)
+      )
+      ON CONFLICT (speaker_id) DO UPDATE
+        SET email_normalized = EXCLUDED.email_normalized,
+            status = 'claimed',
+            configured_by = EXCLUDED.configured_by,
+            claimed_user_id = EXCLUDED.claimed_user_id,
+            claimed_at = EXCLUDED.claimed_at,
+            claim_error = NULL,
+            metadata = EXCLUDED.metadata,
+            updated_at = now();
+    END IF;
   END IF;
 
   UPDATE public.speaker_claim_requests
@@ -6315,8 +8468,8 @@ BEGIN
     CASE p_action WHEN 'approve' THEN 'speaker_claim_approved' ELSE 'speaker_claim_rejected' END,
     CASE p_action WHEN 'approve' THEN 'Speaker profile linked' ELSE 'Speaker profile claim declined' END,
     left(CASE p_action
-      WHEN 'approve' THEN format('%s is now linked to your account.', v_speaker.name)
-      ELSE format('Your claim for %s was not approved.%s', v_speaker.name, COALESCE(' Reviewer note: ' || v_note, ''))
+      WHEN 'approve' THEN format('%s is now linked to your account.', v_speaker_name)
+      ELSE format('Your claim for %s was not approved.%s', v_speaker_name, COALESCE(' Reviewer note: ' || v_note, ''))
     END, 500),
     NULL::uuid, v_claim.speaker_id, false, NULL::uuid, 'important'
   );
@@ -6325,10 +8478,26 @@ BEGIN
     'claim_id', v_claim.id, 'speaker_id', v_claim.speaker_id,
     'status', CASE p_action WHEN 'approve' THEN 'approved' ELSE 'rejected' END,
     'requester_user_id', v_claim.requester_user_id,
-    'speaker_name', v_speaker.name, 'claim_mode', v_claim.claim_mode,
+    'speaker_name', v_speaker_name, 'claim_mode', v_claim.claim_mode,
     'review_note', v_note
   );
 END;
+$$;
+
+
+--
+-- Name: revoke_qr_code(text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.revoke_qr_code(p_token text, p_admin_user_id text, p_reason text DEFAULT NULL::text) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  UPDATE public.qr_codes
+  SET status = 'revoked', revoked_by = p_admin_user_id, revoked_at = now(),
+      revoked_reason = nullif(btrim(p_reason), ''), updated_at = now()
+  WHERE token = nullif(btrim(p_token), '') AND status = 'active'
+  RETURNING true;
 $$;
 
 
@@ -6531,19 +8700,25 @@ $$;
 
 
 --
--- Name: send_event_chat_room_message(text, uuid, text, text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: send_event_chat_room_message(text, uuid, text, text, text, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.send_event_chat_room_message(p_event_id text, p_sender_id uuid, p_message text, p_message_type text DEFAULT 'text'::text, p_sender_display_name text DEFAULT NULL::text, p_reply_to_message_id uuid DEFAULT NULL::uuid) RETURNS TABLE(id uuid, event_id text, sender_id uuid, sender_display_name text, message text, message_type text, reply_to_message_id uuid, created_at timestamp with time zone)
+CREATE FUNCTION public.send_event_chat_room_message(p_event_id text, p_sender_id uuid, p_message text, p_message_type text DEFAULT 'text'::text, p_sender_display_name text DEFAULT NULL::text, p_reply_to_message_id uuid DEFAULT NULL::uuid, p_room_channel text DEFAULT 'global'::text) RETURNS TABLE(id uuid, event_id text, sender_id uuid, sender_display_name text, message text, message_type text, reply_to_message_id uuid, created_at timestamp with time zone)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 DECLARE
   trailing_sender uuid;
   consecutive_count integer := 0;
+  v_room_channel text := COALESCE(NULLIF(btrim(p_room_channel), ''), 'global');
 BEGIN
+  IF v_room_channel NOT IN ('global', 'vip') THEN
+    RAISE EXCEPTION 'Unsupported event chat room channel'
+      USING ERRCODE = '22023';
+  END IF;
+
   PERFORM pg_advisory_xact_lock(
-    hashtextextended(p_event_id || ':' || p_sender_id::text, 0)
+    hashtextextended(p_event_id || ':' || v_room_channel || ':' || p_sender_id::text, 0)
   );
 
   IF p_reply_to_message_id IS NOT NULL AND NOT EXISTS (
@@ -6551,6 +8726,7 @@ BEGIN
     FROM public.event_chat_messages reply
     WHERE reply.id = p_reply_to_message_id
       AND reply.event_id = p_event_id
+      AND reply.room_channel = v_room_channel
   ) THEN
     RAISE EXCEPTION 'The reply target does not belong to this event room'
       USING ERRCODE = '22023';
@@ -6560,6 +8736,7 @@ BEGIN
     SELECT recent.sender_id
     FROM public.event_chat_messages recent
     WHERE recent.event_id = p_event_id
+      AND recent.room_channel = v_room_channel
     ORDER BY recent.created_at DESC, recent.id DESC
     LIMIT 5
   LOOP
@@ -6577,6 +8754,7 @@ BEGIN
   RETURN QUERY
   INSERT INTO public.event_chat_messages (
     event_id,
+    room_channel,
     sender_id,
     sender_display_name,
     message,
@@ -6585,6 +8763,7 @@ BEGIN
   )
   VALUES (
     p_event_id,
+    v_room_channel,
     p_sender_id,
     p_sender_display_name,
     btrim(p_message),
@@ -6751,6 +8930,192 @@ BEGIN
   RETURN QUERY
   SELECT m.id, m.ticket_id, m.author, m.body, m.delivery_status, m.created_at
   FROM public.support_messages m WHERE m.id = v_message_id;
+END;
+$$;
+
+
+--
+-- Name: set_marketing_email_preference(uuid, text, boolean, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_marketing_email_preference(p_user_id uuid, p_email text, p_subscribed boolean, p_consent_version text, p_request_id text, p_source text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  normalized_email text := lower(btrim(coalesce(p_email, '')));
+  active_user_id uuid;
+  target_action text;
+  prior_action text;
+  inserted_count integer;
+BEGIN
+  IF normalized_email = ''
+     OR p_subscribed IS NULL
+     OR p_consent_version IS DISTINCT FROM 'signup-marketing-v2'
+     OR p_request_id IS NULL
+     OR length(p_request_id) < 3
+     OR length(p_request_id) > 100
+     OR p_source IS NULL
+     OR p_source NOT IN ('signup_auth', 'settings') THEN
+    RETURN 'invalid';
+  END IF;
+
+  SELECT u.id INTO active_user_id
+  FROM public."user" u
+  WHERE u.id = p_user_id
+    AND lower(btrim(u.email)) = normalized_email
+    AND u.deleted_at IS NULL
+    AND u.status = 'active'
+  FOR UPDATE;
+
+  IF active_user_id IS NULL THEN
+    RETURN 'inactive';
+  END IF;
+
+  target_action := CASE WHEN p_subscribed THEN 'opt_in' ELSE 'opt_out' END;
+
+  IF p_subscribed AND EXISTS (
+    SELECT 1 FROM public.marketing_suppressions s
+    WHERE s.email = normalized_email
+      AND s.reason <> 'recipient_unsubscribe'
+  ) THEN
+    RETURN 'suppressed';
+  END IF;
+
+  INSERT INTO public.marketing_consent_events (
+    request_id, user_id, email, action, consent_version, source, consent_purpose
+  ) VALUES (
+    p_request_id, active_user_id, normalized_email, target_action,
+    p_consent_version, p_source, 'hashpass_updates'
+  ) ON CONFLICT (request_id, consent_purpose) DO NOTHING;
+
+  GET DIAGNOSTICS inserted_count = ROW_COUNT;
+  IF inserted_count = 0 THEN
+    SELECT e.action INTO prior_action
+    FROM public.marketing_consent_events e
+    WHERE e.request_id = p_request_id
+      AND e.consent_purpose = 'hashpass_updates';
+
+    IF prior_action IS DISTINCT FROM target_action THEN
+      RETURN 'request_conflict';
+    END IF;
+    RETURN 'unchanged';
+  END IF;
+
+  IF p_subscribed THEN
+    DELETE FROM public.marketing_suppressions
+    WHERE email = normalized_email AND reason = 'recipient_unsubscribe';
+
+    INSERT INTO public.newsletter_subscribers (
+      email, subscribed_at, created_at, updated_at, email_sent
+    ) VALUES (
+      normalized_email, now(), now(), now(), false
+    ) ON CONFLICT (email) DO NOTHING;
+  ELSE
+    INSERT INTO public.marketing_suppressions (email, reason)
+    VALUES (normalized_email, 'recipient_unsubscribe')
+    ON CONFLICT (email) DO NOTHING;
+
+    DELETE FROM public.newsletter_subscribers
+    WHERE lower(btrim(email)) = normalized_email;
+
+    UPDATE public.marketing_deliveries
+    SET status = 'suppressed', error_code = 'recipient_unsubscribe'
+    WHERE email = normalized_email AND status = 'queued';
+  END IF;
+
+  RETURN 'updated';
+END;
+$$;
+
+
+--
+-- Name: set_marketing_partner_preference(uuid, text, boolean, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_marketing_partner_preference(p_user_id uuid, p_email text, p_subscribed boolean, p_consent_version text, p_request_id text, p_source text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  normalized_email text := lower(btrim(coalesce(p_email, '')));
+  active_user_id uuid;
+  target_action text;
+  prior_action text;
+  inserted_count integer;
+BEGIN
+  IF normalized_email = ''
+     OR p_subscribed IS NULL
+     OR p_consent_version IS DISTINCT FROM 'signup-marketing-v2'
+     OR p_request_id IS NULL
+     OR length(p_request_id) < 3
+     OR length(p_request_id) > 100
+     OR p_source IS NULL
+     OR p_source NOT IN ('signup_auth', 'settings') THEN
+    RETURN 'invalid';
+  END IF;
+
+  SELECT u.id INTO active_user_id
+  FROM public."user" u
+  WHERE u.id = p_user_id
+    AND lower(btrim(u.email)) = normalized_email
+    AND u.deleted_at IS NULL
+    AND u.status = 'active'
+  FOR UPDATE;
+
+  IF active_user_id IS NULL THEN
+    RETURN 'inactive';
+  END IF;
+
+  target_action := CASE WHEN p_subscribed THEN 'opt_in' ELSE 'opt_out' END;
+
+  IF p_subscribed AND EXISTS (
+    SELECT 1 FROM public.marketing_suppressions s
+    WHERE s.email = normalized_email
+      AND s.reason <> 'recipient_unsubscribe'
+  ) THEN
+    RETURN 'suppressed';
+  END IF;
+
+  INSERT INTO public.marketing_consent_events (
+    request_id, user_id, email, action, consent_version, source, consent_purpose
+  ) VALUES (
+    p_request_id, active_user_id, normalized_email, target_action,
+    p_consent_version, p_source, 'partner_promotions'
+  ) ON CONFLICT (request_id, consent_purpose) DO NOTHING;
+
+  GET DIAGNOSTICS inserted_count = ROW_COUNT;
+  IF inserted_count = 0 THEN
+    SELECT e.action INTO prior_action
+    FROM public.marketing_consent_events e
+    WHERE e.request_id = p_request_id
+      AND e.consent_purpose = 'partner_promotions';
+
+    IF prior_action IS DISTINCT FROM target_action THEN
+      RETURN 'request_conflict';
+    END IF;
+    RETURN 'unchanged';
+  END IF;
+
+  IF p_subscribed THEN
+    DELETE FROM public.marketing_suppressions
+    WHERE email = normalized_email AND reason = 'recipient_unsubscribe';
+
+    INSERT INTO public.marketing_partner_subscribers (
+      email, user_id, subscribed_at, consent_version, created_at, updated_at
+    ) VALUES (
+      normalized_email, active_user_id, now(), p_consent_version, now(), now()
+    ) ON CONFLICT (email) DO UPDATE SET
+      user_id = EXCLUDED.user_id,
+      subscribed_at = EXCLUDED.subscribed_at,
+      consent_version = EXCLUDED.consent_version,
+      updated_at = EXCLUDED.updated_at;
+  ELSE
+    DELETE FROM public.marketing_partner_subscribers
+    WHERE email = normalized_email;
+  END IF;
+
+  RETURN 'updated';
 END;
 $$;
 
@@ -6930,6 +9295,112 @@ $$;
 
 
 --
+-- Name: submit_external_ticket_claim(uuid, text, text, text, text, jsonb, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.submit_external_ticket_claim(p_user_id uuid, p_event_id text, p_issuer text, p_ticket_code text, p_source_qr_digest text, p_source_qr_payload jsonb DEFAULT '{}'::jsonb, p_source_ticket_metadata jsonb DEFAULT '{}'::jsonb, p_requested_pass_type text DEFAULT 'general'::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_claim public.external_ticket_claims%ROWTYPE;
+  v_qr_claim public.external_ticket_claims%ROWTYPE;
+  v_code text := upper(btrim(coalesce(p_ticket_code, '')));
+  v_hash text;
+  v_issuer text := lower(nullif(btrim(coalesce(p_issuer, '')), ''));
+  v_digest text := nullif(btrim(coalesce(p_source_qr_digest, '')), '');
+  v_event_id text := lower(nullif(btrim(coalesce(p_event_id, '')), ''));
+  v_ends_at timestamptz;
+BEGIN
+  IF p_user_id IS NULL OR v_event_id IS NULL THEN
+    RAISE EXCEPTION 'A user and event are required' USING ERRCODE = '22023';
+  END IF;
+  IF length(v_code) < 4 OR length(v_code) > 128 THEN
+    RAISE EXCEPTION 'A valid original ticket code is required' USING ERRCODE = '22023';
+  END IF;
+  IF v_issuer IS NULL OR v_digest IS NULL THEN
+    RAISE EXCEPTION 'The original ticket issuer and QR proof are required' USING ERRCODE = '22023';
+  END IF;
+  IF p_requested_pass_type NOT IN ('general', 'business', 'vip') THEN
+    RAISE EXCEPTION 'Unsupported requested pass type' USING ERRCODE = '22023';
+  END IF;
+
+  v_hash := encode(extensions.digest(v_code, 'sha256'), 'hex');
+
+  SELECT * INTO v_claim
+  FROM public.external_ticket_claims
+  WHERE issuer = v_issuer
+    AND event_id = v_event_id
+    AND ticket_code_hash = v_hash
+    AND revoked_at IS NULL
+  FOR UPDATE;
+  IF FOUND THEN
+    IF v_claim.claimant_user_id <> p_user_id THEN
+      RAISE EXCEPTION 'This original ticket has already been claimed' USING ERRCODE = '23505';
+    END IF;
+
+    IF v_digest NOT LIKE 'manual:%'
+       AND v_claim.source_qr_digest IS DISTINCT FROM v_digest THEN
+      SELECT * INTO v_qr_claim
+      FROM public.external_ticket_claims
+      WHERE source_qr_digest = v_digest
+        AND revoked_at IS NULL
+        AND id <> v_claim.id
+      FOR UPDATE;
+      IF FOUND THEN
+        RAISE EXCEPTION 'This original ticket has already been claimed' USING ERRCODE = '23505';
+      END IF;
+
+      IF v_claim.status = 'pending' AND v_claim.source_qr_digest LIKE 'manual:%' THEN
+        UPDATE public.external_ticket_claims
+        SET source_qr_digest = v_digest,
+            source_qr_payload = coalesce(p_source_qr_payload, '{}'::jsonb)
+        WHERE id = v_claim.id
+        RETURNING * INTO v_claim;
+      ELSE
+        RAISE EXCEPTION 'This original ticket has already been claimed' USING ERRCODE = '23505';
+      END IF;
+    END IF;
+
+    RETURN jsonb_build_object('id', v_claim.id, 'status', v_claim.status, 'pass_id', v_claim.hashpass_pass_id, 'created', false);
+  END IF;
+
+  SELECT * INTO v_qr_claim
+  FROM public.external_ticket_claims
+  WHERE source_qr_digest = v_digest
+    AND revoked_at IS NULL
+  FOR UPDATE;
+  IF FOUND THEN
+    IF v_qr_claim.claimant_user_id <> p_user_id THEN
+      RAISE EXCEPTION 'This original ticket has already been claimed' USING ERRCODE = '23505';
+    END IF;
+    RETURN jsonb_build_object('id', v_qr_claim.id, 'status', v_qr_claim.status, 'pass_id', v_qr_claim.hashpass_pass_id, 'created', false);
+  END IF;
+
+  -- Only a new claim needs an upcoming event; retries above stay idempotent.
+  SELECT ends_at INTO v_ends_at FROM public.events WHERE id = v_event_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'This event is not open for ticket exchange' USING ERRCODE = '22023';
+  END IF;
+  IF v_ends_at IS NOT NULL AND v_ends_at < now() THEN
+    RAISE EXCEPTION 'This event has already taken place' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.external_ticket_claims (
+    event_id, issuer, claimant_user_id, ticket_code_hash, ticket_code_last4,
+    source_qr_digest, source_qr_payload, source_ticket_metadata, requested_pass_type
+  ) VALUES (
+    v_event_id, v_issuer, p_user_id, v_hash, right(v_code, 4),
+    v_digest, coalesce(p_source_qr_payload, '{}'::jsonb), coalesce(p_source_ticket_metadata, '{}'::jsonb),
+    p_requested_pass_type
+  ) RETURNING * INTO v_claim;
+
+  RETURN jsonb_build_object('id', v_claim.id, 'status', v_claim.status, 'pass_id', NULL, 'created', true);
+END;
+$$;
+
+
+--
 -- Name: submit_speaker_profile_claim(text, uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6938,7 +9409,10 @@ CREATE FUNCTION public.submit_speaker_profile_claim(p_speaker_id text, p_submitt
     SET search_path TO 'public', 'auth', 'pg_temp'
     AS $$
 DECLARE
-  v_speaker public.bsl_speakers%ROWTYPE;
+  v_speaker_id text;
+  v_speaker_event_id text;
+  v_speaker_name text;
+  v_is_event_speaker boolean := false;
   v_existing public.speaker_claim_requests%ROWTYPE;
   v_claim public.speaker_claim_requests%ROWTYPE;
   v_email text;
@@ -6972,22 +9446,41 @@ BEGIN
     RAISE EXCEPTION 'The claim email does not match the claimant account' USING ERRCODE = '22023';
   END IF;
 
-  SELECT * INTO v_speaker
+  SELECT id::text, event_id, name
+    INTO v_speaker_id, v_speaker_event_id, v_speaker_name
     FROM public.bsl_speakers
    WHERE id::text = btrim(COALESCE(p_speaker_id, ''))
      AND user_id IS NULL
    FOR UPDATE;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Speaker profile is not available for claiming' USING ERRCODE = '22023';
+    -- Event-scoped directory (public.speakers), e.g. Colombia Blockchain Week.
+    SELECT id::text, event_id, name
+      INTO v_speaker_id, v_speaker_event_id, v_speaker_name
+      FROM public.speakers
+     WHERE id::text = btrim(COALESCE(p_speaker_id, ''))
+       AND user_id IS NULL
+     FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Speaker profile is not available for claiming' USING ERRCODE = '22023';
+    END IF;
+    v_is_event_speaker := true;
   END IF;
 
-  IF EXISTS (SELECT 1 FROM public.bsl_speakers WHERE user_id = p_claimant_user_id) THEN
+  IF v_is_event_speaker THEN
+    -- One profile per account per event; the same person may speak at several events.
+    IF EXISTS (
+      SELECT 1 FROM public.speakers
+       WHERE user_id = p_claimant_user_id AND event_id = v_speaker_event_id
+    ) THEN
+      RAISE EXCEPTION 'This account is already linked to a speaker profile' USING ERRCODE = '23505';
+    END IF;
+  ELSIF EXISTS (SELECT 1 FROM public.bsl_speakers WHERE user_id = p_claimant_user_id) THEN
     RAISE EXCEPTION 'This account is already linked to a speaker profile' USING ERRCODE = '23505';
   END IF;
 
   SELECT * INTO v_existing
     FROM public.speaker_claim_requests
-   WHERE speaker_id = v_speaker.id::text AND status = 'pending'
+   WHERE speaker_id = v_speaker_id AND status = 'pending'
    FOR UPDATE;
   IF FOUND THEN
     IF v_existing.requester_user_id = p_claimant_user_id THEN
@@ -6995,7 +9488,7 @@ BEGIN
         'claim_id', v_existing.id, 'speaker_id', v_existing.speaker_id,
         'status', v_existing.status, 'claim_mode', v_existing.claim_mode,
         'verification_status', v_existing.verification_status,
-        'speaker_name', v_speaker.name, 'claim_email', v_existing.claim_email,
+        'speaker_name', v_speaker_name, 'claim_email', v_existing.claim_email,
         'created', false, 'reviewer_ids', '[]'::jsonb
       );
     ELSIF v_existing.verification_status = 'pending' THEN
@@ -7010,7 +9503,7 @@ BEGIN
         'claim_id', v_existing.id, 'speaker_id', v_existing.speaker_id,
         'status', v_existing.status, 'claim_mode', v_existing.claim_mode,
         'verification_status', v_existing.verification_status,
-        'speaker_name', v_speaker.name, 'claim_email', v_existing.claim_email,
+        'speaker_name', v_speaker_name, 'claim_email', NULL::text,
         'created', false, 'reviewer_ids', '[]'::jsonb
       );
     END IF;
@@ -7020,7 +9513,7 @@ BEGIN
     speaker_id, event_id, requester_user_id, request_note,
     claim_mode, claim_email, verification_status, submitted_by
   ) VALUES (
-    v_speaker.id::text, v_speaker.event_id, p_claimant_user_id, v_note,
+    v_speaker_id, v_speaker_event_id, p_claimant_user_id, v_note,
     p_claim_mode, v_email,
     CASE p_claim_mode WHEN 'other_email' THEN 'pending' ELSE 'not_required' END,
     COALESCE(p_submitted_by, p_claimant_user_id)
@@ -7029,8 +9522,8 @@ BEGIN
 
   INSERT INTO public.admin_action_log (actor_user_id, event_id, action, target_type, target_id, metadata)
   VALUES (
-    COALESCE(p_submitted_by, p_claimant_user_id), v_speaker.event_id,
-    'speaker_claim.requested', 'speaker', v_speaker.id::text,
+    COALESCE(p_submitted_by, p_claimant_user_id), v_speaker_event_id,
+    'speaker_claim.requested', 'speaker', v_speaker_id,
     jsonb_build_object('claim_id', v_claim.id, 'claim_mode', p_claim_mode)
   );
 
@@ -7042,11 +9535,25 @@ BEGIN
     'claim_id', v_claim.id, 'speaker_id', v_claim.speaker_id,
     'status', v_claim.status, 'claim_mode', v_claim.claim_mode,
     'verification_status', v_claim.verification_status,
-    'speaker_name', v_speaker.name, 'claim_email', v_claim.claim_email,
+    'speaker_name', v_speaker_name, 'claim_email', v_claim.claim_email,
     'request_note', v_claim.request_note,
     'created', v_created, 'reviewer_ids', to_jsonb(v_reviewers)
   );
 END;
+$$;
+
+
+--
+-- Name: suspend_qr_code(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.suspend_qr_code(p_token text, p_admin_user_id text) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  UPDATE public.qr_codes SET status = 'suspended', updated_at = now()
+  WHERE token = nullif(btrim(p_token), '') AND status = 'active'
+  RETURNING true;
 $$;
 
 
@@ -7367,6 +9874,56 @@ $$;
 
 
 --
+-- Name: update_existing_passes_with_qr(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.update_existing_passes_with_qr() RETURNS TABLE(pass_id text, qr_created boolean, error_message text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_pass record;
+  v_qr_id uuid;
+BEGIN
+  -- Backfill active passes only when they have no usable pass QR code.
+  FOR v_pass IN
+    SELECT p.id, p.pass_number, p.pass_type, p.user_id, p.event_id, p.status
+    FROM public.passes p
+    WHERE p.status = 'active'
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.qr_codes qr
+        WHERE qr.pass_id = p.id::text
+          AND qr.status = 'active'
+          AND qr.expires_at > now()
+      )
+    ORDER BY p.created_at DESC
+  LOOP
+    BEGIN
+      SELECT public.generate_pass_qr(v_pass.id::text, v_pass.user_id::text, 30, 1)
+      INTO v_qr_id;
+
+      pass_id := v_pass.id::text;
+      qr_created := v_qr_id IS NOT NULL;
+      error_message := CASE
+        WHEN v_qr_id IS NULL THEN 'QR generation returned NULL'
+        ELSE NULL
+      END;
+      RETURN NEXT;
+    EXCEPTION WHEN OTHERS THEN
+      pass_id := v_pass.id::text;
+      qr_created := false;
+      error_message := SQLERRM;
+      RETURN NEXT;
+    END;
+  END LOOP;
+
+  RETURN;
+END;
+$$;
+
+
+--
 -- Name: update_updated_at(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7502,6 +10059,118 @@ $$;
 
 
 --
+-- Name: validate_and_use_qr(text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.validate_and_use_qr(p_token text, p_scanner_user_id text DEFAULT NULL::text, p_scanner_device_id text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_qr public.qr_codes%ROWTYPE;
+  v_status text;
+  v_message text;
+  v_next_count integer;
+  v_pass_status text;
+  v_event_ends_at timestamptz;
+BEGIN
+  SELECT * INTO v_qr
+  FROM public.qr_codes
+  WHERE token = nullif(btrim(p_token), '')
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('valid', false, 'status', 'invalid', 'message', 'QR code not found');
+  END IF;
+
+  IF v_qr.status = 'used' OR v_qr.usage_count >= v_qr.max_uses THEN
+    v_status := 'already_used';
+    v_message := 'This QR code has already been used';
+  ELSIF v_qr.status IN ('revoked', 'suspended') THEN
+    v_status := v_qr.status;
+    v_message := coalesce(v_qr.revoked_reason, 'QR code is ' || v_qr.status);
+  ELSIF v_qr.status = 'expired'
+    OR (v_qr.expires_at IS NOT NULL AND v_qr.expires_at <= statement_timestamp()) THEN
+    UPDATE public.qr_codes SET status = 'expired', updated_at = statement_timestamp() WHERE id = v_qr.id;
+    v_status := 'expired';
+    v_message := 'QR code has expired';
+  ELSIF v_qr.status <> 'active' THEN
+    v_status := v_qr.status;
+    v_message := 'QR code is ' || v_qr.status;
+  ELSIF v_qr.qr_type = 'pass' THEN
+    SELECT pass.status::text, event.ends_at
+    INTO v_pass_status, v_event_ends_at
+    FROM public.passes AS pass
+    JOIN public.events AS event ON event.id = pass.event_id
+    WHERE pass.id::text = v_qr.pass_id;
+
+    IF NOT FOUND THEN
+      v_status := 'revoked';
+      v_message := 'Pass or event for this QR code was not found';
+      UPDATE public.qr_codes
+      SET status = 'revoked', revoked_at = statement_timestamp(), revoked_reason = v_message,
+          updated_at = statement_timestamp()
+      WHERE id = v_qr.id;
+    ELSIF v_pass_status = 'expired'
+      OR (v_event_ends_at IS NOT NULL AND v_event_ends_at <= statement_timestamp()) THEN
+      v_status := 'expired';
+      v_message := 'Pass event has ended';
+      UPDATE public.qr_codes SET status = 'expired', updated_at = statement_timestamp() WHERE id = v_qr.id;
+    ELSIF v_pass_status IS DISTINCT FROM 'active' THEN
+      v_status := 'revoked';
+      v_message := 'Pass is no longer active';
+      UPDATE public.qr_codes
+      SET status = 'revoked', revoked_at = statement_timestamp(), revoked_reason = v_message,
+          updated_at = statement_timestamp()
+      WHERE id = v_qr.id;
+    ELSE
+      v_status := 'valid';
+      v_message := 'QR code is valid';
+    END IF;
+  ELSE
+    v_status := 'valid';
+    v_message := 'QR code is valid';
+  END IF;
+
+  IF v_status = 'valid' THEN
+    v_next_count := v_qr.usage_count + 1;
+    UPDATE public.qr_codes
+    SET usage_count = v_next_count,
+        used_at = coalesce(used_at, statement_timestamp()),
+        last_checked_at = statement_timestamp(),
+        status = CASE WHEN v_next_count >= max_uses THEN 'used' ELSE status END,
+        updated_at = statement_timestamp()
+    WHERE id = v_qr.id;
+  ELSE
+    v_next_count := v_qr.usage_count;
+    UPDATE public.qr_codes
+    SET last_checked_at = statement_timestamp(), updated_at = statement_timestamp()
+    WHERE id = v_qr.id;
+  END IF;
+
+  INSERT INTO public.qr_scan_logs (
+    qr_code_id, token, scanned_by_user_id, scanned_by_device_id, scan_status, scan_message
+  ) VALUES (
+    v_qr.id, v_qr.token, p_scanner_user_id, p_scanner_device_id, v_status, v_message
+  );
+
+  RETURN jsonb_build_object(
+    'valid', v_status = 'valid',
+    'status', v_status,
+    'message', v_message,
+    'qr_data', v_qr.qr_data,
+    'display_data', v_qr.display_data,
+    'usage_count', v_next_count,
+    'max_uses', v_qr.max_uses,
+    'used_at', v_qr.used_at,
+    'expires_at', v_qr.expires_at,
+    'revoked_at', v_qr.revoked_at
+  );
+END;
+$$;
+
+
+--
 -- Name: verify_speaker_claim_email(text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7544,6 +10213,11 @@ BEGIN
   END IF;
 
   SELECT name INTO v_name FROM public.bsl_speakers WHERE id::text = v_claim.speaker_id;
+  IF v_name IS NULL THEN
+    SELECT name INTO v_name
+      FROM public.speakers
+     WHERE id::text = v_claim.speaker_id AND event_id = v_claim.event_id;
+  END IF;
   RETURN jsonb_build_object(
     'claim_id', v_claim.id, 'speaker_id', v_claim.speaker_id,
     'status', v_claim.status, 'claim_mode', v_claim.claim_mode,
@@ -7763,6 +10437,152 @@ CREATE TABLE public.admin_matchmaking_runs (
 
 
 --
+-- Name: admin_notification_campaigns; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.admin_notification_campaigns (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_by uuid NOT NULL,
+    title text NOT NULL,
+    message text NOT NULL,
+    level text NOT NULL,
+    deep_link text,
+    push_requested boolean DEFAULT false NOT NULL,
+    is_test boolean DEFAULT false NOT NULL,
+    audience jsonb DEFAULT '{}'::jsonb NOT NULL,
+    status text DEFAULT 'sending'::text NOT NULL,
+    recipient_count integer DEFAULT 0 NOT NULL,
+    in_app_sent_count integer DEFAULT 0 NOT NULL,
+    push_sent_count integer DEFAULT 0 NOT NULL,
+    push_failed_count integer DEFAULT 0 NOT NULL,
+    push_skipped_count integer DEFAULT 0 NOT NULL,
+    push_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    completed_at timestamp with time zone,
+    scheduled_at timestamp with time zone,
+    expires_at timestamp with time zone,
+    recipient_ids uuid[] DEFAULT ARRAY[]::uuid[] NOT NULL,
+    expiry_mode text DEFAULT 'never'::text NOT NULL,
+    expires_after_seconds integer,
+    CONSTRAINT admin_notification_campaigns_expires_after_seconds_check CHECK (((expires_after_seconds >= 60) AND (expires_after_seconds <= 2419200))),
+    CONSTRAINT admin_notification_campaigns_expiry_mode_check CHECK ((expiry_mode = ANY (ARRAY['never'::text, 'at_time'::text, 'after_delivery'::text, 'after_read'::text]))),
+    CONSTRAINT admin_notification_campaigns_in_app_sent_count_check CHECK ((in_app_sent_count >= 0)),
+    CONSTRAINT admin_notification_campaigns_level_check CHECK ((level = ANY (ARRAY['info'::text, 'important'::text]))),
+    CONSTRAINT admin_notification_campaigns_push_failed_count_check CHECK ((push_failed_count >= 0)),
+    CONSTRAINT admin_notification_campaigns_push_sent_count_check CHECK ((push_sent_count >= 0)),
+    CONSTRAINT admin_notification_campaigns_push_skipped_count_check CHECK ((push_skipped_count >= 0)),
+    CONSTRAINT admin_notification_campaigns_recipient_count_check CHECK ((recipient_count >= 0)),
+    CONSTRAINT admin_notification_campaigns_status_check CHECK ((status = ANY (ARRAY['scheduled'::text, 'sending'::text, 'sent'::text, 'partial'::text, 'failed'::text, 'expired'::text, 'cancelled'::text])))
+);
+
+
+--
+-- Name: admin_notification_deliveries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.admin_notification_deliveries (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    campaign_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    notification_id uuid NOT NULL,
+    in_app_status text DEFAULT 'sent'::text NOT NULL,
+    push_status text DEFAULT 'not_requested'::text NOT NULL,
+    push_ticket_ids jsonb DEFAULT '[]'::jsonb NOT NULL,
+    push_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT admin_notification_deliveries_in_app_status_check CHECK ((in_app_status = ANY (ARRAY['sent'::text, 'failed'::text]))),
+    CONSTRAINT admin_notification_deliveries_push_status_check CHECK ((push_status = ANY (ARRAY['not_requested'::text, 'pending'::text, 'sent'::text, 'failed'::text, 'skipped'::text])))
+);
+
+
+--
+-- Name: admin_notification_previews; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.admin_notification_previews (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    created_by uuid NOT NULL,
+    title text NOT NULL,
+    message text NOT NULL,
+    level text NOT NULL,
+    deep_link text,
+    push_requested boolean DEFAULT false NOT NULL,
+    audience jsonb DEFAULT '{}'::jsonb NOT NULL,
+    recipient_ids uuid[] NOT NULL,
+    recipient_count integer NOT NULL,
+    push_token_count integer DEFAULT 0 NOT NULL,
+    expires_at timestamp with time zone DEFAULT (now() + '00:10:00'::interval) NOT NULL,
+    consumed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    scheduled_at timestamp with time zone,
+    notification_expires_at timestamp with time zone,
+    notification_expiry_mode text DEFAULT 'never'::text NOT NULL,
+    notification_expires_after_seconds integer,
+    CONSTRAINT admin_notification_previews_level_check CHECK ((level = ANY (ARRAY['info'::text, 'important'::text]))),
+    CONSTRAINT admin_notification_previews_notification_expires_after_se_check CHECK (((notification_expires_after_seconds >= 60) AND (notification_expires_after_seconds <= 2419200))),
+    CONSTRAINT admin_notification_previews_notification_expiry_mode_check CHECK ((notification_expiry_mode = ANY (ARRAY['never'::text, 'at_time'::text, 'after_delivery'::text, 'after_read'::text]))),
+    CONSTRAINT admin_notification_previews_push_token_count_check CHECK ((push_token_count >= 0)),
+    CONSTRAINT admin_notification_previews_recipient_count_check CHECK ((recipient_count >= 0))
+);
+
+
+--
+-- Name: admin_notification_push_deliveries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.admin_notification_push_deliveries (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    campaign_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    token_id uuid NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    available_at timestamp with time zone DEFAULT now() NOT NULL,
+    claim_token uuid,
+    claimed_at timestamp with time zone,
+    provider_ticket_id text,
+    push_error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT admin_notification_push_deliveries_attempts_check CHECK ((attempts >= 0)),
+    CONSTRAINT admin_notification_push_deliveries_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'sent'::text, 'failed'::text, 'skipped'::text])))
+);
+
+
+--
+-- Name: attending_artwork_shares; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.attending_artwork_shares (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    token_hash text NOT NULL,
+    object_path text NOT NULL,
+    event_slug text NOT NULL,
+    event_name text NOT NULL,
+    attendee_name text NOT NULL,
+    caption text NOT NULL,
+    event_url text NOT NULL,
+    locale text DEFAULT 'en'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone DEFAULT (now() + '90 days'::interval) NOT NULL,
+    CONSTRAINT attending_artwork_shares_attendee_name_check CHECK (((char_length(attendee_name) >= 2) AND (char_length(attendee_name) <= 100))),
+    CONSTRAINT attending_artwork_shares_caption_check CHECK (((char_length(caption) >= 1) AND (char_length(caption) <= 500))),
+    CONSTRAINT attending_artwork_shares_check1 CHECK ((expires_at <= (created_at + '90 days'::interval))),
+    CONSTRAINT attending_artwork_shares_event_name_check CHECK (((char_length(event_name) >= 1) AND (char_length(event_name) <= 180))),
+    CONSTRAINT attending_artwork_shares_event_slug_check CHECK ((event_slug ~ '^[a-z0-9][a-z0-9-]{0,79}$'::text)),
+    CONSTRAINT attending_artwork_shares_event_url_check CHECK ((((event_slug = 'community'::text) AND (event_url ~ '^https://hashpass\.club/attendings/?$'::text)) OR ((event_slug = ANY (ARRAY['bsl'::text, 'bsl2025'::text, 'peru2026'::text, 'chile2026'::text, 'colombia2026'::text, 'cbweek'::text, 'cbweek2026'::text])) AND (event_url ~ (('^https://hashpass\.tech/attending/'::text ||
+CASE
+    WHEN (event_slug = ANY (ARRAY['cbweek'::text, 'cbweek2026'::text])) THEN 'cbweek'::text
+    ELSE event_slug
+END) || '/?$'::text))) OR ((event_slug <> ALL (ARRAY['bsl'::text, 'bsl2025'::text, 'community'::text, 'peru2026'::text, 'chile2026'::text, 'colombia2026'::text, 'cbweek'::text, 'cbweek2026'::text])) AND (event_url ~ (('^https://'::text || event_slug) || '\.hashpass\.tech/?$'::text))))),
+    CONSTRAINT attending_artwork_shares_locale_check CHECK ((locale ~ '^[a-z]{2}(-[A-Z]{2})?$'::text)),
+    CONSTRAINT attending_artwork_shares_object_path_check CHECK ((object_path ~ '^[a-f0-9]{64}\.png$'::text)),
+    CONSTRAINT attending_artwork_shares_token_hash_check CHECK ((token_hash ~ '^[a-f0-9]{64}$'::text))
+);
+
+
+--
 -- Name: ba_users; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7915,6 +10735,47 @@ CREATE TABLE public.chat_last_seen (
     id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
     user_id uuid NOT NULL,
     last_seen_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: contact_handles; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.contact_handles (
+    user_id uuid NOT NULL,
+    handle text NOT NULL,
+    CONSTRAINT contact_handles_handle_check CHECK ((handle ~ '^[a-z0-9_]{3,30}$'::text))
+);
+
+
+--
+-- Name: contact_messages; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.contact_messages (
+    id uuid NOT NULL,
+    sequence bigint NOT NULL,
+    sender uuid NOT NULL,
+    recipient uuid NOT NULL,
+    body text NOT NULL,
+    created_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT contact_messages_body_check CHECK (((length(btrim(body)) >= 1) AND (length(btrim(body)) <= 4000))),
+    CONSTRAINT contact_messages_check CHECK ((sender <> recipient))
+);
+
+
+--
+-- Name: contact_messages_sequence_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.contact_messages ALTER COLUMN sequence ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.contact_messages_sequence_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
 );
 
 
@@ -8750,6 +11611,8 @@ CREATE TABLE public.event_agenda (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     source_id text,
+    duration_minutes integer,
+    CONSTRAINT event_agenda_duration_minutes_check CHECK (((duration_minutes IS NULL) OR ((duration_minutes >= 1) AND (duration_minutes <= 1440)))),
     CONSTRAINT event_agenda_type_check CHECK ((type = ANY (ARRAY['keynote'::text, 'panel'::text, 'workshop'::text, 'networking'::text, 'break'::text, 'registration'::text, 'meal'::text])))
 );
 
@@ -8765,6 +11628,20 @@ CREATE TABLE public.event_auth_allies (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT event_auth_allies_allowed_ids_nonempty CHECK ((cardinality(allowed_ally_ids) >= 1)),
     CONSTRAINT event_auth_allies_hash_poker_required CHECK (('hash-poker-room'::text = ANY (allowed_ally_ids)))
+);
+
+
+--
+-- Name: event_chat_direct_message_reactions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.event_chat_direct_message_reactions (
+    event_id text NOT NULL,
+    message_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    reaction_type text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT event_chat_direct_message_reactions_reaction_type_check CHECK ((reaction_type = ANY (ARRAY['like'::text, 'celebrate'::text, 'support'::text, 'love'::text, 'insightful'::text, 'funny'::text])))
 );
 
 
@@ -8792,6 +11669,20 @@ ALTER TABLE ONLY public.event_chat_direct_messages REPLICA IDENTITY FULL;
 
 
 --
+-- Name: event_chat_message_reactions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.event_chat_message_reactions (
+    event_id text NOT NULL,
+    message_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    reaction_type text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT event_chat_message_reactions_reaction_type_check CHECK ((reaction_type = ANY (ARRAY['like'::text, 'celebrate'::text, 'support'::text, 'love'::text, 'insightful'::text, 'funny'::text])))
+);
+
+
+--
 -- Name: event_chat_messages; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8804,8 +11695,10 @@ CREATE TABLE public.event_chat_messages (
     message_type text DEFAULT 'text'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     reply_to_message_id uuid,
+    room_channel text DEFAULT 'global'::text NOT NULL,
     CONSTRAINT event_chat_messages_message_check CHECK (((char_length(btrim(message)) >= 1) AND (char_length(btrim(message)) <= 2000))),
     CONSTRAINT event_chat_messages_message_type_check CHECK ((message_type = ANY (ARRAY['text'::text, 'emoji'::text]))),
+    CONSTRAINT event_chat_messages_room_channel_check CHECK ((room_channel = ANY (ARRAY['global'::text, 'vip'::text]))),
     CONSTRAINT event_chat_messages_sender_display_name_check CHECK (((sender_display_name IS NULL) OR ((char_length(btrim(sender_display_name)) >= 1) AND (char_length(btrim(sender_display_name)) <= 80))))
 );
 
@@ -8819,7 +11712,9 @@ ALTER TABLE ONLY public.event_chat_messages REPLICA IDENTITY FULL;
 CREATE TABLE public.event_chat_presence (
     event_id text NOT NULL,
     user_id uuid NOT NULL,
-    last_seen_at timestamp with time zone DEFAULT now() NOT NULL
+    last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    room_channel text DEFAULT 'global'::text NOT NULL,
+    CONSTRAINT event_chat_presence_room_channel_check CHECK ((room_channel = ANY (ARRAY['global'::text, 'vip'::text])))
 );
 
 
@@ -9022,6 +11917,60 @@ CREATE TABLE public.external_events (
 
 
 --
+-- Name: external_ticket_claims; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.external_ticket_claims (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    event_id text NOT NULL,
+    issuer text DEFAULT 'blockchain_summit_latam'::text NOT NULL,
+    claimant_user_id uuid NOT NULL,
+    ticket_code_hash text NOT NULL,
+    ticket_code_last4 text NOT NULL,
+    source_qr_digest text NOT NULL,
+    source_qr_payload jsonb DEFAULT '{}'::jsonb NOT NULL,
+    source_ticket_metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
+    requested_pass_type text DEFAULT 'general'::text NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    reviewer_user_id uuid,
+    reviewer_note text,
+    hashpass_pass_id text,
+    submitted_at timestamp with time zone DEFAULT now() NOT NULL,
+    reviewed_at timestamp with time zone,
+    converted_at timestamp with time zone,
+    revoked_at timestamp with time zone,
+    revoked_reason text,
+    CONSTRAINT external_ticket_claims_requested_pass_type_check CHECK ((requested_pass_type = ANY (ARRAY['general'::text, 'business'::text, 'vip'::text]))),
+    CONSTRAINT external_ticket_claims_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'validated'::text, 'rejected'::text, 'converted'::text])))
+);
+
+
+--
+-- Name: external_ticket_reports; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.external_ticket_reports (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    claim_id uuid,
+    reporter_user_id uuid NOT NULL,
+    event_id text NOT NULL,
+    issuer text NOT NULL,
+    ticket_code_hash text NOT NULL,
+    ticket_code_last4 text NOT NULL,
+    reason text DEFAULT 'impersonation'::text NOT NULL,
+    details text,
+    status text DEFAULT 'open'::text NOT NULL,
+    reviewer_user_id uuid,
+    reviewer_note text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    resolved_at timestamp with time zone,
+    CONSTRAINT external_ticket_reports_details_check CHECK (((details IS NULL) OR (char_length(details) <= 1000))),
+    CONSTRAINT external_ticket_reports_reason_check CHECK ((reason = ANY (ARRAY['impersonation'::text, 'stolen'::text, 'duplicate'::text, 'other'::text]))),
+    CONSTRAINT external_ticket_reports_status_check CHECK ((status = ANY (ARRAY['open'::text, 'confirmed'::text, 'dismissed'::text])))
+);
+
+
+--
 -- Name: hashpass_schema_migrations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -9178,8 +12127,36 @@ CREATE TABLE public.marketing_campaigns (
     created_by uuid NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    approval_status text DEFAULT 'not_requested'::text NOT NULL,
+    approval_requested_to uuid,
+    approval_requested_at timestamp with time zone,
+    approval_decided_by uuid,
+    approval_decided_at timestamp with time zone,
+    approval_snapshot jsonb,
+    approval_estimated_recipients integer,
+    CONSTRAINT marketing_campaigns_approval_status_check CHECK ((approval_status = ANY (ARRAY['not_requested'::text, 'pending'::text, 'approved'::text, 'declined'::text, 'cancelled'::text]))),
     CONSTRAINT marketing_campaigns_audience_check CHECK ((audience = 'registered_opt_in'::text)),
     CONSTRAINT marketing_campaigns_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'scheduled'::text, 'paused'::text, 'sending'::text, 'completed'::text, 'cancelled'::text])))
+);
+
+
+--
+-- Name: marketing_consent_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.marketing_consent_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    request_id text NOT NULL,
+    user_id uuid,
+    email text NOT NULL,
+    action text NOT NULL,
+    consent_version text NOT NULL,
+    source text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    consent_purpose text DEFAULT 'hashpass_updates'::text NOT NULL,
+    CONSTRAINT marketing_consent_events_action_check CHECK ((action = ANY (ARRAY['opt_in'::text, 'opt_out'::text]))),
+    CONSTRAINT marketing_consent_events_email_check CHECK ((email = lower(btrim(email)))),
+    CONSTRAINT marketing_consent_events_purpose_check CHECK ((consent_purpose = ANY (ARRAY['hashpass_updates'::text, 'partner_promotions'::text])))
 );
 
 
@@ -9204,6 +12181,21 @@ CREATE TABLE public.marketing_deliveries (
     CONSTRAINT marketing_deliveries_email_check CHECK ((email = lower(btrim(email)))),
     CONSTRAINT marketing_deliveries_locale_check CHECK ((locale = ANY (ARRAY['es'::text, 'en'::text]))),
     CONSTRAINT marketing_deliveries_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'sending'::text, 'accepted'::text, 'failed'::text, 'unknown'::text, 'suppressed'::text])))
+);
+
+
+--
+-- Name: marketing_partner_subscribers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.marketing_partner_subscribers (
+    email text NOT NULL,
+    user_id uuid,
+    subscribed_at timestamp with time zone DEFAULT now() NOT NULL,
+    consent_version text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT marketing_partner_subscribers_email_check CHECK ((email = lower(btrim(email))))
 );
 
 
@@ -9300,6 +12292,24 @@ CREATE TABLE public.newsletter_subscribers (
 
 
 --
+-- Name: notification_push_tokens; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.notification_push_tokens (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    token text NOT NULL,
+    platform text NOT NULL,
+    subscription jsonb,
+    enabled boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT notification_push_tokens_platform_check CHECK ((platform = ANY (ARRAY['ios'::text, 'android'::text, 'web'::text])))
+);
+
+
+--
 -- Name: notifications; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -9320,8 +12330,11 @@ CREATE TABLE public.notifications (
     meeting_id uuid,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     level text DEFAULT 'info'::text NOT NULL,
-    CONSTRAINT notifications_level_check CHECK ((level = ANY (ARRAY['info'::text, 'important'::text, 'critical'::text]))),
-    CONSTRAINT notifications_type_check CHECK ((type = ANY (ARRAY['meeting_request'::text, 'meeting_accepted'::text, 'meeting_declined'::text, 'meeting_reminder'::text, 'meeting_expired'::text, 'meeting_cancelled'::text, 'boost_received'::text, 'system_alert'::text, 'chat_message'::text, 'business_invite_pending'::text, 'business_invite_review_required'::text, 'business_invite_rejected'::text, 'business_invite_approved'::text, 'speaker_claim_review_required'::text, 'speaker_claim_approved'::text, 'speaker_claim_rejected'::text])))
+    event_id text,
+    campaign_id uuid,
+    data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    expires_at timestamp with time zone,
+    CONSTRAINT notifications_level_check CHECK ((level = ANY (ARRAY['info'::text, 'important'::text, 'critical'::text])))
 );
 
 
@@ -9503,7 +12516,7 @@ CREATE TABLE public.otp_codes (
     purpose text DEFAULT 'email-login'::text NOT NULL,
     attempt_count smallint DEFAULT 0 NOT NULL,
     CONSTRAINT otp_codes_attempt_count_check CHECK (((attempt_count >= 0) AND (attempt_count <= 5))),
-    CONSTRAINT otp_codes_purpose_check CHECK ((purpose = ANY (ARRAY['email-login'::text, 'account-delete'::text, 'wallet-pin-reset'::text])))
+    CONSTRAINT otp_codes_purpose_check CHECK ((purpose = ANY (ARRAY['email-login'::text, 'account-delete'::text, 'wallet-pin-reset'::text, 'companion-email-confirm'::text, 'wallet-authenticator-setup'::text])))
 );
 
 
@@ -9562,6 +12575,22 @@ CREATE TABLE public.pass_code_claims (
 
 
 --
+-- Name: pass_public_shares; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pass_public_shares (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    pass_id text NOT NULL,
+    event_id text NOT NULL,
+    owner_user_id text NOT NULL,
+    token_hash text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone,
+    revoked_at timestamp with time zone
+);
+
+
+--
 -- Name: pass_request_limits; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -9574,6 +12603,54 @@ CREATE TABLE public.pass_request_limits (
     reset_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now()
+);
+
+
+--
+-- Name: pass_transfer_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pass_transfer_requests (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    pass_id text NOT NULL,
+    event_id text NOT NULL,
+    sender_user_id text NOT NULL,
+    recipient_user_id text NOT NULL,
+    recipient_email text NOT NULL,
+    sender_token_hash text NOT NULL,
+    recipient_token_hash text NOT NULL,
+    sender_confirmed_at timestamp with time zone,
+    recipient_confirmed_at timestamp with time zone,
+    status text DEFAULT 'pending'::text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    completed_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT pass_transfer_requests_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'completed'::text, 'cancelled'::text, 'expired'::text])))
+);
+
+
+--
+-- Name: pass_upgrade_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pass_upgrade_requests (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id text NOT NULL,
+    pass_id text NOT NULL,
+    event_id text NOT NULL,
+    current_pass_type text NOT NULL,
+    requested_pass_type text NOT NULL,
+    ticket_reference text,
+    status text DEFAULT 'pending'::text NOT NULL,
+    requested_at timestamp with time zone DEFAULT now() NOT NULL,
+    reviewed_at timestamp with time zone,
+    reviewed_by text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT pass_upgrade_requests_current_pass_type_check CHECK ((current_pass_type = ANY (ARRAY['general'::text, 'business'::text]))),
+    CONSTRAINT pass_upgrade_requests_next_tier_check CHECK ((((current_pass_type = 'general'::text) AND (requested_pass_type = 'business'::text)) OR ((current_pass_type = 'business'::text) AND (requested_pass_type = 'vip'::text)))),
+    CONSTRAINT pass_upgrade_requests_requested_pass_type_check CHECK ((requested_pass_type = ANY (ARRAY['business'::text, 'vip'::text]))),
+    CONSTRAINT pass_upgrade_requests_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))
 );
 
 
@@ -9606,7 +12683,9 @@ CREATE TABLE public.passes (
     max_boost_amount numeric DEFAULT 100 NOT NULL,
     used_boost_amount numeric DEFAULT 0 NOT NULL,
     access_features text[] DEFAULT '{}'::text[] NOT NULL,
-    special_perks text[] DEFAULT '{}'::text[] NOT NULL
+    special_perks text[] DEFAULT '{}'::text[] NOT NULL,
+    source_external_ticket_claim_id uuid,
+    source_external_ticket_metadata jsonb DEFAULT '{}'::jsonb NOT NULL
 );
 
 
@@ -9714,6 +12793,41 @@ ALTER TABLE public.qr_auth_events ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTI
 
 
 --
+-- Name: qr_codes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.qr_codes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    token text NOT NULL,
+    qr_type text DEFAULT 'pass'::text NOT NULL,
+    pass_id text,
+    user_id text NOT NULL,
+    associated_entity_id text,
+    qr_data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    display_data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    status text DEFAULT 'active'::text NOT NULL,
+    expires_at timestamp with time zone,
+    generated_at timestamp with time zone DEFAULT now() NOT NULL,
+    used_at timestamp with time zone,
+    last_checked_at timestamp with time zone,
+    usage_count integer DEFAULT 0 NOT NULL,
+    max_uses integer DEFAULT 1 NOT NULL,
+    admin_notes text,
+    revoked_by text,
+    revoked_at timestamp with time zone,
+    revoked_reason text,
+    ip_address text,
+    device_fingerprint text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT qr_codes_max_uses_check CHECK (((max_uses > 0) AND (max_uses <= 25))),
+    CONSTRAINT qr_codes_qr_type_check CHECK ((qr_type = ANY (ARRAY['pass'::text, 'wallet_transfer'::text, 'access_code'::text, 'ticket'::text]))),
+    CONSTRAINT qr_codes_status_check CHECK ((status = ANY (ARRAY['active'::text, 'used'::text, 'expired'::text, 'revoked'::text, 'suspended'::text]))),
+    CONSTRAINT qr_codes_usage_count_check CHECK ((usage_count >= 0))
+);
+
+
+--
 -- Name: qr_link_audit_events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -9805,6 +12919,24 @@ ALTER TABLE public.qr_scan_events ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTI
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
+);
+
+
+--
+-- Name: qr_scan_logs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.qr_scan_logs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    qr_code_id uuid NOT NULL,
+    token text NOT NULL,
+    scanned_by_user_id text,
+    scanned_by_device_id text,
+    scan_status text NOT NULL,
+    scan_message text,
+    scan_ip_address text,
+    scan_user_agent text,
+    scanned_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
@@ -10134,6 +13266,23 @@ CREATE TABLE public.user_agenda_status (
     confirmed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: user_authenticator; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.user_authenticator (
+    user_id uuid NOT NULL,
+    secret text NOT NULL,
+    enabled boolean DEFAULT false NOT NULL,
+    pending_until timestamp with time zone DEFAULT (now() + '00:10:00'::interval) NOT NULL,
+    last_counter bigint DEFAULT '-1'::integer NOT NULL,
+    failed_attempts integer DEFAULT 0 NOT NULL,
+    locked_until timestamp with time zone,
+    recovery_hashes text[] DEFAULT '{}'::text[] NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
@@ -10519,6 +13668,78 @@ ALTER TABLE ONLY public.admin_matchmaking_runs
 
 
 --
+-- Name: admin_notification_campaigns admin_notification_campaigns_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_campaigns
+    ADD CONSTRAINT admin_notification_campaigns_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: admin_notification_deliveries admin_notification_deliveries_campaign_id_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_deliveries
+    ADD CONSTRAINT admin_notification_deliveries_campaign_id_user_id_key UNIQUE (campaign_id, user_id);
+
+
+--
+-- Name: admin_notification_deliveries admin_notification_deliveries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_deliveries
+    ADD CONSTRAINT admin_notification_deliveries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: admin_notification_previews admin_notification_previews_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_previews
+    ADD CONSTRAINT admin_notification_previews_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: admin_notification_push_deliveries admin_notification_push_deliveries_campaign_id_token_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_push_deliveries
+    ADD CONSTRAINT admin_notification_push_deliveries_campaign_id_token_id_key UNIQUE (campaign_id, token_id);
+
+
+--
+-- Name: admin_notification_push_deliveries admin_notification_push_deliveries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_push_deliveries
+    ADD CONSTRAINT admin_notification_push_deliveries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: attending_artwork_shares attending_artwork_shares_object_path_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attending_artwork_shares
+    ADD CONSTRAINT attending_artwork_shares_object_path_key UNIQUE (object_path);
+
+
+--
+-- Name: attending_artwork_shares attending_artwork_shares_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attending_artwork_shares
+    ADD CONSTRAINT attending_artwork_shares_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: attending_artwork_shares attending_artwork_shares_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.attending_artwork_shares
+    ADD CONSTRAINT attending_artwork_shares_token_hash_key UNIQUE (token_hash);
+
+
+--
 -- Name: ba_users ba_users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10620,6 +13841,38 @@ ALTER TABLE ONLY public.business_invite_requests
 
 ALTER TABLE ONLY public.chat_last_seen
     ADD CONSTRAINT chat_last_seen_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: contact_handles contact_handles_handle_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.contact_handles
+    ADD CONSTRAINT contact_handles_handle_key UNIQUE (handle);
+
+
+--
+-- Name: contact_handles contact_handles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.contact_handles
+    ADD CONSTRAINT contact_handles_pkey PRIMARY KEY (user_id);
+
+
+--
+-- Name: contact_messages contact_messages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.contact_messages
+    ADD CONSTRAINT contact_messages_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: contact_messages contact_messages_sequence_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.contact_messages
+    ADD CONSTRAINT contact_messages_sequence_key UNIQUE (sequence);
 
 
 --
@@ -10951,11 +14204,27 @@ ALTER TABLE ONLY public.event_auth_allies
 
 
 --
+-- Name: event_chat_direct_message_reactions event_chat_direct_message_reactions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_chat_direct_message_reactions
+    ADD CONSTRAINT event_chat_direct_message_reactions_pkey PRIMARY KEY (message_id, user_id);
+
+
+--
 -- Name: event_chat_direct_messages event_chat_direct_messages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.event_chat_direct_messages
     ADD CONSTRAINT event_chat_direct_messages_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: event_chat_message_reactions event_chat_message_reactions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_chat_message_reactions
+    ADD CONSTRAINT event_chat_message_reactions_pkey PRIMARY KEY (message_id, user_id);
 
 
 --
@@ -10971,7 +14240,7 @@ ALTER TABLE ONLY public.event_chat_messages
 --
 
 ALTER TABLE ONLY public.event_chat_presence
-    ADD CONSTRAINT event_chat_presence_pkey PRIMARY KEY (event_id, user_id);
+    ADD CONSTRAINT event_chat_presence_pkey PRIMARY KEY (event_id, room_channel, user_id);
 
 
 --
@@ -11071,6 +14340,22 @@ ALTER TABLE ONLY public.external_events
 
 
 --
+-- Name: external_ticket_claims external_ticket_claims_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_ticket_claims
+    ADD CONSTRAINT external_ticket_claims_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: external_ticket_reports external_ticket_reports_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_ticket_reports
+    ADD CONSTRAINT external_ticket_reports_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: hashpass_schema_migrations hashpass_schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11159,6 +14444,22 @@ ALTER TABLE ONLY public.marketing_campaigns
 
 
 --
+-- Name: marketing_consent_events marketing_consent_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_consent_events
+    ADD CONSTRAINT marketing_consent_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: marketing_consent_events marketing_consent_events_request_purpose_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_consent_events
+    ADD CONSTRAINT marketing_consent_events_request_purpose_key UNIQUE (request_id, consent_purpose);
+
+
+--
 -- Name: marketing_deliveries marketing_deliveries_campaign_id_email_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11188,6 +14489,14 @@ ALTER TABLE ONLY public.marketing_deliveries
 
 ALTER TABLE ONLY public.marketing_deliveries
     ADD CONSTRAINT marketing_deliveries_unsubscribe_token_key UNIQUE (unsubscribe_token);
+
+
+--
+-- Name: marketing_partner_subscribers marketing_partner_subscribers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_partner_subscribers
+    ADD CONSTRAINT marketing_partner_subscribers_pkey PRIMARY KEY (email);
 
 
 --
@@ -11255,11 +14564,35 @@ ALTER TABLE ONLY public.newsletter_subscribers
 
 
 --
+-- Name: notification_push_tokens notification_push_tokens_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notification_push_tokens
+    ADD CONSTRAINT notification_push_tokens_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: notification_push_tokens notification_push_tokens_token_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notification_push_tokens
+    ADD CONSTRAINT notification_push_tokens_token_key UNIQUE (token);
+
+
+--
 -- Name: notifications notifications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.notifications
     ADD CONSTRAINT notifications_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: notifications notifications_type_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.notifications
+    ADD CONSTRAINT notifications_type_check CHECK ((type = ANY (ARRAY['meeting_request'::text, 'meeting_accepted'::text, 'meeting_declined'::text, 'meeting_reminder'::text, 'meeting_expired'::text, 'meeting_cancelled'::text, 'meeting_slot_conflict'::text, 'boost_received'::text, 'system_alert'::text, 'chat_message'::text, 'business_invite_pending'::text, 'business_invite_review_required'::text, 'business_invite_rejected'::text, 'business_invite_approved'::text, 'speaker_claim_review_required'::text, 'speaker_claim_approved'::text, 'speaker_claim_rejected'::text, 'ticket_claim_review_required'::text, 'marketing_campaign_approval_requested'::text, 'marketing_campaign_approved'::text, 'marketing_campaign_declined'::text, 'marketing_campaign_cancelled'::text, 'admin_announcement'::text]))) NOT VALID;
 
 
 --
@@ -11391,11 +14724,59 @@ ALTER TABLE ONLY public.pass_code_claims
 
 
 --
+-- Name: pass_public_shares pass_public_shares_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pass_public_shares
+    ADD CONSTRAINT pass_public_shares_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: pass_public_shares pass_public_shares_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pass_public_shares
+    ADD CONSTRAINT pass_public_shares_token_hash_key UNIQUE (token_hash);
+
+
+--
 -- Name: pass_request_limits pass_request_limits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.pass_request_limits
     ADD CONSTRAINT pass_request_limits_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: pass_transfer_requests pass_transfer_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pass_transfer_requests
+    ADD CONSTRAINT pass_transfer_requests_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: pass_transfer_requests pass_transfer_requests_recipient_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pass_transfer_requests
+    ADD CONSTRAINT pass_transfer_requests_recipient_token_hash_key UNIQUE (recipient_token_hash);
+
+
+--
+-- Name: pass_transfer_requests pass_transfer_requests_sender_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pass_transfer_requests
+    ADD CONSTRAINT pass_transfer_requests_sender_token_hash_key UNIQUE (sender_token_hash);
+
+
+--
+-- Name: pass_upgrade_requests pass_upgrade_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pass_upgrade_requests
+    ADD CONSTRAINT pass_upgrade_requests_pkey PRIMARY KEY (id);
 
 
 --
@@ -11439,6 +14820,22 @@ ALTER TABLE ONLY public.qr_auth_events
 
 
 --
+-- Name: qr_codes qr_codes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qr_codes
+    ADD CONSTRAINT qr_codes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: qr_codes qr_codes_token_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qr_codes
+    ADD CONSTRAINT qr_codes_token_key UNIQUE (token);
+
+
+--
 -- Name: qr_link_audit_events qr_link_audit_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11468,6 +14865,14 @@ ALTER TABLE ONLY public.qr_links
 
 ALTER TABLE ONLY public.qr_scan_events
     ADD CONSTRAINT qr_scan_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: qr_scan_logs qr_scan_logs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qr_scan_logs
+    ADD CONSTRAINT qr_scan_logs_pkey PRIMARY KEY (id);
 
 
 --
@@ -11676,6 +15081,14 @@ ALTER TABLE ONLY public.user_balances
 
 ALTER TABLE ONLY public.user_agenda_status
     ADD CONSTRAINT user_agenda_status_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: user_authenticator user_authenticator_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_authenticator
+    ADD CONSTRAINT user_authenticator_pkey PRIMARY KEY (user_id);
 
 
 --
@@ -11917,6 +15330,55 @@ CREATE INDEX admin_email_deliveries_event_created_idx ON public.admin_email_deli
 
 
 --
+-- Name: admin_notification_campaigns_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX admin_notification_campaigns_created_idx ON public.admin_notification_campaigns USING btree (created_at DESC);
+
+
+--
+-- Name: admin_notification_deliveries_campaign_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX admin_notification_deliveries_campaign_status_idx ON public.admin_notification_deliveries USING btree (campaign_id, push_status);
+
+
+--
+-- Name: admin_notification_previews_expiry_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX admin_notification_previews_expiry_idx ON public.admin_notification_previews USING btree (expires_at) WHERE (consumed_at IS NULL);
+
+
+--
+-- Name: admin_notification_push_deliveries_pending_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX admin_notification_push_deliveries_pending_idx ON public.admin_notification_push_deliveries USING btree (available_at, created_at) WHERE (status = ANY (ARRAY['pending'::text, 'processing'::text]));
+
+
+--
+-- Name: attending_artwork_shares_expiry_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX attending_artwork_shares_expiry_idx ON public.attending_artwork_shares USING btree (expires_at);
+
+
+--
+-- Name: contact_messages_pair; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX contact_messages_pair ON public.contact_messages USING btree (LEAST(sender, recipient), GREATEST(sender, recipient), sequence DESC);
+
+
+--
+-- Name: contact_messages_sender_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX contact_messages_sender_time ON public.contact_messages USING btree (sender, created_at DESC);
+
+
+--
 -- Name: contact_requests_pair; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -11952,6 +15414,13 @@ CREATE INDEX directus_revisions_parent_index ON public.directus_revisions USING 
 
 
 --
+-- Name: event_chat_direct_message_reactions_event_message_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX event_chat_direct_message_reactions_event_message_idx ON public.event_chat_direct_message_reactions USING btree (event_id, message_id);
+
+
+--
 -- Name: event_chat_direct_messages_reply_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -11963,6 +15432,20 @@ CREATE INDEX event_chat_direct_messages_reply_idx ON public.event_chat_direct_me
 --
 
 CREATE INDEX event_chat_direct_messages_thread_idx ON public.event_chat_direct_messages USING btree (event_id, sender_id, recipient_id, created_at);
+
+
+--
+-- Name: event_chat_message_reactions_event_message_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX event_chat_message_reactions_event_message_idx ON public.event_chat_message_reactions USING btree (event_id, message_id);
+
+
+--
+-- Name: event_chat_messages_event_channel_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX event_chat_messages_event_channel_created_idx ON public.event_chat_messages USING btree (event_id, room_channel, created_at);
 
 
 --
@@ -11984,6 +15467,13 @@ CREATE INDEX event_chat_messages_reply_idx ON public.event_chat_messages USING b
 --
 
 CREATE INDEX event_chat_presence_active_idx ON public.event_chat_presence USING btree (event_id, last_seen_at);
+
+
+--
+-- Name: event_chat_presence_event_channel_active_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX event_chat_presence_event_channel_active_idx ON public.event_chat_presence USING btree (event_id, room_channel, last_seen_at);
 
 
 --
@@ -12012,6 +15502,48 @@ CREATE INDEX external_event_observations_event_idx ON public.external_event_obse
 --
 
 CREATE INDEX external_events_publication_start_idx ON public.external_events USING btree (publication_status, public.parse_iso8601_immutable((normalized_payload ->> 'startsAt'::text)));
+
+
+--
+-- Name: external_ticket_claim_code_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX external_ticket_claim_code_key ON public.external_ticket_claims USING btree (issuer, event_id, ticket_code_hash) WHERE (revoked_at IS NULL);
+
+
+--
+-- Name: external_ticket_claim_qr_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX external_ticket_claim_qr_key ON public.external_ticket_claims USING btree (source_qr_digest) WHERE (revoked_at IS NULL);
+
+
+--
+-- Name: external_ticket_claim_review_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX external_ticket_claim_review_idx ON public.external_ticket_claims USING btree (status, submitted_at DESC);
+
+
+--
+-- Name: external_ticket_claim_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX external_ticket_claim_user_idx ON public.external_ticket_claims USING btree (claimant_user_id, submitted_at DESC);
+
+
+--
+-- Name: external_ticket_report_open_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX external_ticket_report_open_key ON public.external_ticket_reports USING btree (reporter_user_id, issuer, event_id, ticket_code_hash) WHERE (status = 'open'::text);
+
+
+--
+-- Name: external_ticket_report_review_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX external_ticket_report_review_idx ON public.external_ticket_reports USING btree (status, created_at DESC);
 
 
 --
@@ -12271,6 +15803,13 @@ CREATE INDEX idx_pass_claim_codes_event_active ON public.pass_claim_codes USING 
 --
 
 CREATE INDEX idx_pass_limits_user ON public.pass_request_limits USING btree (user_id);
+
+
+--
+-- Name: idx_passes_active_event_expiry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_passes_active_event_expiry ON public.passes USING btree (event_id) WHERE (status = 'active'::text);
 
 
 --
@@ -12624,10 +16163,52 @@ CREATE INDEX marketing_activity_cutoff ON public.marketing_activity USING btree 
 
 
 --
+-- Name: marketing_consent_events_email_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX marketing_consent_events_email_created_idx ON public.marketing_consent_events USING btree (email, created_at DESC);
+
+
+--
 -- Name: marketing_deliveries_claim; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX marketing_deliveries_claim ON public.marketing_deliveries USING btree (status, created_at);
+
+
+--
+-- Name: notification_push_tokens_user_enabled_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX notification_push_tokens_user_enabled_idx ON public.notification_push_tokens USING btree (user_id) WHERE (enabled = true);
+
+
+--
+-- Name: notifications_active_user_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX notifications_active_user_created_idx ON public.notifications USING btree (user_id, created_at DESC) WHERE (expires_at IS NULL);
+
+
+--
+-- Name: notifications_campaign_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX notifications_campaign_id ON public.notifications USING btree (campaign_id) WHERE (campaign_id IS NOT NULL);
+
+
+--
+-- Name: notifications_event_created_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX notifications_event_created_at_idx ON public.notifications USING btree (event_id, created_at DESC) WHERE (event_id IS NOT NULL);
+
+
+--
+-- Name: notifications_expiring_user_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX notifications_expiring_user_created_idx ON public.notifications USING btree (user_id, expires_at, created_at DESC) WHERE (expires_at IS NOT NULL);
 
 
 --
@@ -12736,10 +16317,80 @@ CREATE INDEX "oauthRefreshToken_userId_idx" ON public."oauthRefreshToken" USING 
 
 
 --
+-- Name: pass_public_shares_pass_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pass_public_shares_pass_idx ON public.pass_public_shares USING btree (pass_id, created_at DESC);
+
+
+--
+-- Name: pass_transfer_requests_pending_pass_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX pass_transfer_requests_pending_pass_idx ON public.pass_transfer_requests USING btree (pass_id) WHERE (status = 'pending'::text);
+
+
+--
+-- Name: pass_transfer_requests_recipient_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pass_transfer_requests_recipient_idx ON public.pass_transfer_requests USING btree (recipient_user_id, created_at DESC);
+
+
+--
+-- Name: pass_transfer_requests_sender_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pass_transfer_requests_sender_idx ON public.pass_transfer_requests USING btree (sender_user_id, created_at DESC);
+
+
+--
+-- Name: pass_upgrade_requests_pending_unique; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX pass_upgrade_requests_pending_unique ON public.pass_upgrade_requests USING btree (pass_id, requested_pass_type) WHERE (status = 'pending'::text);
+
+
+--
+-- Name: pass_upgrade_requests_review_queue; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pass_upgrade_requests_review_queue ON public.pass_upgrade_requests USING btree (status, requested_at);
+
+
+--
+-- Name: passes_source_external_claim_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX passes_source_external_claim_key ON public.passes USING btree (source_external_ticket_claim_id) WHERE (source_external_ticket_claim_id IS NOT NULL);
+
+
+--
 -- Name: qr_auth_expiry_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX qr_auth_expiry_idx ON public.qr_auth_challenges USING btree (expires_at) WHERE (status = 'pending'::public.qr_auth_status);
+
+
+--
+-- Name: qr_codes_owner_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qr_codes_owner_idx ON public.qr_codes USING btree (user_id, created_at DESC);
+
+
+--
+-- Name: qr_codes_pass_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qr_codes_pass_idx ON public.qr_codes USING btree (pass_id, generated_at DESC);
+
+
+--
+-- Name: qr_codes_status_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qr_codes_status_idx ON public.qr_codes USING btree (status, expires_at);
 
 
 --
@@ -12754,6 +16405,13 @@ CREATE INDEX qr_links_expiry_sweep_idx ON public.qr_links USING btree (expires_a
 --
 
 CREATE INDEX qr_links_owner_updated_idx ON public.qr_links USING btree (owner_id, updated_at DESC) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: qr_scan_logs_code_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX qr_scan_logs_code_idx ON public.qr_scan_logs USING btree (qr_code_id, scanned_at DESC);
 
 
 --
@@ -12850,6 +16508,13 @@ CREATE TRIGGER enroll_user_wallet AFTER INSERT ON public."user" FOR EACH ROW EXE
 
 
 --
+-- Name: external_ticket_claims external_ticket_claim_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER external_ticket_claim_guard BEFORE UPDATE ON public.external_ticket_claims FOR EACH ROW EXECUTE FUNCTION public.guard_external_ticket_claim_update();
+
+
+--
 -- Name: user marketing_account_activity; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -12861,6 +16526,20 @@ CREATE TRIGGER marketing_account_activity AFTER INSERT ON public."user" FOR EACH
 --
 
 CREATE TRIGGER marketing_agenda_activity AFTER INSERT OR UPDATE ON public.user_agenda_status FOR EACH ROW EXECUTE FUNCTION public.marketing_activity_trigger();
+
+
+--
+-- Name: marketing_campaigns marketing_campaign_approval_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER marketing_campaign_approval_guard BEFORE UPDATE ON public.marketing_campaigns FOR EACH ROW EXECUTE FUNCTION public.guard_marketing_campaign_approval();
+
+
+--
+-- Name: marketing_campaigns marketing_campaign_cancel_closes_approval; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER marketing_campaign_cancel_closes_approval AFTER UPDATE OF status ON public.marketing_campaigns FOR EACH ROW WHEN (((old.status IS DISTINCT FROM 'cancelled'::text) AND (new.status = 'cancelled'::text) AND (old.approval_status = 'pending'::text))) EXECUTE FUNCTION public.close_cancelled_marketing_campaign_approval();
 
 
 --
@@ -12882,6 +16561,20 @@ CREATE TRIGGER marketing_interest_activity AFTER INSERT OR UPDATE ON public.cont
 --
 
 CREATE TRIGGER marketing_meeting_activity AFTER INSERT OR UPDATE ON public.meeting_requests FOR EACH ROW EXECUTE FUNCTION public.marketing_activity_trigger();
+
+
+--
+-- Name: meeting_requests meeting_acceptance_connects_contacts; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER meeting_acceptance_connects_contacts AFTER INSERT OR UPDATE OF status ON public.meeting_requests FOR EACH ROW EXECUTE FUNCTION public.connect_on_meeting_acceptance();
+
+
+--
+-- Name: notifications notifications_archive_one_time_admin; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER notifications_archive_one_time_admin BEFORE UPDATE OF is_read ON public.notifications FOR EACH ROW EXECUTE FUNCTION public.archive_one_time_admin_notification();
 
 
 --
@@ -13041,6 +16734,70 @@ ALTER TABLE ONLY public.admin_action_log
 
 
 --
+-- Name: admin_notification_campaigns admin_notification_campaigns_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_campaigns
+    ADD CONSTRAINT admin_notification_campaigns_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id);
+
+
+--
+-- Name: admin_notification_deliveries admin_notification_deliveries_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_deliveries
+    ADD CONSTRAINT admin_notification_deliveries_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.admin_notification_campaigns(id) ON DELETE CASCADE;
+
+
+--
+-- Name: admin_notification_deliveries admin_notification_deliveries_notification_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_deliveries
+    ADD CONSTRAINT admin_notification_deliveries_notification_id_fkey FOREIGN KEY (notification_id) REFERENCES public.notifications(id) ON DELETE CASCADE;
+
+
+--
+-- Name: admin_notification_deliveries admin_notification_deliveries_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_deliveries
+    ADD CONSTRAINT admin_notification_deliveries_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: admin_notification_previews admin_notification_previews_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_previews
+    ADD CONSTRAINT admin_notification_previews_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id);
+
+
+--
+-- Name: admin_notification_push_deliveries admin_notification_push_deliveries_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_push_deliveries
+    ADD CONSTRAINT admin_notification_push_deliveries_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.admin_notification_campaigns(id) ON DELETE CASCADE;
+
+
+--
+-- Name: admin_notification_push_deliveries admin_notification_push_deliveries_token_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_push_deliveries
+    ADD CONSTRAINT admin_notification_push_deliveries_token_id_fkey FOREIGN KEY (token_id) REFERENCES public.notification_push_tokens(id) ON DELETE CASCADE;
+
+
+--
+-- Name: admin_notification_push_deliveries admin_notification_push_deliveries_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.admin_notification_push_deliveries
+    ADD CONSTRAINT admin_notification_push_deliveries_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: business_invite_campaign_events business_invite_campaign_events_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13110,6 +16867,30 @@ ALTER TABLE ONLY public.business_invite_requests
 
 ALTER TABLE ONLY public.chat_last_seen
     ADD CONSTRAINT chat_last_seen_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE NOT VALID;
+
+
+--
+-- Name: contact_handles contact_handles_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.contact_handles
+    ADD CONSTRAINT contact_handles_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: contact_messages contact_messages_recipient_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.contact_messages
+    ADD CONSTRAINT contact_messages_recipient_fkey FOREIGN KEY (recipient) REFERENCES public.contact_profiles(id) ON DELETE CASCADE;
+
+
+--
+-- Name: contact_messages contact_messages_sender_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.contact_messages
+    ADD CONSTRAINT contact_messages_sender_fkey FOREIGN KEY (sender) REFERENCES public.contact_profiles(id) ON DELETE CASCADE;
 
 
 --
@@ -13521,6 +17302,30 @@ ALTER TABLE ONLY public.event_auth_allies
 
 
 --
+-- Name: event_chat_direct_message_reactions event_chat_direct_message_reactions_event_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_chat_direct_message_reactions
+    ADD CONSTRAINT event_chat_direct_message_reactions_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.event_chat_rooms(event_id) ON DELETE CASCADE;
+
+
+--
+-- Name: event_chat_direct_message_reactions event_chat_direct_message_reactions_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_chat_direct_message_reactions
+    ADD CONSTRAINT event_chat_direct_message_reactions_message_id_fkey FOREIGN KEY (message_id) REFERENCES public.event_chat_direct_messages(id) ON DELETE CASCADE;
+
+
+--
+-- Name: event_chat_direct_message_reactions event_chat_direct_message_reactions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_chat_direct_message_reactions
+    ADD CONSTRAINT event_chat_direct_message_reactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: event_chat_direct_messages event_chat_direct_messages_event_room_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13550,6 +17355,30 @@ ALTER TABLE ONLY public.event_chat_direct_messages
 
 ALTER TABLE ONLY public.event_chat_direct_messages
     ADD CONSTRAINT event_chat_direct_messages_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: event_chat_message_reactions event_chat_message_reactions_event_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_chat_message_reactions
+    ADD CONSTRAINT event_chat_message_reactions_event_id_fkey FOREIGN KEY (event_id) REFERENCES public.event_chat_rooms(event_id) ON DELETE CASCADE;
+
+
+--
+-- Name: event_chat_message_reactions event_chat_message_reactions_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_chat_message_reactions
+    ADD CONSTRAINT event_chat_message_reactions_message_id_fkey FOREIGN KEY (message_id) REFERENCES public.event_chat_messages(id) ON DELETE CASCADE;
+
+
+--
+-- Name: event_chat_message_reactions event_chat_message_reactions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.event_chat_message_reactions
+    ADD CONSTRAINT event_chat_message_reactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 
 --
@@ -13657,6 +17486,46 @@ ALTER TABLE ONLY public.external_events
 
 
 --
+-- Name: external_ticket_claims external_ticket_claims_claimant_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_ticket_claims
+    ADD CONSTRAINT external_ticket_claims_claimant_user_id_fkey FOREIGN KEY (claimant_user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: external_ticket_claims external_ticket_claims_reviewer_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_ticket_claims
+    ADD CONSTRAINT external_ticket_claims_reviewer_user_id_fkey FOREIGN KEY (reviewer_user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: external_ticket_reports external_ticket_reports_claim_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_ticket_reports
+    ADD CONSTRAINT external_ticket_reports_claim_id_fkey FOREIGN KEY (claim_id) REFERENCES public.external_ticket_claims(id) ON DELETE SET NULL;
+
+
+--
+-- Name: external_ticket_reports external_ticket_reports_reporter_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_ticket_reports
+    ADD CONSTRAINT external_ticket_reports_reporter_user_id_fkey FOREIGN KEY (reporter_user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: external_ticket_reports external_ticket_reports_reviewer_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.external_ticket_reports
+    ADD CONSTRAINT external_ticket_reports_reviewer_user_id_fkey FOREIGN KEY (reviewer_user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: marketing_activity marketing_activity_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13673,6 +17542,14 @@ ALTER TABLE ONLY public.marketing_audit
 
 
 --
+-- Name: marketing_consent_events marketing_consent_events_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_consent_events
+    ADD CONSTRAINT marketing_consent_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+
+
+--
 -- Name: marketing_deliveries marketing_deliveries_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13686,6 +17563,14 @@ ALTER TABLE ONLY public.marketing_deliveries
 
 ALTER TABLE ONLY public.marketing_deliveries
     ADD CONSTRAINT marketing_deliveries_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+
+
+--
+-- Name: marketing_partner_subscribers marketing_partner_subscribers_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.marketing_partner_subscribers
+    ADD CONSTRAINT marketing_partner_subscribers_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
 
 
 --
@@ -13766,6 +17651,22 @@ ALTER TABLE ONLY public.meetings
 
 ALTER TABLE ONLY public.meetings
     ADD CONSTRAINT meetings_speaker_id_fkey FOREIGN KEY (speaker_id) REFERENCES public.bsl_speakers(id);
+
+
+--
+-- Name: notification_push_tokens notification_push_tokens_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notification_push_tokens
+    ADD CONSTRAINT notification_push_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: notifications notifications_campaign_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.notifications
+    ADD CONSTRAINT notifications_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES public.marketing_campaigns(id) ON DELETE SET NULL;
 
 
 --
@@ -13977,6 +17878,14 @@ ALTER TABLE ONLY public.qr_scan_events
 
 
 --
+-- Name: qr_scan_logs qr_scan_logs_qr_code_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.qr_scan_logs
+    ADD CONSTRAINT qr_scan_logs_qr_code_id_fkey FOREIGN KEY (qr_code_id) REFERENCES public.qr_codes(id) ON DELETE CASCADE;
+
+
+--
 -- Name: reward_transactions reward_transactions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -14110,6 +18019,14 @@ ALTER TABLE ONLY public.support_tickets
 
 ALTER TABLE ONLY public.user_agenda_status
     ADD CONSTRAINT user_agenda_status_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE NOT VALID;
+
+
+--
+-- Name: user_authenticator user_authenticator_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.user_authenticator
+    ADD CONSTRAINT user_authenticator_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 
 
 --
@@ -14349,6 +18266,36 @@ ALTER TABLE public.admin_email_deliveries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_matchmaking_runs ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: admin_notification_campaigns; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.admin_notification_campaigns ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: admin_notification_deliveries; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.admin_notification_deliveries ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: admin_notification_previews; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.admin_notification_previews ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: admin_notification_push_deliveries; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.admin_notification_push_deliveries ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: attending_artwork_shares; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.attending_artwork_shares ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: ba_users; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -14462,6 +18409,18 @@ CREATE POLICY chat_last_seen_select_own ON public.chat_last_seen FOR SELECT USIN
 
 CREATE POLICY chat_last_seen_update_own ON public.chat_last_seen FOR UPDATE USING ((user_id = auth.uid())) WITH CHECK ((user_id = auth.uid()));
 
+
+--
+-- Name: contact_handles; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.contact_handles ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: contact_messages; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: contact_profiles; Type: ROW SECURITY; Schema: public; Owner: -
@@ -14676,10 +18635,22 @@ CREATE POLICY event_agenda_public_read ON public.event_agenda FOR SELECT USING (
 ALTER TABLE public.event_auth_allies ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: event_chat_direct_message_reactions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.event_chat_direct_message_reactions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: event_chat_direct_messages; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
 ALTER TABLE public.event_chat_direct_messages ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: event_chat_message_reactions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.event_chat_message_reactions ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: event_chat_messages; Type: ROW SECURITY; Schema: public; Owner: -
@@ -14771,6 +18742,18 @@ ALTER TABLE public.external_event_observations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.external_events ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: external_ticket_claims; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.external_ticket_claims ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: external_ticket_reports; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.external_ticket_reports ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: hashpass_schema_migrations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -14833,10 +18816,22 @@ ALTER TABLE public.marketing_audit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.marketing_campaigns ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: marketing_consent_events; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.marketing_consent_events ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: marketing_deliveries; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
 ALTER TABLE public.marketing_deliveries ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: marketing_partner_subscribers; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.marketing_partner_subscribers ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: marketing_suppressions; Type: ROW SECURITY; Schema: public; Owner: -
@@ -14948,6 +18943,12 @@ CREATE POLICY meetings_update_participant ON public.meetings FOR UPDATE USING ((
 ALTER TABLE public.newsletter_subscribers ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: notification_push_tokens; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.notification_push_tokens ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: notifications; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -15042,10 +19043,28 @@ ALTER TABLE public.pass_claim_codes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pass_code_claims ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: pass_public_shares; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.pass_public_shares ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: pass_request_limits; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
 ALTER TABLE public.pass_request_limits ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: pass_transfer_requests; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.pass_transfer_requests ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: pass_upgrade_requests; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.pass_upgrade_requests ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: passes; Type: ROW SECURITY; Schema: public; Owner: -
@@ -15151,6 +19170,12 @@ ALTER TABLE public.qr_auth_challenges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.qr_auth_events ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: qr_codes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.qr_codes ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: qr_link_audit_events; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -15174,6 +19199,12 @@ CREATE POLICY qr_links_owner_all ON public.qr_links USING ((owner_id = auth.uid(
 --
 
 ALTER TABLE public.qr_scan_events ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: qr_scan_logs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.qr_scan_logs ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: qr_scan_events qr_scans_owner_read; Type: POLICY; Schema: public; Owner: -
@@ -15391,6 +19422,12 @@ CREATE POLICY user_agenda_status_update_own ON public.user_agenda_status FOR UPD
 
 
 --
+-- Name: user_authenticator; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.user_authenticator ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: user_balances; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -15575,4 +19612,4 @@ ALTER TABLE public.wallet_auth ENABLE ROW LEVEL SECURITY;
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 1cQeYKAjmxvTcyNRaUeTXgnXQAgkiBKzqoeOamBHy647fZpy9mY4gYr7Rxy7zZz
+\unrestrict 5YB6HTlykAIYLERoa1fO7D4k4gT2ZX8pWaTMh1lJn1nLYx52UnML18imVtmsQKr

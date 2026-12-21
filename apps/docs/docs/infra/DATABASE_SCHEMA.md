@@ -45,6 +45,21 @@ before BSL data was consolidated into core on 2026-10-21. The historical
 findings below refer to that audit and are not a claim that three projects
 remain live migration targets.
 
+## Attending artwork share URL and expiry contract (V190)
+
+`public.attending_artwork_shares` accepts canonical event URLs on the core
+`hashpass.tech` host for the migrated event slugs. V190 removes both the
+generated V159 URL check (`attending_artwork_shares_check`) and V189's named
+URL check before rewriting legacy BSL and CBWeek URLs, then installs the
+canonical URL check again. Dropping both is required because V159's inline
+cross-column check kept its generated name and continued rejecting URL updates
+after V189 dropped only the named constraint.
+
+V190 also clamps legacy expiries to no more than 90 days after creation. New
+share expiries are calculated by PostgreSQL with the creation timestamp so
+client clock skew cannot violate that table constraint. The migration is
+`db/migrations/V190__move_event_artwork_urls_to_core_app.sql`.
+
 ## Speaker directory status contract (V139)
 
 `public.bsl_speakers.directory_status` is an immutable generated text column
