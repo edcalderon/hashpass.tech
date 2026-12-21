@@ -364,7 +364,7 @@ function replaceTemplatePlaceholders(template: string, translations: any, assets
     
     // Replace variables within the translation value (use global replace)
     // Handle {appUrl}/status pattern first (more specific) - must be done before {appUrl}
-    const appUrl = assets.appUrl || 'https://bsl.hashpass.tech';
+    const appUrl = assets.appUrl || 'https://hashpass.tech';
     const statusUrl = `${appUrl}/status`;
     
     // Replace {appUrl}/status with full clickable link
@@ -974,7 +974,7 @@ export async function sendMeetingNotificationEmail(
     const participants = [details.requesterName, details.requesterTitle, details.requesterCompany, details.speakerName]
       .filter(Boolean).join(' · ');
     const row = (label: string, value?: unknown) => value ? `<tr><td style="width:34%;padding:10px 12px;color:#667085;font-size:14px;font-weight:700;vertical-align:top;border-bottom:1px solid #eaecf0">${escapeEmailHtml(label)}</td><td style="padding:10px 12px;color:#1d2939;font-size:14px;line-height:20px;vertical-align:top;border-bottom:1px solid #eaecf0">${escapeEmailHtml(value)}</td></tr>` : '';
-    const appUrl = details.appUrl || `https://bsl.hashpass.tech/events/${encodeURIComponent(details.eventId)}/networking/my-requests`;
+    const appUrl = details.appUrl || `https://hashpass.tech/events/${encodeURIComponent(details.eventId)}/networking/my-requests`;
     const eventBranding = getEventEmailBranding(details.eventId);
     const hasBslBranding = eventBranding.isBsl;
     const hashpassLogoUrl = getEmailAssetUrl('images/logo-full-hashpass-white-cyan.png');
@@ -1040,7 +1040,7 @@ export async function sendCriticalNotificationEmail(
     const hasBslBranding = eventBranding.isBsl;
     const hashpassLogoUrl = getEmailAssetUrl('images/logo-full-hashpass-white.png');
     const bslLogoUrl = eventBranding.logoAssetPath ? getEmailAssetUrl(eventBranding.logoAssetPath) : '';
-    const actionUrl = details.actionUrl || 'https://bsl.hashpass.tech/dashboard/notifications';
+    const actionUrl = details.actionUrl || 'https://hashpass.tech/dashboard/notifications';
     const actionLabel = details.actionLabel || labels.open;
     const supportEmail = process.env.NODEMAILER_FROM_SUPPORT || 'support@hashpass.tech';
     const bslBranding = hasBslBranding
@@ -1229,7 +1229,7 @@ export async function sendUserOnboardingEmail(
         screenshotExploreGifUrl,
         screenshotRequestMeetingGifUrl,
         screenshotNotificationsUrl,
-        appUrl: 'https://bsl.hashpass.tech'
+        appUrl: 'https://hashpass.tech'
       };
       
       // Replace placeholders with translations and assets
@@ -1538,7 +1538,7 @@ export async function sendSpeakerOnboardingEmail(
         screenshotNotificationsGifUrl,
         screenshotAcceptRequestUrl,
         screenshotScheduleViewUrl,
-        appUrl: 'https://bsl.hashpass.tech'
+        appUrl: 'https://hashpass.tech'
       };
       
       // Replace placeholders with translations and assets
@@ -1959,7 +1959,7 @@ export async function sendTroubleshootingEmail(
       const assets: Record<string, string> = {
         bslLogoUrl,
         hashpassLogoUrl,
-        appUrl: 'https://bsl.hashpass.tech',
+        appUrl: 'https://hashpass.tech',
         statusMessage: String(statusMessage || 'All systems operational'),
         statusTimestamp: String(statusTimestamp || new Date().toISOString()),
       };

@@ -32,7 +32,7 @@ describe('resolveNotificationIdentity', () => {
 
   it('pins identity resolution to the API-selected profile despite a conflicting Origin', async () => {
     const request = new Request('https://api.hashpass.tech/api/events/cbweek2026/agenda', {
-      headers: { origin: 'https://cbweek-dev.hashpass.tech' },
+      headers: { origin: 'https://dev.hashpass.tech' },
     });
     mockGetSupabaseProfileIdForRequest.mockReturnValue('core-production');
     mockGetSupabaseServerForRequest.mockReturnValue({});
@@ -84,8 +84,8 @@ describe('resolveNotificationIdentity', () => {
       data: { id: 'core-registry-id', provider_ids: { supabase: 'core-auth-id' } },
       error: null,
     });
-    const bslMaybeSingle = jest.fn().mockResolvedValue({
-      data: { id: 'bsl-registry-id', provider_ids: { supabase: 'bsl-auth-id' } },
+    const developmentMaybeSingle = jest.fn().mockResolvedValue({
+      data: { id: 'development-registry-id', provider_ids: { supabase: 'development-auth-id' } },
       error: null,
     });
     const makeSupabase = (maybeSingle: jest.Mock) => ({
@@ -93,8 +93,8 @@ describe('resolveNotificationIdentity', () => {
       from: () => ({ select: () => ({ eq: () => ({ maybeSingle }) }) }),
     });
     mockGetSupabaseServerForRequest.mockImplementation((_request, profileId) =>
-      profileId === 'bsl-development'
-        ? makeSupabase(bslMaybeSingle)
+      profileId === 'core-development'
+        ? makeSupabase(developmentMaybeSingle)
         : makeSupabase(coreMaybeSingle),
     );
     mockAuthenticateRequest.mockResolvedValue({
@@ -107,7 +107,7 @@ describe('resolveNotificationIdentity', () => {
     await expect(
       resolveNotificationIdentity(
         new Request('https://api.hashpass.tech/api/passes'),
-        'core-development',
+        'core-production',
       ),
     ).resolves.toEqual({
       supabaseUserId: 'core-auth-id',
@@ -116,16 +116,16 @@ describe('resolveNotificationIdentity', () => {
     });
     await expect(
       resolveNotificationIdentity(
-        new Request('https://bsl-dev.hashpass.tech/api/passes'),
-        'bsl-development',
+        new Request('https://api-dev.hashpass.tech/api/passes'),
+        'core-development',
       ),
     ).resolves.toEqual({
-      supabaseUserId: 'bsl-auth-id',
-      registryUserId: 'bsl-registry-id',
+      supabaseUserId: 'development-auth-id',
+      registryUserId: 'development-registry-id',
       email: 'shared@example.com',
     });
     expect(coreMaybeSingle).toHaveBeenCalledTimes(1);
-    expect(bslMaybeSingle).toHaveBeenCalledTimes(1);
+    expect(developmentMaybeSingle).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the real Supabase UUID and resolves the registry id when a bearer token is valid', async () => {

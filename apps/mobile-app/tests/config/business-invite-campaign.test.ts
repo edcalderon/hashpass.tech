@@ -60,7 +60,7 @@ describe("business invitation campaign migration", () => {
     for (const profile of [
       "core-development",
       "core-production",
-      "bsl-development",
+      "core-development",
     ]) {
       expect(profiles.profileGroups[profile] ?? []).toContain(
         "business-invite-campaigns",

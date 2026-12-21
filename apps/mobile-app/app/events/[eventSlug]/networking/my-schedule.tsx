@@ -1191,12 +1191,8 @@ const MySchedule = () => {
   // selected on screen) and localized to the viewer's current app language.
   //
   // The URLs are built against the *current* site origin, not a hardcoded
-  // domain: this app runs under multiple real domains (hashpass.tech,
-  // bsl.hashpass.tech for the BSL tenant) plus local/dev servers during
-  // testing, and a hardcoded "hashpass.tech" would generate a share link
-  // that resolves to the wrong tenant's site (or nothing, locally) whenever
-  // this runs anywhere else. On web, window.location.origin is ground
-  // truth for what site is actually running right now; native has no
+  // domain, so local/dev links stay on the environment that generated them.
+  // On web, window.location.origin is ground truth; native has no
   // window, so it falls back to the public production domain.
   const resolveShareOrigin = () => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {

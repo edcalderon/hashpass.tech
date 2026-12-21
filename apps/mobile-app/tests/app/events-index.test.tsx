@@ -1,9 +1,10 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { Modal, Platform, Pressable, Text, TextInput, TouchableOpacity } from 'react-native';
+import { Modal, Platform, Pressable, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { IconButton } from '@hashpass/ui/primitives';
 const mockPush = jest.fn(); const mockSetParams = jest.fn(); const mockRetryDatabaseSession = jest.fn(); let mockParams: any = {}; const mockSaveBookmarks = jest.fn(); let mockEvents: any[]; let mockLoggedIn = false; let mockAnimationLevel = 'none'; let mockHeroIndex = 0;
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+const mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => mockInsets }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, setParams: mockSetParams }), useLocalSearchParams: () => mockParams }));
 jest.mock('../../hooks/useTheme', () => ({ useTheme: () => ({ isDark: true, colors: { primary: '#22d3ee', divider: '#333', background: { default: '#111', paper: '#19191f' }, text: { primary: '#fff', secondary: '#aaa', disabled: '#777' }, warning: { dark: '#f59e0b' } } }) }));
 jest.mock('../../i18n/i18n', () => ({ useTranslation: () => ({ t: (_key: string, fallback: string) => fallback }) }));
@@ -48,7 +49,7 @@ const setViewport = (width: number, height = 768) => {
   jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width, height, scale: 1, fontScale: 1 });
 };
 const setPlatform = (os: string) => Object.defineProperty(Platform, 'OS', { configurable: true, value: os });
-beforeEach(() => { setViewport(1024); setPlatform('ios'); mockAnimationLevel = 'none'; mockHeroIndex = 0; mockPush.mockReset(); mockSetParams.mockReset(); mockRetryDatabaseSession.mockReset(); mockParams = {}; mockSaveBookmarks.mockReset(); mockLoggedIn = false; mockEvents = [
+beforeEach(() => { setViewport(1024); setPlatform('ios'); Object.assign(mockInsets, { top: 0, bottom: 0, left: 0, right: 0 }); mockAnimationLevel = 'none'; mockHeroIndex = 0; mockPush.mockReset(); mockSetParams.mockReset(); mockRetryDatabaseSession.mockReset(); mockParams = {}; mockSaveBookmarks.mockReset(); mockLoggedIn = false; mockEvents = [
   { id: 'main', title: 'Hidden shell', color: '#000' },
   { id: 'one', title: 'Colombia conference', color: '#f00', series: 'Series A', geo: { continent: 'South America', country: 'Colombia' }, routes: { home: '/events//one' }, eventDateString: '2026', eventStartDate: '2099-01-01', image: '/real-event.webp' },
   { id: 'two', title: 'Europe conference', color: '#0f0', series: 'Series B', geo: { continent: 'Europe', country: 'France' }, routes: { home: '/events/two' }, eventStartDate: '2099-02-01' },
@@ -67,6 +68,68 @@ it('renders the real Explorer and gates bookmarks and rooms with an in-place for
   press('Join the room for Colombia conference');
   expect(view.root.findByType('EmbeddedAuth' as any)).toBeDefined();
   expect(mockPush).not.toHaveBeenCalled();
+});
+it('applies the iOS safe-area insets around the Explorer page', async () => {
+  Object.assign(mockInsets, { top: 59, bottom: 34, left: 24, right: 24 });
+  setViewport(390, 844);
+  await act(async () => { view = create(<EventsScreen />); });
+
+  const page = view.root.findAllByType(View).find(node => {
+    const styles = Array.isArray(node.props.style) ? node.props.style : [node.props.style];
+    return styles.some(style =>
+      style?.paddingTop === 59 &&
+      style?.paddingBottom === 34 &&
+      style?.paddingLeft === 24 &&
+      style?.paddingRight === 24,
+    );
+  });
+
+  expect(page).toBeDefined();
+});
+it('keeps the phone summary metrics in one row inside a shared card', async () => {
+  mockLoggedIn = true;
+  setViewport(390);
+  await act(async () => { view = create(
+    <Explorer
+      events={[mockEvents[1], mockEvents[2]]}
+      selectedEvent={null}
+      onSelectEvent={() => {}}
+      onResetSelection={() => {}}
+      isLoggedIn
+      dbUserId="user-1"
+      isGlobalExplorer
+    />,
+  ); });
+
+  const summary = view.root.findByProps({ accessibilityLabel: 'Event and pass summary' });
+  const cards = summary.findAllByType(TouchableOpacity);
+  expect(cards).toHaveLength(4);
+  expect(cards.map(card => card.findAllByType(Text).length)).toEqual([2, 2, 2, 2]);
+  const wrapperStyles = Array.isArray(summary.props.style) ? summary.props.style : [summary.props.style];
+  expect(wrapperStyles.some((style: any) => style?.borderWidth === 1 && style?.overflow === 'hidden')).toBe(true);
+  expect(cards.map(card => card.props.style[1].flexBasis)).toEqual(['25%', '25%', '25%', '25%']);
+  expect(cards.map(card => card.props.style[1].borderBottomWidth)).toEqual([0, 0, 0, 0]);
+});
+it('keeps full summary details on tablet-sized Explorer layouts', async () => {
+  mockLoggedIn = true;
+  setViewport(768);
+  await act(async () => { view = create(
+    <Explorer
+      events={[mockEvents[1], mockEvents[2]]}
+      selectedEvent={null}
+      onSelectEvent={() => {}}
+      onResetSelection={() => {}}
+      isLoggedIn
+      dbUserId="user-1"
+      isGlobalExplorer
+    />,
+  ); });
+
+  const summary = view.root.findByProps({ accessibilityLabel: 'Event and pass summary' });
+  const cards = summary.findAllByType(TouchableOpacity);
+  expect(cards).toHaveLength(4);
+  expect(cards.map(card => card.findAllByType(Text).length)).toEqual([3, 3, 3, 3]);
+  expect(cards.map(card => card.props.style[1].flexBasis)).toEqual(['25%', '25%', '25%', '25%']);
 });
 it('keeps bookmark and room actions independent from card selection', async () => {
   const onSelectEvent = jest.fn();
@@ -242,7 +305,13 @@ it('retries the shared database session from the single reload control', async (
 it('renders one reload control and no scroll-to-top button', async () => {
   mockLoggedIn = true;
   await act(async () => { view = create(<EventsScreen />); });
-  expect(view.root.findAll((n) => n.props.testID === 'explorer-reload' && n.props.accessibilityLabel === 'Reload')).toHaveLength(1);
+  const reload = view.root.findAll((n) => n.props.testID === 'explorer-reload' && n.props.accessibilityLabel === 'Reload');
+  expect(reload).toHaveLength(1);
+  expect(
+    view.root
+      .findByProps({ testID: 'explorer-pass-header' })
+      .findAll((n) => n.props.testID === 'explorer-reload' && n.props.accessibilityLabel === 'Reload'),
+  ).toHaveLength(1);
   expect(view.root.findAll((n) => n.props.testID === 'explorer-reload-passes' || n.props.testID === 'explorer-reload-events')).toHaveLength(0);
   expect(view.root.findAll((n) => n.props.accessibilityLabel === 'Scroll to top')).toHaveLength(0);
 });
@@ -410,4 +479,24 @@ it('keeps guests on the Events filter tab when they pick Passes', async () => {
   act(() => passes.props.onPress());
   const events = tabs().find((n) => n.findAllByType(Text).some((t: any) => t.props.children === 'Events'))!;
   expect(events.props.accessibilityState.selected).toBe(true);
+});
+it('keeps filter and reload on the search row for guests', async () => {
+  setViewport(390, 844);
+  await act(async () => { view = create(<EventsScreen />); });
+  const filterButton = view.root.findByProps({ testID: 'explorer-filter' });
+  const reloadButton = view.root.findByProps({ testID: 'explorer-reload' });
+  expect(filterButton.parent).toBe(reloadButton.parent);
+});
+it('opens a safe-area side drawer with a close action', async () => {
+  mockLoggedIn = true;
+  setViewport(390, 844);
+  Object.assign(mockInsets, { top: 59, bottom: 34, left: 0, right: 0 });
+  await act(async () => { view = create(<EventsScreen />); });
+
+  press('Open filters');
+  const modal = view.root.findAllByType(Modal).find(item => item.props.visible)!;
+  expect(modal.props.animationType).toBe('fade');
+  expect(modal.props.statusBarTranslucent).toBe(true);
+  expect(modal.findAll(node => node.props?.entering !== undefined).length).toBeGreaterThan(0);
+  expect(modal.findAll(node => node.props?.accessibilityLabel === 'Close filters')).toHaveLength(2);
 });

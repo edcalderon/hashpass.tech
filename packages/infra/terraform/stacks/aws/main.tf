@@ -1,6 +1,5 @@
 locals {
   tech_zone_name          = "${trim(var.route53_zone_tech_name, ".")}."
-  lat_zone_name           = "${trim(var.route53_zone_lat_name, ".")}."
   club_zone_name          = "${trim(var.route53_zone_club_name, ".")}."
   site_custom_domain_name = trimspace(var.site_custom_domain_name)
   site_www_domain_name    = trimspace(var.site_www_domain_name)
@@ -40,26 +39,6 @@ locals {
     Project   = "hashpass"
   })
 
-  amplify_branch_settings = {
-    (var.amplify_prod_branch) = {
-      stage     = "PRODUCTION"
-      framework = "Expo-Web"
-    }
-    (var.amplify_dev_branch) = {
-      stage     = "DEVELOPMENT"
-      framework = "Expo-Web"
-    }
-  }
-}
-
-check "amplify_app_id_required" {
-  assert {
-    condition = (
-      (!var.create_amplify_domain_association && !var.manage_amplify_branches) ||
-      try(trimspace(var.amplify_app_id), "") != ""
-    )
-    error_message = "amplify_app_id must be set when create_amplify_domain_association or manage_amplify_branches is true."
-  }
 }
 
 check "site_cloudfront_inputs" {
@@ -71,11 +50,6 @@ check "site_cloudfront_inputs" {
 
 data "aws_route53_zone" "tech" {
   name         = local.tech_zone_name
-  private_zone = false
-}
-
-data "aws_route53_zone" "lat" {
-  name         = local.lat_zone_name
   private_zone = false
 }
 
@@ -283,29 +257,6 @@ resource "aws_route53_record" "site_additional_ipv6" {
   }
 }
 
-module "frontend_domain_association" {
-  count  = var.create_amplify_domain_association ? 1 : 0
-  source = "../../modules/aws_amplify_domain"
-  providers = {
-    aws = aws.amplify
-  }
-
-  app_id                = var.amplify_app_id
-  domain_name           = trim(var.route53_zone_lat_name, ".")
-  wait_for_verification = var.amplify_wait_for_verification
-
-  subdomains = [
-    {
-      branch_name = var.amplify_prod_branch
-      prefix      = "blockchainsummit"
-    },
-    {
-      branch_name = var.amplify_dev_branch
-      prefix      = "blockchainsummit-dev"
-    }
-  ]
-}
-
 resource "aws_route53_record" "github_pages_apex_a" {
   zone_id         = data.aws_route53_zone.club.zone_id
   name            = local.github_pages_domain
@@ -333,16 +284,4 @@ resource "aws_route53_record" "github_pages_aliases" {
   ttl             = 300
   records         = [local.github_pages_domain]
   allow_overwrite = true
-}
-
-resource "aws_amplify_branch" "frontend" {
-  for_each = var.manage_amplify_branches ? local.amplify_branch_settings : {}
-  provider = aws.amplify
-
-  app_id                = var.amplify_app_id
-  branch_name           = each.key
-  stage                 = each.value.stage
-  framework             = each.value.framework
-  enable_auto_build     = true
-  environment_variables = lookup(var.amplify_branch_environment_variables, each.key, {})
 }

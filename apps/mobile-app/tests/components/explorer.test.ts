@@ -132,12 +132,6 @@ describe("explorer rework behavior", () => {
         expect.objectContaining({
           id: "hashpass-partners-discovery",
           title: "Built with the people moving the ecosystem forward.",
-          media: {
-            type: "video",
-            url: "https://hashpass-production-event-media-952191196420-us-east-2.s3.us-east-2.amazonaws.com/events/hashpass-partners/branding/hashpass-partners-cover-v1.mp4",
-          },
-          fallbackImage:
-            "https://hashpass-production-event-media-952191196420-us-east-2.s3.us-east-2.amazonaws.com/events/hashpass-partners/branding/hashpass-partners-cover-v1.jpg",
         }),
       ]),
     );
@@ -256,11 +250,9 @@ describe("explorer rework behavior", () => {
     expect(beforeBogota[0]).toMatchObject({
       id: "hashpass-partners-discovery",
       eyebrow: "OFFICIAL PARTNERS",
-      media: {
-        type: "video",
-        url: "https://hashpass-production-event-media-952191196420-us-east-2.s3.us-east-2.amazonaws.com/events/hashpass-partners/branding/hashpass-partners-cover-v1.mp4",
-      },
     });
+    expect(beforeBogota[0]).not.toHaveProperty("media");
+    expect(beforeBogota[0]).not.toHaveProperty("fallbackImage");
 
     expect(
       getExplorerHeroSlides([

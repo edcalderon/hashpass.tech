@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ActionButton, SegmentedTabs, Surface } from '@hashpass/ui/primitives';
 import { useTheme } from '../../../hooks/useTheme';
 import { DASHBOARD_PAGE_MAX_WIDTH, DASHBOARD_PAGE_SIDE_PADDING, useDashboardPageLayout } from '../../../hooks/useDashboardPageLayout';
@@ -14,7 +14,6 @@ import WalletVaultFlow from '../../../components/wallet/WalletVaultFlow';
 import { walletEnrollmentClient } from '../../../lib/wallet/enrollment-client';
 import type { WalletEnrollment } from '../../../lib/wallet/enrollment.types';
 import WalletHelpDrawer, { WalletHelpButton } from '../../../components/wallet/WalletHelpDrawer';
-import ContactsScreen from '../../../components/contacts/ContactsScreen';
 import AuthenticatorFlow from '../../../components/security/AuthenticatorFlow';
 import PinFlow from '../../../components/security/PinFlow';
 import { useAuth } from '../../../hooks/useAuth';
@@ -27,6 +26,21 @@ import { Ionicons } from '../../../lib/vector-icons';
 import type { AuthenticatorCompletion, WalletSection as Section } from '../../../types/authenticator.types';
 
 export default function WalletScreen() {
+  const params = useLocalSearchParams<{
+    section?: string;
+    card?: string;
+    tab?: string;
+  }>();
+  if (params.section === 'contacts') {
+    return <Redirect href={{
+      pathname: '/(shared)/dashboard/contacts',
+      params: { card: params.card, tab: params.tab },
+    } as any} />;
+  }
+  return <WalletScreenContent />;
+}
+
+function WalletScreenContent() {
   // The guard must key on the registry id (dbUserId), the same identity the enrollment row's
   // scope.ownerId uses: proofs are stored per owner, and a guard keyed on the auth provider's
   // own id would have its proof cleared the moment the vault flow stores one under the
@@ -88,7 +102,7 @@ function WalletGate({ guard, signedIn }: { guard: ReturnType<typeof useWalletGua
   ]}>
     <View style={styles.heading}>
       <Text style={styles.eyebrow}>{t('overview.eyebrow', 'YOUR HASHPASS')}</Text>
-      <Text accessibilityRole="header" style={styles.title}>{t('overview.unifiedTitle', 'Wallet & Contacts')}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{t('overview.unifiedTitle', 'Wallet')}</Text>
     </View>
     {children}
   </ScrollView>;
@@ -172,13 +186,16 @@ function WalletContent({ pin, authenticatorEnabled, enrollmentState }: {
   const { topInset, bottomInset } = useDashboardPageLayout();
   const { t } = useTranslation('wallet');
   const router = useRouter();
-  const [section, setSection] = useState<Section>(params.section === 'contacts' ? 'contacts' : 'assets');
+  const [section, setSection] = useState<Section>(
+    params.section === 'passes' || params.section === 'rewards'
+      ? params.section
+      : 'assets',
+  );
   const [showSecurity, setShowSecurity] = useState(false);
   const [showAuthenticatorReminder, setShowAuthenticatorReminder] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
   const styles = getStyles(colors);
   const tabs: { id: Section; label: string }[] = [
-    { id: 'contacts', label: t('overview.contacts', 'Contacts') },
     { id: 'assets', label: t('overview.assets', 'Assets') },
     { id: 'rewards', label: t('overview.rewards', 'Rewards') },
     { id: 'passes', label: t('overview.passes', 'Event passes') },
@@ -186,16 +203,18 @@ function WalletContent({ pin, authenticatorEnabled, enrollmentState }: {
   const inviteCode = typeof params.inviteCode === 'string' ? params.inviteCode : undefined;
 
   useEffect(() => {
-    if (params.section === 'passes' || params.section === 'contacts') setSection(params.section);
+    if (params.section === 'passes' || params.section === 'rewards' || params.section === 'assets') {
+      setSection(params.section);
+    }
   }, [params.section]);
 
   return <View style={styles.page}>
-    <ScrollView style={section === 'contacts' ? { flexGrow: 0, flexShrink: 0 } : undefined} contentContainerStyle={[
+    <ScrollView contentContainerStyle={[
       styles.content, { paddingTop: topInset, paddingBottom: bottomInset },
     ]}>
     <View style={styles.heading}>
       <Text style={styles.eyebrow}>{t('overview.eyebrow', 'YOUR HASHPASS')}</Text>
-      <Text accessibilityRole="header" style={styles.title}>{t('overview.unifiedTitle', 'Wallet & Contacts')}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{t('overview.unifiedTitle', 'Wallet')}</Text>
     </View>
     <SegmentedTabs
       mode={isDark ? 'dark' : 'light'}
@@ -204,7 +223,7 @@ function WalletContent({ pin, authenticatorEnabled, enrollmentState }: {
       onChange={setSection}
       scrollable
       compact
-      accessibilityLabel={t('overview.unifiedTitle', 'Wallet & Contacts')}
+      accessibilityLabel={t('overview.unifiedTitle', 'Wallet')}
       accentColor={colors.primary}
       surfaceColor={colors.background.paper}
     />
@@ -286,7 +305,6 @@ function WalletContent({ pin, authenticatorEnabled, enrollmentState }: {
         </View>
       </DashboardNoticeCard>
     ) : null}
-    {section === 'contacts' && <ContactsScreen />}
     <WalletHelpButton onPress={() => setHelpOpen(true)} />
     <WalletHelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
   </View>;

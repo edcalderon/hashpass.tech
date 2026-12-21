@@ -16,7 +16,7 @@ Crea tu arte con tu nombre, tu perfil o una foto. Recuerda compartirlo en tus re
 Nos vemos en Bogotá,
 El equipo HASHPASS
 
-Crear mi imagen de asistencia: https://bsl.hashpass.tech/attending/bsl/?utm_source=hashpass&utm_medium=email&utm_campaign=bsl2026-attendance-invitation
+Crear mi imagen de asistencia: https://hashpass.tech/attending/bsl/?utm_source=hashpass&utm_medium=email&utm_campaign=bsl2026-attendance-invitation
 
 #BlockchainSummitLatam #BSLOnTour2026 #BSLColombia2026
 

@@ -41,16 +41,6 @@ const envValue = (name: string): string | undefined => {
       return process.env.EXPO_PUBLIC_SUPABASE_URL_DEV;
     case 'EXPO_PUBLIC_SUPABASE_URL_PROD':
       return process.env.EXPO_PUBLIC_SUPABASE_URL_PROD;
-    case 'EXPO_PUBLIC_SUPABASE_URL_BSL_DEV':
-      return process.env.EXPO_PUBLIC_SUPABASE_URL_BSL_DEV;
-    case 'EXPO_PUBLIC_SUPABASE_URL_BSL_PROD':
-      return process.env.EXPO_PUBLIC_SUPABASE_URL_BSL_PROD;
-    case 'EXPO_PUBLIC_BSL_SUPABASE_URL':
-      return process.env.EXPO_PUBLIC_BSL_SUPABASE_URL;
-    case 'EXPO_PUBLIC_BSL_SUPABASE_URL_DEV':
-      return process.env.EXPO_PUBLIC_BSL_SUPABASE_URL_DEV;
-    case 'EXPO_PUBLIC_BSL_SUPABASE_URL_PROD':
-      return process.env.EXPO_PUBLIC_BSL_SUPABASE_URL_PROD;
     case 'NEXT_PUBLIC_SUPABASE_URL':
       return process.env.NEXT_PUBLIC_SUPABASE_URL;
     case 'EXPO_PUBLIC_SUPABASE_KEY':
@@ -59,32 +49,12 @@ const envValue = (name: string): string | undefined => {
       return process.env.EXPO_PUBLIC_SUPABASE_KEY_DEV;
     case 'EXPO_PUBLIC_SUPABASE_KEY_PROD':
       return process.env.EXPO_PUBLIC_SUPABASE_KEY_PROD;
-    case 'EXPO_PUBLIC_SUPABASE_KEY_BSL_DEV':
-      return process.env.EXPO_PUBLIC_SUPABASE_KEY_BSL_DEV;
-    case 'EXPO_PUBLIC_SUPABASE_KEY_BSL_PROD':
-      return process.env.EXPO_PUBLIC_SUPABASE_KEY_BSL_PROD;
     case 'EXPO_PUBLIC_SUPABASE_ANON_KEY':
       return process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
     case 'EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV':
       return process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV;
     case 'EXPO_PUBLIC_SUPABASE_ANON_KEY_PROD':
       return process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY_PROD;
-    case 'EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_DEV':
-      return process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_DEV;
-    case 'EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_PROD':
-      return process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_PROD;
-    case 'EXPO_PUBLIC_BSL_SUPABASE_KEY':
-      return process.env.EXPO_PUBLIC_BSL_SUPABASE_KEY;
-    case 'EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV':
-      return process.env.EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV;
-    case 'EXPO_PUBLIC_BSL_SUPABASE_KEY_PROD':
-      return process.env.EXPO_PUBLIC_BSL_SUPABASE_KEY_PROD;
-    case 'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY':
-      return process.env.EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY;
-    case 'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_DEV':
-      return process.env.EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_DEV;
-    case 'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_PROD':
-      return process.env.EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_PROD;
     case 'NEXT_PUBLIC_SUPABASE_ANON_KEY':
       return process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     case 'EXPO_PUBLIC_DIRECTUS_URL':
@@ -112,28 +82,13 @@ const STATIC_ENV: Record<string, string | undefined> = {
   EXPO_PUBLIC_SUPABASE_URL: envValue('EXPO_PUBLIC_SUPABASE_URL'),
   EXPO_PUBLIC_SUPABASE_URL_DEV: envValue('EXPO_PUBLIC_SUPABASE_URL_DEV'),
   EXPO_PUBLIC_SUPABASE_URL_PROD: envValue('EXPO_PUBLIC_SUPABASE_URL_PROD'),
-  EXPO_PUBLIC_SUPABASE_URL_BSL_DEV: envValue('EXPO_PUBLIC_SUPABASE_URL_BSL_DEV'),
-  EXPO_PUBLIC_SUPABASE_URL_BSL_PROD: envValue('EXPO_PUBLIC_SUPABASE_URL_BSL_PROD'),
-  EXPO_PUBLIC_BSL_SUPABASE_URL: envValue('EXPO_PUBLIC_BSL_SUPABASE_URL'),
-  EXPO_PUBLIC_BSL_SUPABASE_URL_DEV: envValue('EXPO_PUBLIC_BSL_SUPABASE_URL_DEV'),
-  EXPO_PUBLIC_BSL_SUPABASE_URL_PROD: envValue('EXPO_PUBLIC_BSL_SUPABASE_URL_PROD'),
   NEXT_PUBLIC_SUPABASE_URL: envValue('NEXT_PUBLIC_SUPABASE_URL'),
   EXPO_PUBLIC_SUPABASE_KEY: envValue('EXPO_PUBLIC_SUPABASE_KEY'),
   EXPO_PUBLIC_SUPABASE_KEY_DEV: envValue('EXPO_PUBLIC_SUPABASE_KEY_DEV'),
   EXPO_PUBLIC_SUPABASE_KEY_PROD: envValue('EXPO_PUBLIC_SUPABASE_KEY_PROD'),
-  EXPO_PUBLIC_SUPABASE_KEY_BSL_DEV: envValue('EXPO_PUBLIC_SUPABASE_KEY_BSL_DEV'),
-  EXPO_PUBLIC_SUPABASE_KEY_BSL_PROD: envValue('EXPO_PUBLIC_SUPABASE_KEY_BSL_PROD'),
   EXPO_PUBLIC_SUPABASE_ANON_KEY: envValue('EXPO_PUBLIC_SUPABASE_ANON_KEY'),
   EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV: envValue('EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV'),
   EXPO_PUBLIC_SUPABASE_ANON_KEY_PROD: envValue('EXPO_PUBLIC_SUPABASE_ANON_KEY_PROD'),
-  EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_DEV: envValue('EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_DEV'),
-  EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_PROD: envValue('EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_PROD'),
-  EXPO_PUBLIC_BSL_SUPABASE_KEY: envValue('EXPO_PUBLIC_BSL_SUPABASE_KEY'),
-  EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV: envValue('EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV'),
-  EXPO_PUBLIC_BSL_SUPABASE_KEY_PROD: envValue('EXPO_PUBLIC_BSL_SUPABASE_KEY_PROD'),
-  EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY: envValue('EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY'),
-  EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_DEV: envValue('EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_DEV'),
-  EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_PROD: envValue('EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_PROD'),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: envValue('NEXT_PUBLIC_SUPABASE_ANON_KEY'),
   EXPO_PUBLIC_DIRECTUS_URL: envValue('EXPO_PUBLIC_DIRECTUS_URL'),
   DIRECTUS_URL: envValue('DIRECTUS_URL'),
@@ -252,14 +207,9 @@ const resolveProviderName = (hostname?: string | null): AuthProviderConfig['prov
 
 const resolveSupabaseCredentials = (hostname?: string | null) => {
   const resolvedHostname = resolveRuntimeHostname(hostname);
-  const tenant = ENV_CONFIG.getTenant(resolvedHostname);
   const supabaseProfile = firstEnv(['EXPO_PUBLIC_SUPABASE_PROFILE', 'SUPABASE_PROFILE']);
-  const isBslProfile = Boolean(supabaseProfile && /^bsl(?:-|$)/i.test(supabaseProfile));
-  const isBsl = tenant.supabaseProfile
-    ? /^bsl(?:-|$)/i.test(tenant.supabaseProfile)
-    : isBslProfile || tenant.slug !== 'main';
-  const isDevelopmentHost = tenant.supabaseProfile
-    ? /(?:development|dev)$/i.test(tenant.supabaseProfile)
+  const isDevelopmentHost = supabaseProfile
+    ? /(?:development|dev)$/i.test(supabaseProfile)
     : isDevelopmentHostname(resolvedHostname);
 
   const coreUrlEnv = isDevelopmentHost
@@ -294,66 +244,8 @@ const resolveSupabaseCredentials = (hostname?: string | null) => {
         'EXPO_PUBLIC_SUPABASE_KEY_DEV',
         'EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV',
       ];
-  const bslUrlEnv = isDevelopmentHost
-    ? [
-        'EXPO_PUBLIC_BSL_SUPABASE_URL_DEV',
-        'EXPO_PUBLIC_SUPABASE_URL_BSL_DEV',
-        'EXPO_PUBLIC_BSL_SUPABASE_URL',
-        'EXPO_PUBLIC_SUPABASE_URL_DEV',
-        'EXPO_PUBLIC_SUPABASE_URL',
-        'NEXT_PUBLIC_SUPABASE_URL',
-        'EXPO_PUBLIC_BSL_SUPABASE_URL_PROD',
-        'EXPO_PUBLIC_SUPABASE_URL_BSL_PROD',
-      ]
-    : [
-        'EXPO_PUBLIC_BSL_SUPABASE_URL_PROD',
-        'EXPO_PUBLIC_SUPABASE_URL_BSL_PROD',
-        'EXPO_PUBLIC_BSL_SUPABASE_URL',
-        'EXPO_PUBLIC_SUPABASE_URL_PROD',
-        'EXPO_PUBLIC_SUPABASE_URL',
-        'NEXT_PUBLIC_SUPABASE_URL',
-        'EXPO_PUBLIC_BSL_SUPABASE_URL_DEV',
-        'EXPO_PUBLIC_SUPABASE_URL_BSL_DEV',
-      ];
-  const bslKeyEnv = isDevelopmentHost
-    ? [
-        'EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV',
-        'EXPO_PUBLIC_SUPABASE_KEY_BSL_DEV',
-        'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_DEV',
-        'EXPO_PUBLIC_BSL_SUPABASE_KEY',
-        'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY',
-        'EXPO_PUBLIC_SUPABASE_KEY_DEV',
-        'EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV',
-        'EXPO_PUBLIC_SUPABASE_KEY',
-        'EXPO_PUBLIC_SUPABASE_ANON_KEY',
-        'NEXT_PUBLIC_SUPABASE_ANON_KEY',
-        'EXPO_PUBLIC_BSL_SUPABASE_KEY_PROD',
-        'EXPO_PUBLIC_SUPABASE_KEY_BSL_PROD',
-        'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_PROD',
-      ]
-    : [
-        'EXPO_PUBLIC_BSL_SUPABASE_KEY_PROD',
-        'EXPO_PUBLIC_SUPABASE_KEY_BSL_PROD',
-        'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_PROD',
-        'EXPO_PUBLIC_BSL_SUPABASE_KEY',
-        'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY',
-        'EXPO_PUBLIC_SUPABASE_KEY_PROD',
-        'EXPO_PUBLIC_SUPABASE_ANON_KEY_PROD',
-        'EXPO_PUBLIC_SUPABASE_KEY',
-        'EXPO_PUBLIC_SUPABASE_ANON_KEY',
-        'NEXT_PUBLIC_SUPABASE_ANON_KEY',
-        'EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV',
-        'EXPO_PUBLIC_SUPABASE_KEY_BSL_DEV',
-        'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_DEV',
-      ];
-
-  const url = isBsl
-    ? firstEnv(bslUrlEnv)
-    : firstEnv(coreUrlEnv);
-
-  const anonKey = isBsl
-    ? firstEnv(bslKeyEnv)
-    : firstEnv(coreKeyEnv);
+  const url = firstEnv(coreUrlEnv);
+  const anonKey = firstEnv(coreKeyEnv);
 
   return { url: url || '', anonKey: anonKey || '' };
 };

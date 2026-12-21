@@ -1,3 +1,19 @@
+## [1.9.245](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.244...v1.9.245) (2026-12-21)
+### Released
+- Version 1.9.245 release
+
+### Release scope
+- Compared with: `v1.9.244` (the previous global release tag)
+
+### Affected products & packages
+- Club web
+- Mobile app
+- QR links API
+- Auth
+- Infrastructure
+- Documentation
+- Release tooling
+
 ## [1.9.244](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.241...v1.9.244) (2026-12-20)
 
 

@@ -4,11 +4,6 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "amplify_region" {
-  description = "AWS region for Amplify frontend app and domain association (defaults to aws_region)"
-  type        = string
-  default     = null
-}
 variable "name_prefix" {
   description = "Prefix used for resource names"
   type        = string
@@ -19,12 +14,6 @@ variable "route53_zone_tech_name" {
   description = "Route53 hosted zone name for API domains"
   type        = string
   default     = "hashpass.tech"
-}
-
-variable "route53_zone_lat_name" {
-  description = "Route53 hosted zone name for frontend domains"
-  type        = string
-  default     = "hashpass.lat"
 }
 
 variable "route53_zone_club_name" {
@@ -126,64 +115,15 @@ variable "api_cors_origins" {
   default = {
     dev = [
       "http://localhost:8081",
-      "https://dev.hashpass.tech",
-      "https://bsl-dev.hashpass.tech",
-      "https://bsl.hashpass.tech",
-      "https://blockchainsummit-dev.hashpass.lat",
-      "https://blockchainsummit.hashpass.lat"
+      "https://dev.hashpass.tech"
     ]
     prod = [
       "https://hashpass.tech",
-      "https://www.hashpass.tech",
-      "https://bsl.hashpass.tech",
-      "https://bsl-dev.hashpass.tech",
-      "https://blockchainsummit.hashpass.lat",
-      "https://blockchainsummit-dev.hashpass.lat"
+      "https://www.hashpass.tech"
     ]
   }
 }
 
-variable "create_amplify_domain_association" {
-  description = "Whether to attach hashpass.lat subdomains to an existing Amplify app"
-  type        = bool
-  default     = false
-}
-
-variable "amplify_app_id" {
-  description = "Amplify app ID (required when create_amplify_domain_association=true)"
-  type        = string
-  default     = null
-}
-
-variable "amplify_dev_branch" {
-  description = "Amplify branch for development frontend"
-  type        = string
-  default     = "develop"
-}
-
-variable "amplify_prod_branch" {
-  description = "Amplify branch for production frontend"
-  type        = string
-  default     = "main"
-}
-
-variable "amplify_wait_for_verification" {
-  description = "Wait for Amplify domain verification during apply"
-  type        = bool
-  default     = false
-}
-
-variable "manage_amplify_branches" {
-  description = "Whether Terraform should manage Amplify branches for the frontend app"
-  type        = bool
-  default     = false
-}
-
-variable "amplify_branch_environment_variables" {
-  description = "Environment variables keyed by Amplify branch name"
-  type        = map(map(string))
-  default     = {}
-}
 variable "tags" {
   description = "Tags applied to AWS resources"
   type        = map(string)

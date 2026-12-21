@@ -18,8 +18,8 @@ This is the current source of truth for the environment variables used by the HA
 - `EXPO_PUBLIC_SUPABASE_KEY` is the canonical public anon key.
 - `EXPO_PUBLIC_SUPABASE_ANON_KEY` is a compatibility alias and is written by the env sync scripts.
 - The same pattern applies to `_DEV` and `_PROD` overrides.
-- **Which physical Supabase project each of these actually resolves to (core vs BSL, dev vs prod) is not obvious from the variable name alone** -- see [supabase-project-map.md](../supabase-project-map.md) for the authoritative project-ref table and the exact env-var priority chain each of the four auth profiles (`core-development`/`core-production`/`bsl-development`/`bsl-production`) checks. Read that before changing any Supabase-related `.env` value.
-- BSL tenant-specific runtime helpers also accept `EXPO_PUBLIC_BSL_SUPABASE_*` aliases when those are present.
+- See [supabase-project-map.md](../supabase-project-map.md) for the authoritative core-only project map and profile priority chains. Retired BSL web hosts are not build targets. Legacy BSL profile IDs resolve to core profiles and do not select a separate database.
+- BSL-prefixed Supabase variables are removed from local and deployed environment configuration. Env sync and API deployment cleanup remove stale aliases.
 
 ## Main Production
 
@@ -78,43 +78,15 @@ HASHPASS_DOCS_URL=https://hashpass.club
 HASHPASS_DOCS_BASE_URL=/documentation/
 ```
 
-## BSL Event Production
+## Retired BSL hosting variables
 
-BSL event tenants use Better Auth and share the API-hosted auth endpoint.
-
-```bash
-EXPO_PUBLIC_BETTER_AUTH_URL=<BETTER_AUTH_URL>
-EXPO_PUBLIC_BETTER_AUTH_BASE_PATH=/api/auth
-BETTER_AUTH_URL=<BETTER_AUTH_URL>
-BETTER_AUTH_BASE_PATH=/api/auth
-```
-
-Required BSL auth values:
-
-- `BETTER_AUTH_SECRET`
-- `BETTER_AUTH_DATABASE_URL`
-- `BSL_BETTER_AUTH_DATABASE_URL` as the legacy alias
-- `BETTER_AUTH_GOOGLE_CLIENT_ID`
-- `BETTER_AUTH_GOOGLE_CLIENT_SECRET`
-- `BETTER_AUTH_TRUSTED_ORIGINS`
-
-BSL production Supabase values are retired. `bsl.hashpass.tech` uses the core
-production values (`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_KEY`,
-`SUPABASE_SERVICE_ROLE_KEY_PROD`, `SUPABASE_DB_URL_PROD`) since the 2026-10-21
-consolidation; the `bsl-production` GitHub environment's
-`STATIC_SITE_PUBLIC_BUILD_ENV` carries core's public URL and key. The
-production API Lambda gets its database URL from the
-`API_LAMBDA_DATABASE_URL_PROD` repository secret, which `deploy-api-lambda.sh`
-writes to `BETTER_AUTH_DATABASE_URL` (the only DB-URL variable on the Lambda
-since the 2026-10-22 env-budget cleanup -- see
-[decisions/lambda-env-var-budget.md](../decisions/lambda-env-var-budget.md)),
-and `API_LAMBDA_REMOVE_RETIRED_ENV=true` removes the old BSL keys and the
-duplicate `DATABASE_URL`/`SUPABASE_DB_URL` copies.
-`BSL_SUPABASE_DB_URL_PROD` remains in a local `.env` only to read the backup.
-The `*_DEV` BSL values are unchanged.
-- The live pipeline projects are `bsl-hashpass-dev-build` and `bsl-hashpass-prod-build`. Dev uses the hybrid static-site buildspec (`packages/tools/buildspecs/bsl-static-site-codebuild.yml`); prod uses `packages/tools/buildspecs/infra-deploy.yml` (SST deploy) -- see `provision-infra-pipelines.sh` for how each project's buildspec is selected.
-
-The sync scripts also keep the public Supabase key aliases aligned for BSL browser helpers.
+BSL web hosting and its dedicated build environment were retired on
+2026-12-20. Do not add BSL-specific values to site build jobs, API deployment
+jobs, or CORS allowlists. Core production and development use their normal
+`*_PROD` and `*_DEV` values. Only the core development and production profiles are active. Historical BSL
+event records remain in those databases, and the former BSL production project
+is retained as a frozen backup. Env sync and API deploy scripts remove legacy
+BSL aliases from runtime configuration.
 
 ## Development
 
@@ -128,7 +100,7 @@ EXPO_PUBLIC_DIRECTUS_URL=<LOCAL_DIRECTUS_URL>
 EXPO_PUBLIC_API_BASE_URL=<LOCAL_API_BASE_URL>
 ```
 
-For event development, the env propagation scripts derive the Better Auth URL from the development API base and keep the BSL aliases in sync.
+For event development, the env propagation scripts derive the Better Auth URL from the development API base and use the core development profile.
 
 ## Sync Commands
 
@@ -147,5 +119,5 @@ bash packages/tools/scripts/util/setup-parameters.sh sync production
 
 - If the browser bundle looks like it lost public env values, verify `window.__HASHPASS_RUNTIME__` is being injected by the exported app shell.
 - If Supabase login fails, confirm both `EXPO_PUBLIC_SUPABASE_KEY` and any required alias are aligned for the target environment.
-- If BSL login fails, verify the `/hashpass/[env]/bsl/better-auth/` SSM subtree exists and that the derived `BETTER_AUTH_URL` matches the API host.
+- If Better Auth login fails, verify the deployed `BETTER_AUTH_URL` matches the API host.
 - If AWS sync drops an expected value, check the relevant `_DEV` or `_PROD` override in the root `.env`.

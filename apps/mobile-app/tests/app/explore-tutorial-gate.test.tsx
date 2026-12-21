@@ -269,7 +269,7 @@ describe("ExploreScreen disabled tutorial gate", () => {
     });
   });
 
-  it("shows the world event count and date sort metadata", async () => {
+  it("shows the world event count and accessible filter control", async () => {
     const { React, TestRenderer, ExploreScreen } = loadExploreScreen([
       {
         id: "chile2026",
@@ -287,7 +287,8 @@ describe("ExploreScreen disabled tutorial gate", () => {
     const rendered = JSON.stringify(renderer!.toJSON());
     expect(rendered).toContain("Showing");
     expect(rendered).toContain("the world");
-    expect(rendered).toMatch(/Sorted by date/i);
+    expect(rendered).toContain("Open filters");
+    expect(rendered).not.toMatch(/Sorted by date/i);
 
     await TestRenderer.act(async () => {
       renderer!.unmount();

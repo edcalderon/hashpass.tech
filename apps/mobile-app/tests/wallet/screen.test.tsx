@@ -6,7 +6,12 @@ jest.mock('../../components/security/AuthenticatorFlow', () => ({ __esModule: tr
 jest.mock('../../components/contacts/ContactsScreen', () => ({ __esModule: true, default: 'ContactsScreen' }));
 jest.mock('../../lib/vector-icons', () => ({ Ionicons: 'Ionicons', MaterialIcons: 'MaterialIcons' }));
 const mockRouterPush = jest.fn();
-jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({}), useRouter: () => ({ push: (path: string) => mockRouterPush(path) }) }));
+let mockWalletParams: { section?: string; card?: string; tab?: string } = {};
+jest.mock('expo-router', () => ({
+  Redirect: 'Redirect',
+  useLocalSearchParams: () => mockWalletParams,
+  useRouter: () => ({ push: (path: string) => mockRouterPush(path) }),
+}));
 const mockAuthenticatorStatus = jest.fn((_request?: unknown) => Promise.resolve({ enabled: false }));
 jest.mock('../../lib/authenticator-client', () => ({ authenticatorStatus: () => mockAuthenticatorStatus() }));
 let mockDark = false;
@@ -53,12 +58,25 @@ jest.mock('../../components/security/PinFlow', () => 'PinFlow');
 import Wallet from '../../app/(shared)/dashboard/wallet';
 
 beforeEach(() => {
+  mockWalletParams = {};
   mockPhase = 'unlocked';
   mockRouterPush.mockReset();
   mockPinDone.mockClear();
   mockEnrollmentLoad.mockClear();
   mockAuthenticatorStatus.mockResolvedValue({ enabled: false });
   mockEnrollmentLoad.mockResolvedValue({ state: 'registered', setupEnabled: true, scope: { ownerId: 'reg-1', walletId: 'w1' } });
+});
+
+it('routes legacy Wallet Contacts links to the standalone Contacts screen', () => {
+  mockWalletParams = { section: 'contacts', card: 'card-1', tab: 'messages' };
+  let view!: ReactTestRenderer;
+  act(() => { view = create(<Wallet />); });
+  expect(view.root.findByType('Redirect' as any).props.href).toEqual({
+    pathname: '/(shared)/dashboard/contacts',
+    params: { card: 'card-1', tab: 'messages' },
+  });
+  expect(mockEnrollmentLoad).not.toHaveBeenCalled();
+  act(() => view.unmount());
 });
 
 it('explains setup availability, expands security, and navigates to genuine pass/reward surfaces', async () => {
@@ -87,10 +105,10 @@ it('explains setup availability, expands security, and navigates to genuine pass
   expect(securityButton().props.accessibilityState.expanded).toBe(true);
   expect(JSON.stringify(view.toJSON())).toContain('never enter its recovery phrase here');
   const tabs = () => view.root.findAllByType(Pressable).filter(node => node.props.accessibilityRole === 'tab');
-  act(() => tabs()[2].props.onPress());
+  act(() => tabs()[1].props.onPress());
   expect(view.root.findAllByType('Rewards' as any)).toHaveLength(1);
-  expect(tabs()[2].props.accessibilityState.selected).toBe(true);
-  act(() => tabs()[3].props.onPress());
+  expect(tabs()[1].props.accessibilityState.selected).toBe(true);
+  act(() => tabs()[2].props.onPress());
   expect(view.root.findByType('PassesDisplay' as any).props.mode).toBe('dashboard');
   expect(view.root.findAllByType('Rewards' as any)).toHaveLength(0);
   act(() => view.unmount());

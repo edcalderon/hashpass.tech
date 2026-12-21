@@ -1,36 +1,29 @@
-# HASHPASS Infra
+# HASHPASS infrastructure
 
-This workspace package now owns the live AWS/GCP delivery surfaces for the monorepo:
+This package contains the remaining infrastructure tooling for the monorepo.
+The BSL and CBWeek event-site environments were retired on 2026-12-20. Their
+DNS routes, website delivery, and deployment paths are removed; retained site
+objects are private archival data.
 
-- the production-account CloudFront front door, Route 53 zones, static site origin, and API stack
-- the BSL SST delivery path for `bsl.hashpass.tech` and `bsl-dev.hashpass.tech`
-- the GitHub Pages artifact and DNS aliases for `hashpass.club` and `hashpass.club/documentation`
-- the mobile Android self-hosted runner stack for `hashpass-mobile-release`
-- the isolated target-account Android runner stack for `hashpass-mobile-release-target`
+## Active paths
 
-The dev and deploy scripts call the SST CLI directly for the BSL path, while the club Pages build uses this package as the static artifact source and GitHub Actions handles publication. `doctor` wraps the upstream `@lsts_tech/infra` readiness checks.
-
-Set `HASHPASS_INFRA_TARGET=club-docs` only if you need to inspect the archived SST club front-door target. The active club site is the GitHub Pages artifact assembled from `apps/web-app` and `apps/docs`.
-
-## What it deploys
-
-- `bsl.hashpass.tech` for production
-- `bsl-dev.hashpass.tech` for development
-- `packages/infra/terraform/stacks/hashpass-dns` as the production-account hosted zone layer, with `dev.hashpass.tech` living inside the parent `hashpass.tech` zone
-- `packages/infra/terraform/stacks/hashpass-api-target` as the target-account API Gateway + Lambda layer for `api.hashpass.tech` and `api-dev.hashpass.tech`
-- `packages/infra/terraform/stacks/hashpass-web` as the production-account `hashpass.tech` and `dev.hashpass.tech` CodePipeline + EC2 worker stack
-- `hashpass.club` as the canonical club site, with `club.hashpass.tech` and `docs.hashpass.tech` as DNS aliases
-- `apps/web-app` and `apps/docs` assembled into a single combined static artifact for GitHub Pages
-- `packages/infra/terraform/stacks/mobile-release-target` as the real, active AWS EC2 GitHub Actions runner for mobile Android builds (account `<target-account-id>`), including its managed public VPC when the account has no default network
-- `packages/infra/terraform/stacks/mobile-release-legacy-source-account` as a deprecated, pre-migration stack tracking the old source account (`<source-account-id>`) — do not apply; see its README
+- `packages/infra/terraform/stacks/hashpass-web` manages the core static-site
+  delivery resources.
+- `packages/infra/terraform/stacks/hashpass-api-target` manages the core API
+  infrastructure. API and database deployment is coordinated by
+  `.github/workflows/infra-deploy.yml`.
+- `packages/infra/terraform/stacks/hashpass-links-api` manages the shared
+  links API.
+- `packages/infra/terraform/stacks/mobile-release-target` manages the active
+  Android release runner.
+- `deploy:club-docs:prod` is the remaining SST deployment command.
 
 ## Commands
 
 ```bash
-pnpm --filter @hashpass/infra run dev
-pnpm --filter @hashpass/infra run deploy:dev
-pnpm --filter @hashpass/infra run deploy:prod
-pnpm --filter @hashpass/infra run deploy:club-docs:prod # legacy AWS path
+pnpm --filter @hashpass/infra run build
+pnpm --filter @hashpass/infra run build:club-docs-site
+pnpm --filter @hashpass/infra run deploy:club-docs:prod
 pnpm --filter @hashpass/infra run doctor
 pnpm run infra:hashpass-web:plan
 pnpm run infra:hashpass-web:apply
@@ -38,44 +31,10 @@ pnpm run infra:mobile-release:plan
 pnpm run infra:mobile-release:apply
 ```
 
-## CI/CD
+Do not recreate BSL or CBWeek hosting from historical SST or Terraform files.
+The `bsl-target` stack is a retirement guard that keeps its two archival site
+buckets private and protected from accidental deletion. It does not provision
+an application or deployment environment.
 
-GitHub Actions can deploy the package with AWS OIDC. The workflows target:
-
-- `.github/workflows/infra-deploy.yml` for the BSL target:
-  - `develop` -> `dev`
-  - `main` -> `production`
-- `.github/workflows/deploy-club-docs.yml` for the club Pages site:
-  - push tag `club-v*`
-  - pushes that touch the club/docs source tree
-  - publishes the combined static artifact to GitHub Pages
-
-Before the first run, bootstrap a role with:
-
-```bash
-REPO=<org>/<repo> ./packages/tools/scripts/setup-infra-role.sh
-```
-
-The BSL site build uses `expo export -p web` with the Expo web output set to
-`static`, so SST only uploads the client bundle and does not spend time
-building the API route server tree. The CodeBuild projects are seeded with the
-public Supabase variables from the root `.env` so the export can bundle the
-client correctly. The live BSL projects use `packages/tools/buildspecs/infra-deploy.yml`
-as their CodeBuild buildspec. The active CodeBuild path sets `CI=1` before
-dependency installation so Husky `prepare` hooks do not run against source
-archives that do not contain `.git` metadata. Since 2026-10-21 production BSL
-uses the **core** production Supabase project, so its builds take the core
-`*_PROD` variables (`SUPABASE_DB_URL_PROD` and friends); the `BSL_*_PROD` names
-below are retired and must not be set to the old BSL project. Development BSL
-still uses the BSL-specific variables:
-
-- `EXPO_PUBLIC_BSL_SUPABASE_URL_DEV`
-- `EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV`
-- `BSL_SUPABASE_SERVICE_ROLE_KEY_DEV`
-- `BSL_SUPABASE_DB_URL_DEV`
-
-The generic `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` remain as
-fallbacks for local development and older CI jobs, but the BSL aliases are now
-preferred when they are present in the environment.
-
-See [apps/docs/docs/infra/INFRA_NAMING_GUIDE.md](../../apps/docs/docs/infra/INFRA_NAMING_GUIDE.md) for the resource naming convention used by the BSL infra track.
+For live domains, deployment triggers, and account boundaries, see
+[`apps/docs/docs/infra/DEPLOYMENT_MAP.md`](../../apps/docs/docs/infra/DEPLOYMENT_MAP.md).

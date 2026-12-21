@@ -85,14 +85,14 @@ describe("/api/pass-ticket-claims", () => {
 
   it("selects the event profile from the API host for an unscoped claims list", async () => {
     const request = new Request("https://api-dev.hashpass.tech/api/pass-ticket-claims", {
-      headers: { origin: "https://cbweek2026.hashpass.tech" },
+      headers: { origin: "https://hashpass.tech" },
     });
     mockFrom.mockReturnValueOnce(chain({ data: [] }));
 
     await load().GET(request);
 
-    expect(mockResolveIdentity).toHaveBeenCalledWith(request, "bsl-development");
-    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "bsl-development");
+    expect(mockResolveIdentity).toHaveBeenCalledWith(request, "core-development");
+    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "core-development");
   });
 
   it("returns an empty list for null data and 503 on error", async () => {
@@ -283,13 +283,13 @@ describe("/api/admin/pass-ticket-claims", () => {
 
   it("uses the API host profile for the unscoped review queue, not Origin", async () => {
     const request = new Request("https://api-dev.hashpass.tech/api/admin/pass-ticket-claims", {
-      headers: { origin: "https://cbweek2026.hashpass.tech" },
+      headers: { origin: "https://hashpass.tech" },
     });
     mockFrom.mockReturnValueOnce(chain({ data: [] }));
 
     await load().GET(request);
 
-    expect(mockAuthorizeAdmin).toHaveBeenCalledWith(request, "bsl-development");
+    expect(mockAuthorizeAdmin).toHaveBeenCalledWith(request, "core-development");
   });
 
   it("returns the authorization response for non-admins", async () => {

@@ -97,7 +97,10 @@ describe("useAutoAdvanceProgress", () => {
   });
 
   it("advances to a different slide and restarts its timing on tap", () => {
-    const renderer = renderHook({ count: 3, durationMs: () => 5000 });
+    const renderer = renderHook({
+      count: 3,
+      durationMs: (index) => [3000, 5000, 7000][index],
+    });
     mockWithTiming.mockClear();
 
     act(() => {
@@ -106,6 +109,11 @@ describe("useAutoAdvanceProgress", () => {
 
     expect(latest?.activeIndex).toBe(2);
     expect(mockWithTiming).toHaveBeenCalledTimes(1);
+    expect(mockWithTiming).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ duration: 7000 }),
+      expect.any(Function),
+    );
     act(() => {
       renderer.unmount();
     });

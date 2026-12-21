@@ -60,31 +60,31 @@ async function sendSupportEmail() {
   <div style="background-color: #f8f9fa; padding: 30px; border-radius: 10px;">
     <h1 style="color: #667eea; margin-top: 0;">⚠️</h1>
     <h2 style="color: #333; font-size: 18px; margin-top: 20px;">Tu guía para comenzar en Blockchain Summit Latam 2025</h2>
-    
+
     <p style="margin-top: 30px;">Hola! 👋</p>
-    
+
     <p>El equipo de HashPass quiere ofrecerte una sincera disculpa por los inconvenientes que pudiste haber experimentado al intentar ingresar a la aplicación. 🙏</p>
-    
+
     <p>Detectamos un error con nuestro proveedor de envío de correos que impedía recibir los códigos de acceso (OTP).</p>
-    
+
     <p>El problema ya fue completamente solucionado por nuestro equipo, y ahora puedes ingresar sin inconvenientes al siguiente enlace:</p>
-    
+
     <p style="margin-top: 30px; text-align: center;">
-      <a href="https://bsl2025.hashpass.tech/auth" 
+      <a href="https://hashpass.tech/auth"
          style="background-color: #667eea; color: white; padding: 15px 30px; text-decoration: none; border-radius: 5px; display: inline-block; font-weight: bold;">
         👉 Acceder
       </a>
     </p>
     <p style="margin-top: 10px; text-align: center;">
-      <a href="https://bsl2025.hashpass.tech/auth" 
+      <a href="https://hashpass.tech/auth"
          style="color: #667eea; text-decoration: none; font-size: 14px;">
         bsl2025.hashpass.tech
       </a>
     </p>
-    
+
     <div style="margin-top: 40px; border-top: 2px solid #e0e0e0; padding-top: 30px;">
       <h3 style="color: #333; font-size: 20px; margin-bottom: 20px;">Guía de uso paso a paso</h3>
-      
+
       <div style="background-color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #667eea;">
         <h4 style="color: #667eea; margin-top: 0; font-size: 18px;">1️⃣ Inicia sesión en tu cuenta</h4>
         <p style="margin-top: 10px; font-weight: bold; color: #555;">Cómo hacerlo:</p>
@@ -98,7 +98,7 @@ async function sendSupportEmail() {
           ⚠️ Si no ves el correo, revisa las carpetas de Spam o Promociones.
         </p>
       </div>
-      
+
       <div style="background-color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #667eea;">
         <h4 style="color: #667eea; margin-top: 0; font-size: 18px;">2️⃣ Explora speakers y eventos</h4>
         <p style="margin-top: 10px; color: #555;">Una vez dentro, podrás descubrir todo lo que ofrece el Blockchain Summit Latam 2025:</p>
@@ -108,7 +108,7 @@ async function sendSupportEmail() {
           <li>Consulta sus perfiles, temas y disponibilidad</li>
         </ul>
       </div>
-      
+
       <div style="background-color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #667eea;">
         <h4 style="color: #667eea; margin-top: 0; font-size: 18px;">3️⃣ Envía solicitudes de reunión</h4>
         <p style="margin-top: 10px; color: #555;">¿Quieres conectar con un speaker o empresa? Así de fácil:</p>
@@ -120,7 +120,7 @@ async function sendSupportEmail() {
           <li>Envía la solicitud y espera la confirmación 🚀</li>
         </ul>
       </div>
-      
+
       <div style="background-color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #667eea;">
         <h4 style="color: #667eea; margin-top: 0; font-size: 18px;">4️⃣ Revisa tus solicitudes</h4>
         <p style="margin-top: 10px; color: #555;">Puedes hacer seguimiento en la sección Notificaciones:</p>
@@ -129,7 +129,7 @@ async function sendSupportEmail() {
           <li>Recibir actualizaciones en tiempo real cuando respondan</li>
         </ul>
       </div>
-      
+
       <div style="background-color: #e8f4f8; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
         <h4 style="color: #333; margin-top: 0; font-size: 18px;">💡 Consejos útiles</h4>
         <ul style="margin-top: 10px; padding-left: 20px; color: #555;">
@@ -139,7 +139,7 @@ async function sendSupportEmail() {
           <li>🔍 Usa la barra de búsqueda para encontrar speakers por tema o empresa</li>
         </ul>
       </div>
-      
+
       <div style="background-color: #fff3cd; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
         <h4 style="color: #856404; margin-top: 0; font-size: 18px;">🔧 Si tienes problemas para cargar la app web</h4>
         <p style="margin-top: 10px; color: #856404;">Si la página no carga correctamente:</p>
@@ -154,14 +154,14 @@ async function sendSupportEmail() {
           <li>O abre la página en una ventana de incógnito</li>
         </ul>
       </div>
-      
+
       <div style="background-color: #fff3cd; padding: 20px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #ff9500;">
         <h4 style="color: #856404; margin-top: 0; font-size: 18px;">⚠️ Importante para Ponentes</h4>
         <p style="margin-top: 10px; color: #856404;">
           Si eres ponente y no tienes el estatus de ponente y/o acceso VIP mostrado en tu sección de pases en HashPass, por favor contacta a soporte o envía un correo con tu correo actual para configurar correctamente tus credenciales y permitirte aceptar solicitudes de reunión.
         </p>
       </div>
-      
+
       <div style="background-color: #d1ecf1; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
         <h4 style="color: #0c5460; margin-top: 0; font-size: 18px;">🧩 ¿Necesitas ayuda?</h4>
         <p style="margin-top: 10px; color: #0c5460;">Nuestro equipo está disponible para apoyarte:</p>
@@ -171,11 +171,11 @@ async function sendSupportEmail() {
         </p>
       </div>
     </div>
-    
+
     <p style="margin-top: 30px; color: #666; font-size: 14px;">
       Continúa disfrutando de Blockchain Summit Latam 2025!
     </p>
-    
+
     <p style="margin-top: 30px; color: #999; font-size: 12px; border-top: 1px solid #eee; padding-top: 20px;">
       Saludos,<br>
       El equipo de <a href="https://hashpass.co" style="color: #667eea; text-decoration: none;">HashPass</a>
@@ -195,7 +195,7 @@ El equipo de HashPass quiere ofrecerte una sincera disculpa por los inconvenient
 Detectamos un error con nuestro proveedor de envío de correos que impedía recibir los códigos de acceso (OTP).
 El problema ya fue completamente solucionado por nuestro equipo, y ahora puedes ingresar sin inconvenientes al siguiente enlace:
 
-👉 https://bsl2025.hashpass.tech/auth
+👉 https://hashpass.tech/auth
 bsl2025.hashpass.tech
 
 GUÍA DE USO PASO A PASO
@@ -271,7 +271,7 @@ https://hashpass.co
     console.log(`   To: ${toEmail}`);
     console.log(`   Subject: ${subject}\n`);
     console.log(`📤 Sending email...`);
-    
+
     const mailOptions = {
       from: `HashPass <${fromEmail}>`,
       to: toEmail,
@@ -279,13 +279,13 @@ https://hashpass.co
       html: htmlContent,
       text: textContent,
     };
-    
+
     const info = await transporter.sendMail(mailOptions);
 
     console.log(`\n✅ Email sent successfully!`);
     console.log(`📬 Message ID: ${info.messageId}`);
     console.log(`📧 Sent to: ${toEmail}\n`);
-    
+
     return { success: true, messageId: info.messageId };
   } catch (error) {
     console.error(`\n❌ Error sending email:`);
@@ -322,4 +322,3 @@ sendSupportEmail()
     console.error('\n❌ Unexpected error:', error);
     process.exit(1);
   });
-

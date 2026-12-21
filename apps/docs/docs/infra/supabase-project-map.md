@@ -1,95 +1,76 @@
 ---
-title: Supabase project map (core vs BSL, dev vs prod)
+title: Supabase project map (core development and production)
 ---
 
 # Supabase project map
 
-:::info Consolidated on 2026-10-21
-Every production tenant and event uses core production; the existing
-`cbweek-dev.hashpass.tech` demo remains on `bsl-development`. The production
-API Lambda's database URLs point at core, and the BSL project is a read-only
-backup. See
-[Decision: one core database](decisions/single-core-database.md).
+:::info Core-only runtime profiles
+Since 2026-12-20, all live app and event traffic uses the two core profiles:
+`core-development` and `core-production`. The retired BSL web hosts and the
+`bsl-development` runtime profile are no longer deployment targets. Old profile
+IDs are accepted only as compatibility aliases and immediately resolve to the
+matching core profile. BSL event records remain in the core databases.
 :::
 
-This repo talks to **three** physical Supabase projects, not two, and the
-`.env` variable names alone don't make that obvious -- several names are
-ambiguous between profiles by design (fallback chains), which has caused
-real confusion more than once. This is the authoritative mapping. If a
-value in `.env` disagrees with this table, the table is right and `.env`
-needs fixing, not the other way around.
+This is the authoritative map for active app runtime profiles. BSL no longer
+has a separate live web, API, or database environment.
 
-## The three projects
+## Active projects
 
-| Project ref | Used as | Notes |
+| Used as | Notes |
+|---|---|
+| Core production | Serves `hashpass.tech`, `api.hashpass.tech`, and production event records, including historical BSL events. |
+| Shared core development | Serves `dev.hashpass.tech`, `api-dev.hashpass.tech`, local development, and demo event records. |
+| Former BSL production project | Retained as a frozen read-only data backup. No active service or profile should connect to it. |
+
+## Event routing
+
+| API host | Supabase profile | Data |
 |---|---|---|
-| `fxgftanraszjjyeidvia` | **production for all production tenants and events** (`hashpass.tech`, `bsl.hashpass.tech`, production event hosts) | Never used for dev. |
-| `mnnqryrdlhddorqsrtbn` | **BSL backup (read-only)** | Frozen at the 2026-10-21 cutover. No service may read or write it. |
-| `gsugeqozyeokncpbndna` | **shared dev** for both core and BSL | Deliberate, added 2026-08-06. `core-development` and `bsl-development` both point here. This is the *only* place core and BSL intentionally share a database. |
+| `api.hashpass.tech` | `core-production` | Production users and events |
+| `api-dev.hashpass.tech` | `core-development` | Development users and demo events |
+| Local API | `core-development` | Development users and demo events |
 
-## CBWeek host and API mapping
+For server API calls, profile selection uses the API request hostname rather
+than the browser's `Origin` header. An origin cannot switch the database
+profile. Event identifiers such as `cbweek2026` select records within the
+current core database; they do not select a separate BSL environment.
 
-| Site host | API | Supabase profile | Project |
-| --- | --- | --- | --- |
-| `cbweek2026.hashpass.tech` | Production API (`api.hashpass.tech`) | `core-production` | `fxgftanraszjjyeidvia` |
-| `cbweek-dev.hashpass.tech` (existing demo) | Development API (`api-dev.hashpass.tech`) | `bsl-development` | `gsugeqozyeokncpbndna` |
+## Profile resolution
 
-Both development profiles, `core-development` and `bsl-development`, use the
-shared dev project `gsugeqozyeokncpbndna`. For CBWeek server API calls, profile
-selection uses the API request hostname, not the browser's `Origin` header; a
-caller-controlled origin therefore cannot switch database profiles.
-
-If you ever see `fxgftanraszjjyeidvia` or `mnnqryrdlhddorqsrtbn` referenced
-from a `*_DEV` variable, or `gsugeqozyeokncpbndna` referenced from a
-`*_PROD` variable, that's a bug -- check this table and fix it.
-
-## How resolution actually works
-
-`apps/mobile-app/config/supabase-profiles.ts` defines three profiles
-(`core-development`, `core-production`, `bsl-development`; the former
-`bsl-production` id is retired and resolves to `core-production`),
-each resolved by request hostname. Each profile has its own **priority
-list** of env var names it checks in order -- the first one that's set
-wins. This is why the same physical value can validly appear under several
-different names in `.env`: it's not always duplication, it's satisfying
-multiple profiles' priority chains on purpose.
+`apps/mobile-app/config/supabase-profiles.ts` defines only
+`core-development` and `core-production`. Legacy IDs `bsl-development` and
+`bsl-production` resolve to the corresponding core profiles, so an old caller
+cannot reconnect to a separate BSL project.
 
 ### `core-development`
-- URL: `EXPO_PUBLIC_SUPABASE_URL_DEV` → `EXPO_PUBLIC_SUPABASE_URL` (prod fallback -- don't rely on this, always set the DEV one)
+
+- URL: `EXPO_PUBLIC_SUPABASE_URL_DEV` → `EXPO_PUBLIC_SUPABASE_URL`
 - Service role: `SUPABASE_SERVICE_ROLE_KEY_DEV` → `SUPABASE_SERVICE_ROLE_KEY`
 - DB URL: `SUPABASE_DB_URL_DEV` → `DATABASE_URL_DEV` → `DEV_DB_URL`
-- **Project: `gsugeqozyeokncpbndna`**
-
-### `bsl-development`
-- URL: `EXPO_PUBLIC_BSL_SUPABASE_URL_DEV` (checked first) → several fallbacks, eventually down to the *unprefixed* `EXPO_PUBLIC_SUPABASE_URL_DEV`
-- Service role: `BSL_SUPABASE_SERVICE_ROLE_KEY_DEV` (checked first) → ... → unprefixed `SUPABASE_SERVICE_ROLE_KEY_DEV` (last fallback)
-- DB URL: `BSL_SUPABASE_DB_URL_DEV` (checked first) → `SUPABASE_DB_URL_BSL_DEV` → `DATABASE_URL_BSL_DEV` → `DEV_BSL_DB_URL` (does **not** fall back to the unprefixed name)
-- **Project: `gsugeqozyeokncpbndna`** (same as core-development, by design)
-
-Because `bsl-development` checks the `BSL_`-prefixed names *first*, setting
-those explicitly (as this repo's `.env` now does) means bsl-development
-never actually depends on the unprefixed fallback chain, even though it
-exists. Set both explicitly anyway -- don't rely on the fallback silently
-doing the right thing.
+- Used for local and development API traffic, including demo events.
 
 ### `core-production`
-- URL: `EXPO_PUBLIC_SUPABASE_URL_PROD` → `EXPO_PUBLIC_SUPABASE_URL`
-- Service role: `SUPABASE_SERVICE_ROLE_KEY_PROD` → `SUPABASE_SERVICE_ROLE_KEY` (no BSL fallbacks since the 2026-10-20 consolidation)
-- DB URL: `SUPABASE_DB_URL_PROD` → `DATABASE_URL_PROD` → `PROD_DB_URL`
-- **Project: `fxgftanraszjjyeidvia`**
-- Also serves `bsl.hashpass.tech` and every production event (BSL included).
 
-### `bsl-production` (retired)
-Resolves to `core-production`. The BSL project `mnnqryrdlhddorqsrtbn` is a
-read-only backup; no service should use it.
+- URL: `EXPO_PUBLIC_SUPABASE_URL_PROD` → `EXPO_PUBLIC_SUPABASE_URL`
+- Service role: `SUPABASE_SERVICE_ROLE_KEY_PROD` → `SUPABASE_SERVICE_ROLE_KEY`
+- DB URL: `SUPABASE_DB_URL_PROD` → `DATABASE_URL_PROD` → `PROD_DB_URL`
+- Used for production API traffic and production event records.
+
+The frozen BSL project is not part of either profile's fallback chain. Do not
+add BSL-prefixed credentials or URLs to active app, CI, or AWS configuration.
 
 ## Plan and backups
 
-All projects are on the Supabase **free plan**: no platform backups, no PITR, no add-ons.
-Our own dumps in the `hashpass-db-backups` bucket are the only backups. See
+The former BSL production project is preserved as a read-only data archive.
+Core database backups are managed through the `hashpass-db-backups` bucket; see
 [Database backup and recovery](database-backup-and-recovery.md).
 
-## Migration bootstrap findings (2026-08-06)
+## Historical migration bootstrap findings (2026-08-06)
+
+The sections below record the 2026-08-06 migration and credential history.
+They predate the 2026-12-20 hosting retirement and should not be read as a
+description of current BSL deployment profiles or host routing.
 
 Bootstrapping the brand-new `gsugeqozyeokncpbndna` dev project from a
 completely blank database (zero tables) surfaced that **`db/migrations/` was

@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 // Configuration
-const BASE_URL = process.env.APP_URL || 'https://bsl2025.hashpass.tech';
+const BASE_URL = process.env.APP_URL || 'https://hashpass.tech';
 const SCREENSHOT_DIR = path.join(__dirname, '..', 'emails', 'assets', 'images', 'screenshots', 'speaker-onboarding');
 const MOBILE_VIEWPORT = { width: 375, height: 812 }; // iPhone 12/13 size
 

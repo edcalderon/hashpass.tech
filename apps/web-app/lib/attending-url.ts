@@ -1,8 +1,16 @@
 import type { AttendingEventLinkOrigin } from '../app/attending/types/attending.types';
 
 const ATTENDING_LANDING_ORIGIN = 'https://attending.hashpass.tech';
-const BSL_ATTENDING_ORIGIN = 'https://bsl.hashpass.tech';
 const GENERIC_ATTENDING_ORIGIN = 'https://hashpass.club';
+const CORE_ATTENDING_EVENT_SLUGS = new Set([
+  'bsl',
+  'bsl2025',
+  'peru2026',
+  'chile2026',
+  'colombia2026',
+  'cbweek',
+  'cbweek2026',
+]);
 
 export function getAttendingLandingBrandUrl(): string {
   if (process.env.NODE_ENV === 'development') return '/';
@@ -11,8 +19,10 @@ export function getAttendingLandingBrandUrl(): string {
 
 export function getAttendingLandingUrl(): string {
   if (process.env.NODE_ENV === 'development') return '/attending/';
-  if (process.env.NEXT_PUBLIC_ATTENDING_SITE_EVENT_SLUG?.trim().toLowerCase() === 'bsl') {
-    return `${BSL_ATTENDING_ORIGIN}/attending/`;
+  const eventSlug = process.env.NEXT_PUBLIC_ATTENDING_SITE_EVENT_SLUG?.trim().toLowerCase();
+  if (eventSlug && CORE_ATTENDING_EVENT_SLUGS.has(eventSlug)) {
+    const routeSlug = eventSlug === 'cbweek2026' ? 'cbweek' : eventSlug;
+    return `https://hashpass.tech/attending/${routeSlug}/`;
   }
   return `${ATTENDING_LANDING_ORIGIN}/`;
 }
@@ -37,12 +47,10 @@ export function getAttendingEventSubdomain(eventSlug: string): string {
 
 export function getAttendingEventUrl(eventSlug: string): string {
   const subdomain = getAttendingEventSubdomain(eventSlug);
-  // bsl.hashpass.tech already serves the BSL event app at `/`; keep that
-  // homepage intact and host its artwork builder in the app's route space.
-  if (subdomain === 'bsl') return `https://${subdomain}.hashpass.tech/attending/bsl/`;
-  // The public CBWeek tenant keeps the year-qualified hostname. Its short
-  // campaign URL remains an alias and its artwork builder lives below the app.
-  if (subdomain === 'cbweek') return 'https://cbweek2026.hashpass.tech/attending/cbweek/';
+  if (CORE_ATTENDING_EVENT_SLUGS.has(subdomain)) {
+    const routeSlug = subdomain === 'cbweek2026' ? 'cbweek' : subdomain;
+    return `https://hashpass.tech/attending/${routeSlug}/`;
+  }
   return `https://${subdomain}.hashpass.tech/`;
 }
 

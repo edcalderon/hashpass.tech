@@ -5,7 +5,7 @@ variable "aws_region" {
 }
 
 variable "lat_zone_name" {
-  description = "hashpass.lat hosted zone name. The zone already exists in the target AWS account and also holds the blockchainsummit and blockchainsummit-dev CNAMEs; this stack only reads it via data source and adds apex/www records, it never manages the zone or those subdomains."
+  description = "hashpass.lat hosted zone name. This stack reads the existing zone and manages only its apex and www redirect records."
   type        = string
   default     = "hashpass.lat"
 }

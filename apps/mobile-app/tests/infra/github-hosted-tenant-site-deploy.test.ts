@@ -20,100 +20,50 @@ function run(script: string, env: Record<string, string>) {
   return writes.join('');
 }
 
-describe('free GitHub tenant builds', () => {
-  it.each([
-    ['develop', ['cbweek-development', 'bsl-development']],
-    ['main', ['production', 'bsl-production']],
-  ])('routes %s only to its approved targets', (branch, expected) => {
-    const output = run(scripts[0], { BRANCH: branch as string });
-    const matrix = JSON.parse(output.slice('matrix='.length));
-    expect(matrix.include.map((item: { environment: string }) => item.environment)).toEqual(expected);
-    expect(matrix.include[0].artifactPath).toBe('dist');
-    expect(matrix.include[1].artifactPath).toBe('apps/mobile-app/dist');
+describe('core production site deployment', () => {
+  it('builds only production from main and schedules no deploy from develop', () => {
+    const production = run(scripts[0], { BRANCH: 'main' });
+    const productionMatrix = production.split('\n').find((line) => line.startsWith('matrix='));
+    expect(production).toContain('has-targets=true\n');
+    expect(JSON.parse(productionMatrix!.slice('matrix='.length)).include).toMatchObject([
+      { target: 'production', environment: 'production', artifactPath: 'dist' },
+    ]);
+
+    const development = run(scripts[0], { BRANCH: 'develop' });
+    const developmentMatrix = development.split('\n').find((line) => line.startsWith('matrix='));
+    expect(development).toContain('has-targets=false\n');
+    expect(JSON.parse(developmentMatrix!.slice('matrix='.length)).include).toEqual([]);
   });
 
-  it.each([
-    ['develop', 'production'], ['main', 'bsl-development'], ['feature/untrusted', 'production'],
-  ])('rejects the mismatched branch/target %s / %s', (branch, target) => {
-    expect(() => run(scripts[0], { BRANCH: branch, TARGET: target })).toThrow('Target does not match');
-  });
-
-  it('allows one explicitly selected target on its approved branch', () => {
-    const output = run(scripts[0], { BRANCH: 'main', TARGET: 'bsl-production' });
-    expect(JSON.parse(output.slice('matrix='.length)).include).toHaveLength(1);
-  });
-
-  it('allows CBWeek production only as an explicit main-branch dispatch target', () => {
-    const output = run(scripts[0], {
-      BRANCH: 'main',
-      TARGET: 'cbweek-production',
-      EVENT_NAME: 'workflow_dispatch',
+  it.each(['bsl-production', 'bsl-development', 'cbweek-production', 'development'])
+    ('rejects retired or invalid target %s', (target) => {
+      expect(() => run(scripts[0], { BRANCH: 'main', TARGET: target })).toThrow('Target does not match');
     });
-    const [target] = JSON.parse(output.slice('matrix='.length)).include;
 
-    expect(target).toMatchObject({
-      target: 'cbweek-production',
-      environment: 'production',
-      bsl: false,
-      artifactPath: 'dist',
-    });
-    expect(() => run(scripts[0], {
-      BRANCH: 'develop',
-      TARGET: 'cbweek-production',
-      EVENT_NAME: 'workflow_dispatch',
-    })).toThrow('Target does not match');
-    expect(() => run(scripts[0], {
-      BRANCH: 'main',
-      TARGET: 'cbweek-production',
-      EVENT_NAME: 'push',
-    })).toThrow('dispatch path');
-    expect(workflow).toContain('SITE_SKIP_LAMBDA_DEPLOY');
-    expect(workflow).toContain('CBWEEK_STATIC_SITE_BUCKET');
-    expect(workflow).toContain('CBWEEK_STATIC_SITE_DISTRIBUTION_ID');
-    expect(workflow).toContain('CBWEEK_AWS_STATIC_SITE_DEPLOY_ROLE_ARN');
-    expect(workflow).toContain('https://api.hashpass.tech/api/config/versions');
-    expect(workflow).toContain("SITE_SKIP_LAMBDA_DEPLOY: ${{ matrix.target == 'cbweek-production' && 'true' || 'false' }}");
+  it('rejects production dispatch from an unapproved branch', () => {
+    expect(() => run(scripts[0], { BRANCH: 'develop', TARGET: 'production' })).toThrow('Target does not match');
   });
 
-  it('validates public settings with the shared script before each tenant build', () => {
-    const build = workflow.split('\n  build:\n')[1].split('\n  migrate-database:\n')[0];
-
-    expect(build).toContain(
-      'PUBLIC_BUILD_ENV: ${{ matrix.target == \'cbweek-production\'',
-    );
-    expect(build).toContain(
-      'node packages/tools/scripts/validate-tenant-public-build-env.mjs "$TARGET"',
-    );
-    expect(
-      build.indexOf('validate-tenant-public-build-env.mjs'),
-    ).toBeLessThan(
-      build.indexOf('Build core or event site without AWS credentials'),
-    );
+  it('validates the core public settings before building', () => {
+    expect(workflow).toContain('options: [production]');
+    expect(workflow).toContain('PUBLIC_BUILD_ENV: ${{ vars.STATIC_SITE_PUBLIC_BUILD_ENV }}');
+    expect(workflow).toContain('node packages/tools/scripts/validate-tenant-public-build-env.mjs "$TARGET"');
+    expect(workflow).toContain("profile: ${{ github.ref_name == 'main' && 'core-production' || 'core-development' }}");
+    expect(workflow).not.toContain('bsl-production');
+    expect(workflow).not.toContain('cbweek-production');
   });
 
-  it('uses credentialless free builds and serialized, target-scoped deployments', () => {
+  it('uses credentialless builds and a verified target-scoped AWS deployment', () => {
     const build = workflow.split('\n  build:\n')[1].split('\n  migrate-database:\n')[0];
-    const migrate = workflow.split('\n  migrate-database:\n')[1].split('\n  deploy:\n')[0];
     const deploy = workflow.split('\n  deploy:\n')[1];
+
     expect(build).toContain('runs-on: ubuntu-latest');
-    expect(build).toContain('retention-days: 1');
+    expect(build).toContain("if: ${{ needs.targets.outputs.has-targets == 'true' }}");
     expect(build).not.toContain('id-token: write');
     expect(build).not.toContain('configure-aws-credentials');
-    expect(migrate).toContain('id-token: write');
-    expect(migrate).toContain("inputs.target != 'cbweek-production'");
-    expect(deploy).toContain('runs-on: ubuntu-latest');
-    expect(deploy).toContain('environment: ${{ matrix.environment }}');
     expect(deploy).toContain('group: static-site-deploy-${{ matrix.target }}');
-    expect(deploy).toContain('cancel-in-progress: false');
     expect(deploy).toContain('EXPECTED_AWS_ACCOUNT_ID: ${{ vars.AWS_TARGET_ACCOUNT_ID }}');
-    expect(deploy).not.toContain('allowed-account-ids:');
-    expect(deploy).toContain('SITE_API_VERSION_URL');
-    expect(deploy).toContain("inputs.target == 'cbweek-production'");
-    expect(deploy).toContain("needs.migrate-database.result == 'success'");
-    expect(deploy).toContain("needs.build.result == 'success'");
-    expect(deploy).toContain('!cancelled()');
-    expect(workflow).toContain('default: false');
-    expect(workflow).not.toContain('start-pipeline-execution');
-    expect(workflow).not.toContain('start-build');
+    expect(deploy).toContain('bash packages/tools/scripts/verify-aws-account.sh');
+    expect(deploy).toContain('bash packages/tools/scripts/deploy-static-site.sh');
   });
 });

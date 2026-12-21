@@ -4,7 +4,7 @@ const inner = createRequestHandler({
   build: require('path').join(process.cwd(), 'dist/server'),
 });
 
-const ALLOW_ORIGIN = process.env.CORS_ALLOW_ORIGIN || 'https://bsl2025.hashpass.tech';
+const ALLOW_ORIGIN = process.env.CORS_ALLOW_ORIGIN || 'https://hashpass.tech';
 const ALLOW_METHODS = 'GET,POST,OPTIONS,PATCH,DELETE';
 const ALLOW_HEADERS = 'Content-Type, Authorization';
 

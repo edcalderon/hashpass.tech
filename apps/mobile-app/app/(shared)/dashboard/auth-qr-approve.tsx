@@ -37,7 +37,7 @@ export default function AuthQrApproveScreen() {
       router.back();
       return;
     }
-    router.replace('/(shared)/dashboard' as any);
+    router.replace('/(shared)/dashboard/events' as any);
   };
 
   return (

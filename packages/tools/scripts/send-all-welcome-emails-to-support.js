@@ -219,7 +219,7 @@ async function sendWelcomeEmail(locale = 'en') {
       videoPosterUrl,
       videoButton: translations.html.videoButton || '▶ Ver Video de Bienvenida',
       videoButtonClick: translations.html.videoButtonClick || 'Haz clic para reproducir',
-      appUrl: 'https://bsl2025.hashpass.tech'
+      appUrl: 'https://hashpass.tech'
     };
     
     htmlContent = replaceTemplatePlaceholders(htmlContent, translations, assets, locale);
@@ -288,7 +288,7 @@ async function sendUserOnboardingEmail(locale = 'en') {
       bslLogoUrl,
       hashpassLogoUrl,
       ...screenshotUrls,
-      appUrl: 'https://bsl2025.hashpass.tech'
+      appUrl: 'https://hashpass.tech'
     };
     
     htmlContent = replaceTemplatePlaceholders(htmlContent, translations, assets, locale);
@@ -356,7 +356,7 @@ async function sendSpeakerOnboardingEmail(locale = 'en') {
       bslLogoUrl,
       hashpassLogoUrl,
       ...screenshotUrls,
-      appUrl: 'https://bsl2025.hashpass.tech'
+      appUrl: 'https://hashpass.tech'
     };
     
     htmlContent = replaceTemplatePlaceholders(htmlContent, translations, assets, locale);

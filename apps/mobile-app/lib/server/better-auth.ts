@@ -187,7 +187,7 @@ export const syncBetterAuthUser = async (
   // Fire on genuine account creation only (update.after also calls this
   // function on every profile sync, which would otherwise re-fire the
   // welcome email on each login) -- runs for every tenant, since Better
-  // Auth Google sign-in is shared across hashpass.tech and bsl.hashpass.tech.
+  // Auth Google sign-in is shared through the core HASHPASS app.
   // sendWelcomeEmailToNewUser is itself idempotent (has_email_been_sent
   // tracking), so this is a safe no-op if somehow called twice. Awaited
   // (not fire-and-forget) because Lambda may freeze the execution context

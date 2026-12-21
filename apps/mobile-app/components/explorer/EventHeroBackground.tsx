@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import {
-  AccessibilityInfo,
   Animated,
   Image,
   View,
@@ -9,7 +8,10 @@ import {
   type ViewStyle,
 } from "react-native";
 import { resolveEventImageSource } from "../../lib/event-branding";
+import { useReducedMotionPreference } from "../../hooks/useReducedMotionPreference";
 import EventBannerBackgroundVideo from "../EventBannerBackgroundVideo";
+
+export { useReducedMotionPreference } from "../../hooks/useReducedMotionPreference";
 
 type EventHeroBackgroundProps = {
   fallbackImage?: string;
@@ -20,34 +22,6 @@ type EventHeroBackgroundProps = {
   mediaStyle: StyleProp<ImageStyle>;
   textureStyle: StyleProp<ViewStyle>;
   videoSource?: string;
-};
-
-const useReducedMotionPreference = (): boolean => {
-  // Start static until the operating-system preference resolves. This avoids a
-  // brief autoplay flash for people who explicitly requested reduced motion.
-  const [reducedMotion, setReducedMotion] = useState(true);
-
-  useEffect(() => {
-    let mounted = true;
-    const preference = AccessibilityInfo.isReduceMotionEnabled?.();
-    if (preference && typeof preference.then === "function") {
-      void preference
-        .then((enabled) => {
-          if (mounted) setReducedMotion(enabled);
-        })
-        .catch(() => undefined);
-    }
-    const subscription = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReducedMotion,
-    );
-    return () => {
-      mounted = false;
-      subscription?.remove?.();
-    };
-  }, []);
-
-  return reducedMotion;
 };
 
 const MovingStripeFallback = ({

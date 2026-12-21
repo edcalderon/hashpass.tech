@@ -337,12 +337,6 @@ async function auditTenant(tenantName, environment, configPath) {
     'https://www.hashpass.tech',
     'https://hashpass.co',
     'https://www.hashpass.co',
-    'https://bsl.hashpass.tech',
-    'https://bsl-dev.hashpass.tech',
-    'https://bsl2025.hashpass.tech',
-    'https://bsl2025.hashpass.co',
-    'https://blockchainsummit.hashpass.lat',
-    'https://blockchainsummit-dev.hashpass.lat',
     'https://api.hashpass.tech',
     'https://api-dev.hashpass.tech',
     'https://sso-dev.hashpass.co',
@@ -364,7 +358,6 @@ async function auditTenant(tenantName, environment, configPath) {
       ['BETTER_AUTH_URL', betterAuthBaseUrl],
       ['BETTER_AUTH_BASE_PATH', '/api/auth'],
       ['BETTER_AUTH_DATABASE_URL', runtime.supabaseEnv.databaseUrl || ''],
-      ['BSL_BETTER_AUTH_DATABASE_URL', runtime.supabaseEnv.databaseUrl || ''],
     ].filter((pair) => Boolean(pair[1]));
 
     const requiredLambdaPresence = [

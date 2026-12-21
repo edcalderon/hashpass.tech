@@ -11,7 +11,7 @@ import { setCaptchaValidatorForTesting } from './captcha';
 
 const shareKey = 'artwork-token-' + 'a'.repeat(32);
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
-const cbweekArtworkMigration = new URL('../../../../db/migrations/V189__allow_canonical_cbweek_artwork_urls.sql', import.meta.url);
+const coreAppArtworkMigration = new URL('../../../../db/migrations/V190__move_event_artwork_urls_to_core_app.sql', import.meta.url);
 const databaseProfiles = new URL('../../../../packages/tools/scripts/config/database-profiles.json', import.meta.url);
 
 function useFakeDb() {
@@ -46,20 +46,30 @@ test.afterEach(() => {
   delete process.env.PUBLIC_ARTWORK_SHARE_ORIGIN;
 });
 
-test('registers the canonical CBWeek artwork URL in both core database migrations', () => {
-  const migration = readFileSync(cbweekArtworkMigration, 'utf8');
+test('moves event artwork URLs to the core app in development and production databases', () => {
+  const migration = readFileSync(coreAppArtworkMigration, 'utf8');
   const config = JSON.parse(readFileSync(databaseProfiles, 'utf8')) as {
     groups: Record<string, string[]>;
     profileGroups: Record<string, string[]>;
   };
 
-  assert.ok(migration.includes(String.raw`event_slug = 'cbweek' AND event_url ~ '^https://cbweek2026\.hashpass\.tech/attending/cbweek/?$'`));
-  assert.ok(config.groups['hashpass-auth-qr'].includes('db/migrations/V189__allow_canonical_cbweek_artwork_urls.sql'));
+  assert.ok(migration.includes("WHEN event_slug IN ('cbweek', 'cbweek2026') THEN 'https://hashpass.tech/attending/cbweek'"));
+  assert.ok(migration.includes("'https://hashpass.tech/attending/' || event_slug"));
+  assert.ok(
+    migration.indexOf('DROP CONSTRAINT IF EXISTS attending_artwork_shares_check')
+      < migration.indexOf('UPDATE public.attending_artwork_shares'),
+  );
+  assert.ok(
+    migration.indexOf('DROP CONSTRAINT IF EXISTS attending_artwork_shares_event_url_check')
+      < migration.indexOf('UPDATE public.attending_artwork_shares'),
+  );
+  assert.ok(migration.includes("expires_at = LEAST(expires_at, created_at + interval '90 days')"));
+  assert.ok(config.groups['hashpass-auth-qr'].includes('db/migrations/V190__move_event_artwork_urls_to_core_app.sql'));
   assert.ok(config.profileGroups['core-development'].includes('hashpass-auth-qr'));
   assert.ok(config.profileGroups['core-production'].includes('hashpass-auth-qr'));
 });
 
-test('publishes CBWeek artwork from its canonical tenant URL', async () => {
+test('publishes CBWeek artwork with a public Links API share URL', async () => {
   const client = createFakeSupabaseClient();
   setAdminDbForTesting(client as unknown as SupabaseClient);
   setCaptchaValidatorForTesting(async () => true);
@@ -74,24 +84,34 @@ test('publishes CBWeek artwork from its canonical tenant URL', async () => {
       eventName: 'Colombia Blockchain Week 2026',
       attendeeName: 'Alex Rivera',
       caption: 'See you in Medellín',
-      eventUrl: 'https://cbweek2026.hashpass.tech/attending/cbweek/',
+      eventUrl: 'https://hashpass.tech/attending/cbweek/',
     }),
   }));
-  const body = await response.json() as { shareUrl: string };
+  const body = await response.json() as { shareUrl: string; expiresAt: string };
+  const savedShare = [...(client._tables.get('attending_artwork_shares')?.values() ?? [])][0];
 
   assert.equal(response.status, 201);
-  assert.match(body.shareUrl, /^https:\/\/cbweek2026\.hashpass\.tech\/attending\/cbweek\/a\/[A-Za-z0-9_-]{40,64}$/);
+  assert.match(body.shareUrl, /^https:\/\/hpass\.id\/a\/[A-Za-z0-9_-]{40,64}$/);
+  assert.equal(body.expiresAt, savedShare?.expires_at);
+  assert.equal(
+    Date.parse(String(savedShare?.expires_at)) - Date.parse(String(savedShare?.created_at)),
+    90 * 24 * 60 * 60 * 1000,
+  );
 });
 
 test('logs safe database diagnostics when artwork share insertion fails', async () => {
   const client = createFakeSupabaseClient();
   client.from = (() => ({
-    insert: async () => ({
-      error: {
-        code: '23514',
-        message: 'new row violates check constraint "attending_artwork_shares_event_url_check"',
-        details: 'Alex Rivera: private caption',
-      },
+    insert: () => ({
+      select: () => ({
+        single: async () => ({
+          error: {
+            code: '23514',
+            message: 'new row violates check constraint "attending_artwork_shares_event_url_check"',
+            details: 'Alex Rivera: private caption',
+          },
+        }),
+      }),
     }),
   })) as unknown as typeof client.from;
   setAdminDbForTesting(client as unknown as SupabaseClient);
@@ -111,7 +131,7 @@ test('logs safe database diagnostics when artwork share insertion fails', async 
         eventName: 'Colombia Blockchain Week 2026',
         attendeeName: 'Alex Rivera',
         caption: 'See you in Medellín',
-        eventUrl: 'https://cbweek2026.hashpass.tech/attending/cbweek/',
+        eventUrl: 'https://hashpass.tech/attending/cbweek/',
       }),
     }));
     assert.equal(response.status, 500);
@@ -148,7 +168,7 @@ test('logs safe storage diagnostics when artwork upload fails', async () => {
         eventName: 'Colombia Blockchain Week 2026',
         attendeeName: 'Alex Rivera',
         caption: 'See you in Medellín',
-        eventUrl: 'https://cbweek2026.hashpass.tech/attending/cbweek/',
+        eventUrl: 'https://hashpass.tech/attending/cbweek/',
       }),
     }));
     assert.equal(response.status, 500);
@@ -192,7 +212,7 @@ test('keeps tenant-event artwork images on the short-link origin', async () => {
   Object.assign(share, {
     event_slug: 'bsl',
     event_name: 'Blockchain Summit Latam Colombia 2026',
-    event_url: 'https://bsl.hashpass.tech/attending/bsl/',
+    event_url: 'https://hashpass.tech/attending/bsl/',
   });
 
   const response = await handleRequest(new Request(`https://hpass.id/a/${shareKey}`));
@@ -208,7 +228,7 @@ test('renders localized artwork email previews with an inline PNG attachment', (
   const message = buildArtworkEmailMessage({
     attendeeName: 'Valentina',
     eventName: 'Blockchain Summit Latam Colombia 2026',
-    shareUrl: 'https://bsl.hashpass.tech/attending/bsl/a/token',
+    shareUrl: 'https://hpass.id/a/token',
     imageUrl: 'https://hpass.id/a/token/image',
     image: Buffer.from(PNG),
     locale: 'es',

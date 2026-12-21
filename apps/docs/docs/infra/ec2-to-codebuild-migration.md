@@ -4,6 +4,10 @@ title: EC2 worker → CodeBuild migration status
 
 # EC2 worker → CodeBuild migration status
 
+> Historical migration record: the BSL worker migration described below is
+> superseded. BSL and CBWeek hosting, pipelines, workers, and public routes
+> were retired on 2026-12-20; do not recreate the listed resources.
+
 Checked 2026-08-06 while investigating why `hashpass-production-site` and
 `bsl-hashpass-prod` are both vulnerable to the [orphaned-worker
 incident](./bsl-pipeline-orphaned-worker-incident.md) class of bug. Short

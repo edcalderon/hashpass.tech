@@ -29,7 +29,7 @@ This Terraform setup deploys the live HASHPASS infra surfaces:
 - `stacks/hashpass-api-target`: target-account API Gateway + Lambda stack for `api.hashpass.tech`
 - `stacks/hashpass-web`: target-account CodePipeline + EC2 worker stack for `hashpass.tech` and `dev.hashpass.tech`
 - `stacks/hashpass-vps-access`: provider-neutral VPS access adapter: a one-node SSM Hybrid activation and an opt-in IAM Roles Anywhere workload role with exact resource allowlists
-- `stacks/bsl-target`: target-account CodePipeline + dedicated EC2 worker stack for `bsl.hashpass.tech`/`bsl-dev.hashpass.tech`, running SST's own deploy (`pnpm --filter @hashpass/infra run deploy:<stage>`) as the build action — added 2026-07-28 after the source-account BSL pipelines were found wired to a personal fork instead of the org repo (see `.agents/active/task-aws-account-migration.md`)
+- `stacks/bsl-target`: retired BSL web hosting. The stack now protects the private archival site buckets and expires old pipeline artifacts; it must not be destroyed.
 - `stacks/mobile-release-target`: the real, active AWS EC2 self-hosted GitHub Actions runner for mobile Android builds (account `<target-account-id>`), with its own `hashpass-mobile-release-target` label
 - `stacks/mobile-release-legacy-source-account`: deprecated, pre-migration stack tracking the old source account (`<source-account-id>`) — do not apply; see its README
 - `modules/aws_expo_router_api`: reusable Lambda + HTTP API + custom domain module
@@ -376,13 +376,12 @@ Keep the PAT scoped to the `hashpass-tech/hashpass.tech` repository and only the
 3. Deploy `stacks/hashpass-api-target` in the target AWS account with `enable_custom_domain = true`
 4. Deploy `stacks/hashpass-web` in the target AWS account and validate either the CloudFront domain or the S3 website endpoint, depending on the account state
 5. Deploy `stacks/mobile-release-target` in the target AWS account and verify a test Android build, then keep its label distinct from the source runner label so GitHub does not dispatch release jobs to the wrong fleet
-6. Re-run the BSL pipeline provisioning against the target account once the hosted zone exists
-7. Configure frontend env vars:
+6. Configure frontend env vars:
    - dev: `EXPO_PUBLIC_API_BASE_URL=https://api-dev.hashpass.tech/api`
    - prod: `EXPO_PUBLIC_API_BASE_URL=https://api.hashpass.tech/api`
    - dev: `EXPO_PUBLIC_DIRECTUS_URL=https://sso-dev.hashpass.co`
    - prod: `EXPO_PUBLIC_DIRECTUS_URL=https://sso.hashpass.co`
-8. Publish the club site through the `club-v*` GitHub Pages workflow, then validate OAuth callback + profile load end-to-end
+7. Publish the club site through the `club-v*` GitHub Pages workflow, then validate OAuth callback + profile load end-to-end
 
 ## Notes
 

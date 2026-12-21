@@ -100,9 +100,9 @@ describe("Expo Router Lambda adapter request headers", () => {
   });
 
   it.each([
-    "https://cbweek-dev.hashpass.tech",
-    "https://cbweek2026.hashpass.tech",
-  ])("allows credentialed CORS requests from the CBWeek tenant origin %s", (origin) => {
+    "https://dev.hashpass.tech",
+    "https://hashpass.tech",
+  ])("allows credentialed CORS requests from the core site origin %s", (origin) => {
     const { applyCorsHeaders } = loadInternals();
 
     const headers = applyCorsHeaders({}, { headers: { origin } });

@@ -6,7 +6,7 @@ import { useTranslation } from '../i18n/i18n';
 
 const startupStamp = getStartupStamp();
 
-const DASHBOARD_HOME_ROUTER_PATH = '/(shared)/dashboard';
+const DASHBOARD_HOME_ROUTER_PATH = '/(shared)/dashboard/events';
 
 export default function Index() {
   const { isLoading, isLoggedIn, user } = useAuth();

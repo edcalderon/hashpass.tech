@@ -1,4 +1,9 @@
-# Consolidate the BSL production database into core
+# Historical record: consolidate the BSL production database into core
+
+This migration completed in October 2026. The former BSL production database
+is retained as a read-only backup, and BSL hosting was retired on 2026-12-20.
+The commands below are archival evidence only; do not run them against the
+current production database or recreate the old BSL environment.
 
 Decision (2026-10-20): core (`fxgftanraszjjyeidvia`, us-east-2) is the single
 production database for every tenant and event. The BSL project

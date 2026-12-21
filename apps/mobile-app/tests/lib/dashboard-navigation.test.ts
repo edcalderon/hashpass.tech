@@ -2,10 +2,39 @@
 
 import {
   DASHBOARD_LANDING_ROUTE,
+  isDashboardDockVisible,
+  isMobileDashboardDockEnabled,
   navigateDashboardBrandToLanding,
 } from '../../lib/dashboard-navigation';
 
+describe('isDashboardDockVisible', () => {
+  it.each([
+    '/(shared)/dashboard',
+    '/(shared)/dashboard/index',
+    '/(shared)/dashboard/events',
+    '/(shared)/dashboard/agents',
+  ])('shows the native dock for primary route %s on a signed-in phone', (pathname) => {
+    expect(isDashboardDockVisible(pathname, true, true, true)).toBe(true);
+  });
+
+  it('keeps the dock off desktop, tablet and guest routes', () => {
+    expect(isDashboardDockVisible('/(shared)/dashboard/events', false, true, true)).toBe(false);
+    expect(isDashboardDockVisible('/(shared)/dashboard/events', true, false, true)).toBe(false);
+    expect(isDashboardDockVisible('/(shared)/dashboard/contacts', true, true, true)).toBe(false);
+  });
+
+  it('defaults the dock off and turns it on only for the explicit mobile flag', () => {
+    expect(isMobileDashboardDockEnabled('false')).toBe(false);
+    expect(isMobileDashboardDockEnabled('true')).toBe(true);
+    expect(isDashboardDockVisible('/(shared)/dashboard/events', true, true, false)).toBe(false);
+  });
+});
+
 describe('navigateDashboardBrandToLanding', () => {
+  it('uses the authenticated Explore screen as the landing route', () => {
+    expect(DASHBOARD_LANDING_ROUTE).toBe('/(shared)/dashboard/events');
+  });
+
   it('closes the dashboard drawer and replaces the route with landing', () => {
     const closeDrawerAction = { type: 'CLOSE_DRAWER' };
     const navigation = { dispatch: jest.fn() };

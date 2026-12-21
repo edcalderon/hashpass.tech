@@ -459,12 +459,12 @@ describe("dashboard drawer visual controls", () => {
     expect(root.findAllByProps({ name: "moon-outline" })).toHaveLength(1);
   });
 
-  it('opens Wallet & Contacts from its accessible dashboard navigation entry', async () => {
+  it('opens Contacts from its accessible dashboard navigation entry', async () => {
     const renderer = await renderDrawer();
     await TestRenderer.act(async () => {
-      renderer.root.findByProps({ accessibilityLabel: 'Wallet & Contacts' }).props.onPress();
+      renderer.root.findByProps({ accessibilityLabel: 'Contacts' }).props.onPress();
     });
-    expect(mockNavigate).toHaveBeenCalledWith('wallet');
+    expect(mockNavigate).toHaveBeenCalledWith('contacts');
     expect(mockSetOpen).toHaveBeenCalledWith(false);
     await TestRenderer.act(async () => { renderer.unmount(); });
   });
@@ -558,21 +558,21 @@ describe("dashboard drawer visual controls", () => {
       collectMenuButtons(mockScrollChildren);
 
       expect(menuButtons.length).toBeGreaterThan(1);
-      const walletButton = menuButtons.find(button => button.props.accessibilityLabel === 'Wallet & Contacts');
+      const contactsButton = menuButtons.find(button => button.props.accessibilityLabel === 'Contacts');
 
       await TestRenderer.act(async () => {
-        walletButton.props.onHoverIn();
-        walletButton.props.onHoverOut();
-        walletButton.props.onFocus();
-        walletButton.props.onBlur();
-        walletButton.props.onPressIn();
-        walletButton.props.onPressOut();
-        walletButton.props.onPress();
+        contactsButton.props.onHoverIn();
+        contactsButton.props.onHoverOut();
+        contactsButton.props.onFocus();
+        contactsButton.props.onBlur();
+        contactsButton.props.onPressIn();
+        contactsButton.props.onPressOut();
+        contactsButton.props.onPress();
         jest.advanceTimersByTime(300);
         await Promise.resolve();
       });
 
-      expect(mockNavigate).toHaveBeenCalledWith("wallet");
+      expect(mockNavigate).toHaveBeenCalledWith("contacts");
       expect(mockHandleNext).toHaveBeenCalled();
 
       const lastMenuButton = menuButtons.at(-1);
@@ -612,12 +612,12 @@ describe("dashboard drawer visual controls", () => {
       collectMenuButtons(mockScrollChildren);
 
       await TestRenderer.act(async () => {
-        menuButtons.find(button => button.props.accessibilityLabel === 'Wallet & Contacts').props.onPress();
+        menuButtons.find(button => button.props.accessibilityLabel === 'Contacts').props.onPress();
         jest.advanceTimersByTime(300);
         await Promise.resolve();
       });
 
-      // Events is now its own navigation item before Wallet & Contacts.
+      // Explore and Wallet now precede the standalone Contacts destination.
       expect(mockHandleNth).toHaveBeenCalledWith(5);
     } finally {
       jest.useRealTimers();

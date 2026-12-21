@@ -83,7 +83,7 @@ describe("/api/qr/resolve", () => {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        origin: "https://cbweek2026.hashpass.tech",
+        origin: "https://hashpass.tech",
       },
       body: JSON.stringify({ kind: "pass_id", passId: "pass-1", raw: "pass-1" }),
     });
@@ -93,8 +93,8 @@ describe("/api/qr/resolve", () => {
 
     await postRequest(request);
 
-    expect(mockIdentity).toHaveBeenCalledWith(request, "bsl-development");
-    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "bsl-development");
+    expect(mockIdentity).toHaveBeenCalledWith(request, "core-development");
+    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "core-development");
   });
 
   it("requires an authenticated caller", async () => {

@@ -188,12 +188,12 @@ export async function GET(request: Request) {
       colombia2026: '/assets/assets/logos/bsl/bsl-colombia-pro.7a8022818a351b52c1450d19983bdfde.webp',
     };
     const requestHostname = url.hostname.toLowerCase();
-    const configuredSiteOrigin = process.env.EXPO_PUBLIC_BSL_SITE_URL || process.env.BSL_FRONTEND_URL;
+    const configuredSiteOrigin = process.env.EXPO_PUBLIC_SITE_URL || process.env.FRONTEND_URL;
     const staticSiteOrigin = requestHostname === 'localhost' || requestHostname === '127.0.0.1'
       ? url.origin
       : requestHostname === 'api-dev.hashpass.tech'
-        ? 'https://bsl-dev.hashpass.tech'
-        : configuredSiteOrigin || (event?.domain ? `https://${event.domain}` : url.origin);
+        ? 'https://dev.hashpass.tech'
+        : configuredSiteOrigin || (event?.domain ? `https://${event.domain}` : 'https://hashpass.tech');
     const publicAssetUrl = (assetPath: string, assetKey?: string) => {
       try {
         const resolvedPath = assetKey && fingerprintedAssets[assetKey]

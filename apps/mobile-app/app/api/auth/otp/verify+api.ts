@@ -35,7 +35,6 @@ type ParsedTokenHash = {
 const SUPABASE_PROFILE_IDS = [
   "core-development",
   "core-production",
-  "bsl-development",
 ] as const;
 
 function parseStoredTokenHash(
@@ -436,9 +435,8 @@ export async function POST(request: Request) {
       // verification -- sign-up AND every later sign-in -- is safe; it's a
       // genuine no-op for returning users rather than a real re-send. Passed
       // the same request-scoped `supabase` client resolved above (covers
-      // both hashpass.tech and bsl.hashpass.tech via SUPABASE_PROFILE_IDS),
-      // not the global core-production default -- otherwise a BSL user's
-      // tracking lookup/mark would run against the wrong Supabase project.
+      // legacy profile IDs resolve to the corresponding core profile), not the
+      // global core-production default when this request targets development.
       if (!user.email.includes("@wallet.")) {
         try {
           await sendWelcomeEmailToNewUser(

@@ -59,7 +59,9 @@ verified twice, and the two schemas had already drifted (`bsl_speakers`,
 * The production Lambda's `DATABASE_URL`, `SUPABASE_DB_URL` and
   `BETTER_AUTH_DATABASE_URL` point at core, and the retired BSL keys were
   removed from its environment.
-* `bsl.hashpass.tech` was rebuilt; its live bundle references only core.
+* At that time, `bsl.hashpass.tech` was rebuilt with a bundle that referenced
+  only core. BSL hosting was retired on 2026-12-20; the BSL event data remains
+  available through the core application routes.
 * `can_make_meeting_request` returns `allowed` on production core for
   General-pass holders booking Nagel Paulino and Edward Calderón.
 * The `bsl_import` and `bsl_import_auth` staging schemas were dropped from core.

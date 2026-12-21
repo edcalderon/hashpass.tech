@@ -53,8 +53,8 @@ describe("/api/passes self-service provisioning", () => {
   });
 
   it.each([
-    ["https://api.hashpass.tech/api/passes", "https://cbweek-dev.hashpass.tech", "core-production"],
-    ["https://api-dev.hashpass.tech/api/passes", "https://cbweek2026.hashpass.tech", "bsl-development"],
+    ["https://api.hashpass.tech/api/passes", "https://dev.hashpass.tech", "core-production"],
+    ["https://api-dev.hashpass.tech/api/passes", "https://hashpass.tech", "core-development"],
   ] as const)(
     "uses the API host for the body-selected CBWeek profile (%s)",
     async (url, origin, profileId) => {
@@ -177,15 +177,15 @@ describe("/api/passes event wallet", () => {
 
   it("selects BSL development for an unscoped pass wallet by API host", async () => {
     const request = new Request("https://api-dev.hashpass.tech/api/passes", {
-      headers: { origin: "https://cbweek2026.hashpass.tech" },
+      headers: { origin: "https://hashpass.tech" },
     });
     /* eslint-disable-next-line @typescript-eslint/no-require-imports */
     const { GET } = require("../../app/api/passes+api");
 
     await GET(request);
 
-    expect(mockResolveNotificationIdentity).toHaveBeenCalledWith(request, "bsl-development");
-    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "bsl-development");
+    expect(mockResolveNotificationIdentity).toHaveBeenCalledWith(request, "core-development");
+    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "core-development");
   });
 
   it("fails closed while PostgREST is missing the required expiry function", async () => {

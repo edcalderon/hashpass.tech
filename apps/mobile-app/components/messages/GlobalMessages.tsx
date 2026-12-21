@@ -17,6 +17,6 @@ export default function GlobalMessages() {
   if (!messages?.account || !messages.snapshot || path.endsWith('/contacts') || /\/(auth|mcp|security)(\/|$)/.test(path)) return null;
   return <View pointerEvents="box-none" style={{ position: 'absolute', bottom: insets.bottom + uiTokens.space.hero + uiTokens.space.lg, right: uiTokens.space.lg, left: uiTokens.space.lg, alignItems: 'flex-end' }}>
     <FloatingMessages mode={isDark ? 'dark' : 'light'} conversations={messages.snapshot.conversations} label={t('messages.title', 'Messages')}
-      onPress={() => router.push({ pathname: '/(shared)/dashboard/wallet', params: { section: 'contacts', tab: 'messages' } } as never)} />
+      onPress={() => router.push({ pathname: '/(shared)/dashboard/contacts', params: { tab: 'messages' } } as never)} />
   </View>;
 }

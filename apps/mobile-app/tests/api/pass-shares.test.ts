@@ -118,13 +118,13 @@ describe("/api/pass-shares", () => {
 
     it("uses the API host for opaque share tokens, not Origin", async () => {
       const request = new Request("https://api-dev.hashpass.tech/api/pass-shares?token=" + token, {
-        headers: { origin: "https://cbweek2026.hashpass.tech" },
+        headers: { origin: "https://hashpass.tech" },
       });
       mockFrom.mockReturnValueOnce(query({ data: null }));
 
       await load().GET(request);
 
-      expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "bsl-development");
+      expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "core-development");
     });
 
     it("returns 503 when the share lookup fails", async () => {

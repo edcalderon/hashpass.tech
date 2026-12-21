@@ -12,6 +12,7 @@ import type { NativeSafeIconName } from "../../lib/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import QRScanner from "../QRScanner";
 import { parseAuthQrScan } from "../../lib/auth-qr";
+import { isMobileDashboardDockEnabled } from "../../lib/dashboard-navigation";
 
 export default function DashboardDock() {
   const isMobile = useIsMobile();
@@ -25,13 +26,13 @@ export default function DashboardDock() {
   const mode = isDark ? "dark" : "light";
   const palette = uiPalette(mode);
 
-  if (!isMobile || !isLoggedIn) return null;
+  if (!isMobile || !isLoggedIn || !isMobileDashboardDockEnabled()) return null;
 
-  const mainActive =
+  const walletActive =
     pathname.endsWith("/dashboard") ||
     pathname.endsWith("/dashboard/index") ||
     pathname.endsWith("/wallet");
-  const eventsActive =
+  const exploreActive =
     pathname.endsWith("/events") || pathname.endsWith("/explore");
   const agentsActive = pathname.endsWith("/agents");
   const profileActive =
@@ -97,16 +98,16 @@ export default function DashboardDock() {
         ]}
       >
         {navItem(
+          t("nav.explore", "Explore"),
+          "event",
+          () => router.navigate("/(shared)/dashboard/events" as any),
+          exploreActive,
+        )}
+        {navItem(
           t("nav.wallet", "Wallet"),
           "wallet",
           () => router.navigate("/(shared)/dashboard" as any),
-          mainActive,
-        )}
-        {navItem(
-          t("nav.events", "Events"),
-          "event",
-          () => router.navigate("/(shared)/dashboard/events" as any),
-          eventsActive,
+          walletActive,
         )}
         <View style={styles.scanSlot}>
           <IconButton

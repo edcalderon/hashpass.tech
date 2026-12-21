@@ -3,8 +3,7 @@ import { type SupabaseProfileId } from "@/config/supabase-profiles";
 const BSL_EVENT_PATTERN = /^(?:bsl|bsl2025|peru2026|chile2026|colombia2026|cbweek2026)$/i;
 const DEVELOPMENT_REQUEST_HOSTS = new Set([
   "api-dev.hashpass.tech",
-  "bsl-dev.hashpass.tech",
-  "cbweek-dev.hashpass.tech",
+  "dev.hashpass.tech",
   "localhost",
   "127.0.0.1",
   "0.0.0.0",
@@ -12,8 +11,6 @@ const DEVELOPMENT_REQUEST_HOSTS = new Set([
 ]);
 const PRODUCTION_REQUEST_HOSTS = new Set([
   "api.hashpass.tech",
-  "bsl.hashpass.tech",
-  "cbweek2026.hashpass.tech",
 ]);
 
 /**
@@ -25,7 +22,7 @@ export function getEventSupabaseProfileIdForRequest(
   request: Request,
 ): SupabaseProfileId | undefined {
   const requestHost = new URL(request.url).hostname.toLowerCase();
-  if (DEVELOPMENT_REQUEST_HOSTS.has(requestHost)) return "bsl-development";
+  if (DEVELOPMENT_REQUEST_HOSTS.has(requestHost)) return "core-development";
   if (PRODUCTION_REQUEST_HOSTS.has(requestHost)) return "core-production";
   return undefined;
 }
@@ -36,7 +33,7 @@ export function getEventSupabaseProfileIdForRequest(
  * would otherwise lose an event's database affinity. The API request hostname,
  * never the caller-controlled Origin, determines the environment: production
  * events use core production, while development and local event requests use
- * the shared BSL development profile.
+ * core development.
  */
 export function getEventSupabaseProfileId(
   request: Request,

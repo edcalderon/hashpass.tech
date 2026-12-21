@@ -17,11 +17,10 @@ TARGET_DIRECTORY="$(cd "$(dirname "${TARGET_DIRECTORY}")" && pwd)/$(basename "${
 export NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-${EXPO_PUBLIC_SUPABASE_URL:-${EXPO_PUBLIC_SUPABASE_URL_PROD:-}}}"
 export NEXT_PUBLIC_SUPABASE_ANON_KEY="${NEXT_PUBLIC_SUPABASE_ANON_KEY:-${EXPO_PUBLIC_SUPABASE_ANON_KEY:-${EXPO_PUBLIC_SUPABASE_KEY:-${EXPO_PUBLIC_SUPABASE_KEY_PROD:-}}}}"
 export NEXT_PUBLIC_LINKS_API_BASE_URL="${NEXT_PUBLIC_LINKS_API_BASE_URL:-${EXPO_PUBLIC_LINKS_API_BASE_URL:-${EXPO_PUBLIC_LINKS_API_BASE_URL_PROD:-}}}"
-# The BSL deployment passes this explicitly; the general site clears it so
-# both builds cannot accidentally share the BSL-only landing content.
+# Event-specific builds may pass this explicitly; the core site defaults to
+# the global event explorer when the value is empty.
 export NEXT_PUBLIC_ATTENDING_SITE_EVENT_SLUG="${ATTENDING_SITE_EVENT_SLUG:-}"
-# The Club Pages deployment has a separate home link; tenant overlays always
-# clear it so BSL and the generic attending host use their own destinations.
+# Deployments can provide a dedicated home link when the event needs one.
 export NEXT_PUBLIC_ATTENDING_SITE_HOME_URL="${ATTENDING_SITE_HOME_URL:-}"
 
 corepack pnpm --filter hashpass-club-web build
@@ -50,7 +49,7 @@ cp "${ATTENDING_EXPORT}/canonical-redirect.js" "${TARGET_DIRECTORY}/canonical-re
 cp "${ATTENDING_EXPORT}/theme-init.js" "${TARGET_DIRECTORY}/theme-init.js"
 cp "${ATTENDING_EXPORT}/sw-register.js" "${TARGET_DIRECTORY}/sw-register.js"
 # The shared Club footer switches between these root-relative variants by
-# theme. Copy both into tenant overlays so they resolve on bsl.hashpass.tech.
+# theme. Copy both so event routes resolve on the core site.
 cp "${ATTENDING_EXPORT}/logo-full-hashpass-white-cyan.svg" "${TARGET_DIRECTORY}/logo-full-hashpass-white-cyan.svg"
 cp "${ATTENDING_EXPORT}/logo-full-hashpass-black-cyan.svg" "${TARGET_DIRECTORY}/logo-full-hashpass-black-cyan.svg"
 

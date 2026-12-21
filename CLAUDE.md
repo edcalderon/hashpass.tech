@@ -467,19 +467,15 @@ and before mutations. Target-scoped jobs use `EXPECTED_AWS_ACCOUNT_ID` from
 runner start/stop jobs in the Android release workflow use the same guard when
 selected; the tag-triggered flow normally uses GitHub-hosted runners and skips
 those AWS jobs. Fail closed on a missing or malformed expected ID, failed STS
-lookup, or account mismatch; never log either account ID. In the legacy
-`infra-deploy.yml`, bind the deploy job to `production` on `main` or
-`bsl-development` on `develop`; check `AWS_INFRA_DEPLOY_ROLE_ARN` against the
-independently configured repository `vars.AWS_ACCOUNT_ID`, and check
-`AWS_WEB_PIPELINE_ROLE_ARN` against the active environment's
-`vars.AWS_TARGET_ACCOUNT_ID`. These are distinct explicit mappings, not
-interchangeable fallbacks, and neither may be derived from a role ARN. The
-development static-site job still lacks an explicit target ID in its
-`development` environment; keep it fail-closed until an approved mapping is
-available. Do not rely on the unsupported `allowed-account-ids` input to
-`aws-actions/configure-aws-credentials`. Separate manually dispatched
-infrastructure/campaign workflows and retained CodePipeline/CodeBuild recovery
-paths are outside this patch-release guard.
+lookup, or account mismatch; never log either account ID. `infra-deploy.yml`
+now runs core database and API work only; its BSL SST site deployment was
+removed. Check `AWS_WEB_PIPELINE_ROLE_ARN` against the active environment's
+`vars.AWS_TARGET_ACCOUNT_ID`. The development static-site job still lacks an
+explicit target ID in its `development` environment; keep it fail-closed until
+an approved mapping is available. Do not rely on the unsupported
+`allowed-account-ids` input to `aws-actions/configure-aws-credentials`.
+Separate manually dispatched infrastructure/campaign workflows are outside
+this patch-release guard.
 
 **For the Android runner specifically**: use `packages/infra/terraform/stacks/mobile-release-target`, never `mobile-release-legacy-source-account` (renamed 2026-07-28 from `mobile-release` — it tracked the old source-account instance and is deprecated, do not apply). `pnpm run infra:mobile-release:*` already points at the correct one. See `.agents/done/task-aws-account-migration.md` for the full, verified account-by-account inventory and open items.
 
@@ -487,30 +483,28 @@ paths are outside this patch-release guard.
 
 ### How Each Domain Is Deployed
 
-Verified 2026-09-21: site builds run on standard GitHub-hosted runners; the four
-AWS site pipelines are retained for manual recovery only. The cutover changed
-build execution, not the existing S3/CloudFront serving setup. Historical Amplify
-instructions remain in [`archive/amplify/README.md`](archive/amplify/README.md).
+Verified 2026-12-20: BSL and CBWeek web hosting is retired. Their DNS routes,
+CloudFront delivery, deployment pipelines, and deploy roles are removed; the
+site objects remain in private S3 buckets. Historical Amplify instructions
+remain in [`archive/amplify/README.md`](archive/amplify/README.md).
 
 | Domain | System | What triggers it |
 |--------|--------|-----------------|
 | `hashpass.tech` | `github-hosted-tenant-site-deploy.yml` → existing static origin | Matching push to `main` |
 | `dev.hashpass.tech` | `github-hosted-static-site-deploy.yml` → existing static origin | Matching push to `develop` |
-| CBWeek development | `github-hosted-tenant-site-deploy.yml`, target `cbweek-development` | Matching push to `develop` |
 | `api.hashpass.tech`, `api-dev.hashpass.tech` | Expo Router API Lambdas in `us-east-1` | Corresponding core web deployment, with version-endpoint guard |
-| `bsl.hashpass.tech`, `bsl-dev.hashpass.tech` | `github-hosted-tenant-site-deploy.yml` → existing static origins and cross-account CloudFront delivery | Matching push to `main` / `develop`, respectively |
 | `lukas.hashpass.tech` | `release-tag-on-merge.yml` calls `lukas-landing-deploy.yml` → dedicated S3/CloudFront origin | Merged `develop` → `main` promotion, before the release tag (or manual recovery dispatch) |
 | Android | GitHub-hosted Fastlane → Play Store; OTA for eligible JS-only changes | Existing native-change-gated tag flow; manual dispatch only as documented in Mobile Android Release Workflow above |
 
 **Critical facts:**
 
-- Builds have no AWS credentials; separate deploy jobs assume scoped OIDC roles. Tenant targets have branch-restricted GitHub environments. Manual workflow dispatch defaults to build-only and requires `deploy=true` to publish.
+- Builds have no AWS credentials; separate deploy jobs assume scoped OIDC roles. Manual workflow dispatch defaults to build-only and requires `deploy=true` to publish.
 - The Lukas landing is a separate S3/CloudFront origin, but it has no separate release number: `packages/infra/terraform/stacks/hashpass-lukas-site/build.py` reads the root `package.json` version and `release-tag-on-merge.yml` blocks tag creation until `lukas-landing-deploy.yml` verifies that version before publishing and again through `recovery.json` at the live site.
-- BSL uses `packages/tools/scripts/build-bsl-static-site.sh`, not SST. Its existing cross-account CloudFront front door is unchanged; the new BSL deploy roles only update their static origins.
 - The core deploy helper packages the Expo Router API, updates the configured Lambda, and verifies `https://api.hashpass.tech/api/config/versions` or `https://api-dev.hashpass.tech/api/config/versions`. A stale endpoint fails the deploy.
-- `hashpass-dev-site`, `hashpass-cbweek2026-develop-site`, `bsl-hashpass-dev`, and `hashpass-production-site` have no V2 triggers and explicitly set source `DetectChanges=false`. Their CodeBuild projects remain available for owner-approved recovery, not normal pushes.
-- **Separate legacy workflow still active:** `infra-deploy.yml` retains matching `main`/`develop` push triggers and manual dispatch. It attempts SST deployment and then uses `AWS_WEB_PIPELINE_ROLE_ARN` to run `deploy-api-lambda.sh`, including Lambda configuration sync and version verification. It is not the primary site build path, and the CodePipeline cutover did not disable it. Audit its remaining infrastructure/API responsibilities before changing or retiring it; do not copy its broader configuration-update permissions into the new scoped site roles.
-- The legacy workflow's repository-level `AWS_ACCOUNT_ID` explicitly identifies the account of `AWS_INFRA_DEPLOY_ROLE_ARN`; that account differs from the production API target. Use the `hashpass` profile and a non-printing comparison with private `AWS_TARGET_ACCOUNT_ID` before local production mutations; `default` is not a production fallback.
+- The core production-site workflow runs core database migrations on pushes to `develop` and `main`. Its production-only build and deploy jobs run only when the target resolver returns `production`; a `develop` run still migrates the development database and explicitly skips those site jobs.
+- The remaining core site pipelines are `hashpass-dev-site` and `hashpass-production-site`. BSL and CBWeek pipelines have been removed.
+- `infra-deploy.yml` retains its `main`/`develop` triggers for core database and API deployment. The former BSL SST deployment was removed.
+- Use the `hashpass` profile and a non-printing comparison with private `AWS_TARGET_ACCOUNT_ID` before local production mutations; `default` is not a production fallback.
 - The [canonical build-cost task](.agents/active/task-build-cost-containment-and-cicd-migration.md) records deployment evidence and recovery safeguards. Budget email alerts are live; the daily cost/trigger guard schedule awaits [PR #249](https://github.com/hashpass-tech/hashpass.tech/pull/249) reaching `main`.
 
 ### Historical EC2 worker incidents — not the current build path
@@ -544,13 +538,13 @@ because the month is already over budget even when all trigger checks pass.
 ### Key Files
 
 - `.github/workflows/github-hosted-static-site-deploy.yml` — primary core development build/deploy
-- `.github/workflows/github-hosted-tenant-site-deploy.yml` — primary CBWeek, BSL, and core production build/deploy
+- `.github/workflows/github-hosted-tenant-site-deploy.yml` — core production build/deploy
 - `.github/workflows/lukas-landing-deploy.yml` — reusable Lukas S3/CloudFront build/deploy and live version guard
 - `.github/workflows/aws-cost-report.yml` — read-only budget/manual-trigger collector with encrypted, private cost-alert deduplication state; apply `github-cost-report.yml` before promoting a workflow change that uses that state
 - `.github/workflows/mobile-android-release.yml` — Android release CI
-- `.github/workflows/infra-deploy.yml` — separate active legacy SST/API workflow; push-triggered and manual
+- `.github/workflows/infra-deploy.yml` — core database/API deployment
 - `archive/amplify/config/amplify.yml` — archived Amplify build config (historical only)
-- `packages/infra/sst.config.ts` — legacy SST configuration, not the primary site build path
+- `packages/infra/sst.config.ts` — club docs SST configuration; BSL target fails closed
 - `packages/infra/lambda/index.js` — Lambda handler for API routes
 - `apps/mobile-app/package.json` — mobile version source of truth
 - `apps/mobile-app/app.json` — Expo config

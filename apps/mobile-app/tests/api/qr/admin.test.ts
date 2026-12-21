@@ -75,7 +75,7 @@ describe('GET/POST /api/qr/admin admin gate', () => {
   ])('selects the event profile for opaque %s admin requests from the API host', async (_name, method, route) => {
     const request = new Request('https://api-dev.hashpass.tech/api/qr/admin', {
       method,
-      headers: { origin: 'https://cbweek2026.hashpass.tech' },
+      headers: { origin: 'https://hashpass.tech' },
       ...(method === 'POST' ? { body: JSON.stringify({}) } : {}),
     });
     if (_name === 'scan logs') mockQrCodesQuery({ data: [], error: null, count: 0 });
@@ -85,7 +85,7 @@ describe('GET/POST /api/qr/admin admin gate', () => {
     if (method === 'GET') await GET(request);
     else await POST(request);
 
-    expect(mockAuthorizeGlobalAdmin).toHaveBeenCalledWith(request, 'bsl-development');
+    expect(mockAuthorizeGlobalAdmin).toHaveBeenCalledWith(request, 'core-development');
   });
 
   it('uses the linked Supabase user ID when revoking a QR code', async () => {

@@ -2,10 +2,10 @@ import fs from "node:fs";
 
 const PUBLIC_SETTING_PATTERN =
   /^(EXPO_PUBLIC_[A-Z0-9_]+|NEXT_PUBLIC_[A-Z0-9_]+|BUILD_ENV|TARGET_STAGE|SITE_URL|FRONTEND_URL)$/;
-const CBWEEK_PRODUCTION_REQUIRED = {
+const CORE_PRODUCTION_REQUIRED = {
   EXPO_PUBLIC_API_BASE_URL: "https://api.hashpass.tech/api",
-  EXPO_PUBLIC_EVENT_TENANT: "cbweek2026",
-  EXPO_PUBLIC_SITE_URL: "https://cbweek2026.hashpass.tech",
+  EXPO_PUBLIC_EVENT_TENANT: "main",
+  EXPO_PUBLIC_SITE_URL: "https://hashpass.tech",
   EXPO_PUBLIC_SUPABASE_PROFILE: "core-production",
 };
 const CORE_PRODUCTION_SUPABASE_URL = "https://fxgftanraszjjyeidvia.supabase.co";
@@ -42,10 +42,10 @@ export function validateTenantPublicBuildEnv(rawValue, target) {
     }
   }
 
-  if (target === "cbweek-production") {
-    for (const [key, expected] of Object.entries(CBWEEK_PRODUCTION_REQUIRED)) {
+  if (target === "production") {
+    for (const [key, expected] of Object.entries(CORE_PRODUCTION_REQUIRED)) {
       if (config[key] !== expected)
-        throw new Error(`Invalid CBWeek production setting: ${key}`);
+        throw new Error(`Invalid Core production setting: ${key}`);
     }
     if (
       config.EXPO_PUBLIC_SUPABASE_URL_PROD !== CORE_PRODUCTION_SUPABASE_URL ||
@@ -55,11 +55,11 @@ export function validateTenantPublicBuildEnv(rawValue, target) {
       )
     ) {
       throw new Error(
-        "CBWeek production requires core production Supabase public configuration",
+        "Core production requires core production Supabase public configuration",
       );
     }
     if (Object.keys(config).some((key) => key.toUpperCase().includes("BSL"))) {
-      throw new Error("CBWeek production cannot use BSL configuration aliases");
+      throw new Error("Core production cannot use BSL configuration aliases");
     }
   }
 

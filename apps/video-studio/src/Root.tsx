@@ -257,7 +257,7 @@ export const RemotionRoot: React.FC = () => {
           introTitle: 'BSL On Tour',
           introSubtitle: 'Powered by HASHPASS',
           outroTitle: 'Get your pass',
-          outroSubtitle: 'bsl.hashpass.tech',
+          outroSubtitle: 'hashpass.tech/attending/bsl',
         }}
         calculateMetadata={async () => {
           const layout = await layoutClips(bslShowcaseClips);
@@ -270,7 +270,7 @@ export const RemotionRoot: React.FC = () => {
               introTitle: 'BSL On Tour',
               introSubtitle: 'Powered by HASHPASS',
               outroTitle: 'Get your pass',
-              outroSubtitle: 'bsl.hashpass.tech',
+              outroSubtitle: 'hashpass.tech/attending/bsl',
             },
           };
         }}
@@ -289,7 +289,7 @@ export const RemotionRoot: React.FC = () => {
           introTitle: 'BSL On Tour',
           introSubtitle: 'Con tecnología de HASHPASS',
           outroTitle: 'Consigue tu pase',
-          outroSubtitle: 'bsl.hashpass.tech',
+          outroSubtitle: 'hashpass.tech/attending/bsl',
         }}
         calculateMetadata={async () => {
           const layout = await layoutClips(bslShowcaseClips);
@@ -302,7 +302,7 @@ export const RemotionRoot: React.FC = () => {
               introTitle: 'BSL On Tour',
               introSubtitle: 'Con tecnología de HASHPASS',
               outroTitle: 'Consigue tu pase',
-              outroSubtitle: 'bsl.hashpass.tech',
+              outroSubtitle: 'hashpass.tech/attending/bsl',
             },
           };
         }}

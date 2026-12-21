@@ -2,6 +2,10 @@
 
 The old Amplify and standalone `deploy-lambda.yml` setup paths are retired. The active setup is part of the target-account `hashpass-web` Terraform stack.
 
+> BSL-specific workers, pipelines, and deploy roles were removed on
+> 2026-12-20. Only the core Lambda deployment path remains active; do not
+> follow historical BSL worker setup notes below.
+
 ## Active Stack
 
 Use `packages/infra/terraform/stacks/hashpass-web`.

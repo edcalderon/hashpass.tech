@@ -42,7 +42,11 @@ export function SliderProgressBar({
   if (count <= 0) return null;
 
   return (
-    <View style={[styles.row, containerStyle]} accessibilityLabel={accessibilityLabel}>
+    <View
+      style={[styles.row, containerStyle]}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="tablist"
+    >
       {Array.from({ length: count }, (_, index) => (
         <SliderProgressSegment
           key={index}
@@ -53,6 +57,7 @@ export function SliderProgressBar({
           trackStyle={trackStyle}
           fillColor={fillColor}
           accessibilityLabel={getSegmentAccessibilityLabel?.(index)}
+          accessibilitySelected={index === activeIndex}
         />
       ))}
     </View>
@@ -67,6 +72,7 @@ function SliderProgressSegment({
   trackStyle,
   fillColor,
   accessibilityLabel,
+  accessibilitySelected,
 }: {
   isActive: boolean;
   isPast: boolean;
@@ -75,6 +81,7 @@ function SliderProgressSegment({
   trackStyle?: ViewStyle;
   fillColor: string;
   accessibilityLabel?: string;
+  accessibilitySelected: boolean;
 }) {
   const animatedStyle = useAnimatedStyle(() => ({
     width: isActive
@@ -88,7 +95,9 @@ function SliderProgressSegment({
     <TouchableOpacity
       style={[styles.track, trackStyle]}
       onPress={onPress}
-      accessibilityRole="button"
+      hitSlop={{ top: 21, bottom: 21, left: 0, right: 0 }}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: accessibilitySelected }}
       accessibilityLabel={accessibilityLabel}
     >
       <Animated.View

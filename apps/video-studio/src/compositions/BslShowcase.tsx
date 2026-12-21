@@ -34,7 +34,7 @@ export const BslShowcase: React.FC<BslShowcaseProps> = ({layout = fallbackLayout
       ))}
 
       <Sequence from={INTRO_FRAMES + totalDuration} durationInFrames={OUTRO_FRAMES}>
-        <BrandBumper title="Get your pass" subtitle="bsl.hashpass.tech" variant="outro" />
+        <BrandBumper title="Get your pass" subtitle="hashpass.tech/attending/bsl" variant="outro" />
       </Sequence>
     </>
   );

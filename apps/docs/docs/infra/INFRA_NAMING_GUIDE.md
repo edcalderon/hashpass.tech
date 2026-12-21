@@ -2,9 +2,13 @@
 
 This guide keeps AWS and release resource names readable, consistent, and easy to grep.
 
+BSL and CBWeek hosting were retired on 2026-12-20. BSL names below are
+historical inventory only; do not provision any resource from these examples.
+The remaining BSL Terraform stack protects private archival buckets.
+
 ## Principles
 
-- Use one stable product prefix for the new BSL infra track: `bsl-hashpass`
+- The retired BSL stack used the prefix `bsl-hashpass`; do not use it for new resources.
 - Prefer lowercase, hyphen-separated resource names for AWS-managed resources
 - Use `dev` and `prod` for resource names
 - Use `develop` and `main` only for Git branch names
@@ -20,13 +24,18 @@ This guide keeps AWS and release resource names readable, consistent, and easy t
 - CodeBuild project: `<prefix>-<env>-build`
 - Artifact bucket: `<prefix>-pipelines-<account>-<region>`
 - IAM roles:
-  - Pipeline role: `BslHashpassPipelineRole`
-  - CodeBuild role: `BslHashpassCodeBuildRole`
-  - GitHub Actions infra deploy role: `BslHashpassInfraDeployRole`
+  - Pipeline role: `<Prefix>PipelineRole`
+  - CodeBuild role: `<Prefix>CodeBuildRole`
+  - GitHub Actions infra deploy role: `<Prefix>InfraDeployRole`
 
-## Current BSL infra names
+## Historical BSL infrastructure names (pre-retirement)
 
-**Target account (`<target-account-id>`), current as of 2026-07-29** — `packages/infra/terraform/stacks/bsl-target`:
+BSL web hosting was retired on 2026-12-20. The names and states below describe
+the earlier deployment and are retained as migration history; those AWS
+pipelines, deploy roles, CloudFront distributions, and DNS routes are no longer
+active. The S3 site objects remain private for archival recovery.
+
+**Historical target-account inventory, as of 2026-07-29** — `packages/infra/terraform/stacks/bsl-target`:
 - Connection: reuses the existing target-account `bsl-hashpass-github-us-east-2` CodeConnections connection
 - Dev pipeline: `bsl-hashpass-dev` (branch `develop`) — **hybrid deploy** (plain `expo export` + S3 sync via `build-bsl-static-site.sh`, no SST), live and serving `bsl-dev.hashpass.tech` since 2026-07-28
 - Production pipeline: `bsl-hashpass-prod` (branch `main`) — **switched to the same hybrid script 2026-07-29 and fully cut over the same day**; CloudFront origin repointed and verified live, source-account pipeline deleted
@@ -59,7 +68,7 @@ Full writeup: `.agents/active/task-aws-account-migration.md`.
 
 ## Anti-patterns
 
-- Generic names like `hashpass-infra-*` for new BSL resources
+- Reusing retired tenant prefixes such as `bsl-hashpass` for new resources
 - Embedding the raw AWS account number in repo files
 - Mixing branch names and environment names in resource names
 - Using dots in AWS resource names when a hyphenated slug is clearer

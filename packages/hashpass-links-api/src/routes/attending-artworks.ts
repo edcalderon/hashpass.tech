@@ -16,7 +16,7 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{40,64}$/;
 const EVENT_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const PUBLIC_ARTWORK_URL_PATTERN = /^https:\/\/(?:[a-z0-9][a-z0-9-]{0,62}\.hashpass\.tech(?:\/attending\/[a-z0-9][a-z0-9-]{0,79})?|hashpass\.club\/attendings)\/?$/;
+const PUBLIC_ARTWORK_URL_PATTERN = /^https:\/\/(?:(?:[a-z0-9][a-z0-9-]{0,62}\.)?hashpass\.tech(?:\/attending\/[a-z0-9][a-z0-9-]{0,79})?|hashpass\.club\/attendings)\/?$/;
 
 function mailerEnvironmentValue(name: string, suffix: '' | '_UPDATES' = '', env: NodeJS.ProcessEnv = process.env): string | undefined {
   return env[`NODEMAILER_${name}${suffix}`];
@@ -70,10 +70,8 @@ function absoluteUrl(request: Request, path: string): string {
   return new URL(path, publicOrigin).toString();
 }
 
-function eventArtworkShareUrl(request: Request, eventSlug: string, eventUrl: string, token: string): string {
-  if (eventSlug === 'community') return absoluteUrl(request, `/a/${token}`);
-  const origin = new URL(eventUrl).origin;
-  return new URL(`/attending/${eventSlug}/a/${token}`, origin).toString();
+function eventArtworkShareUrl(request: Request, token: string): string {
+  return absoluteUrl(request, `/a/${token}`);
 }
 
 function eventArtworkImageUrl(request: Request, token: string): string {
@@ -279,14 +277,20 @@ export async function createAttendingArtwork(request: Request): Promise<Response
   const isCommunityEvent = body.eventSlug === 'community'
     && eventUrl.hostname === 'hashpass.club'
     && eventPath === '/attendings';
-  // CBWeek's tenant has a year-qualified public hostname and keeps the
-  // artwork builder under its app route. Its short cbweek.hashpass.tech URL
-  // remains an alias, but published artwork should use the canonical tenant.
-  const expectedPath = body.eventSlug === 'bsl' || body.eventSlug === 'cbweek'
-    ? `/attending/${body.eventSlug}`
+  const coreEventSlugs = new Set([
+    'bsl',
+    'bsl2025',
+    'peru2026',
+    'chile2026',
+    'colombia2026',
+    'cbweek',
+    'cbweek2026',
+  ]);
+  const expectedPath = coreEventSlugs.has(body.eventSlug)
+    ? `/attending/${body.eventSlug === 'cbweek2026' ? 'cbweek' : body.eventSlug}`
     : '';
-  const expectedHost = body.eventSlug === 'cbweek'
-    ? 'cbweek2026.hashpass.tech'
+  const expectedHost = coreEventSlugs.has(body.eventSlug)
+    ? 'hashpass.tech'
     : `${body.eventSlug}.hashpass.tech`;
   const isConfiguredEvent = eventUrl.hostname === expectedHost && eventPath === expectedPath;
   if (!isCommunityEvent && !isConfiguredEvent) {
@@ -310,7 +314,6 @@ export async function createAttendingArtwork(request: Request): Promise<Response
     return apiError('Could not publish the artwork. Please try again.', 500);
   }
 
-  const expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
   const row = {
     token_hash: tokenHash,
     object_path: objectPath,
@@ -320,16 +323,24 @@ export async function createAttendingArtwork(request: Request): Promise<Response
     caption: body.caption.trim(),
     event_url: body.eventUrl,
     locale: validLocale(body.locale),
-    expires_at: expiresAt,
   };
-  const { error: insertError } = await db.from('attending_artwork_shares').insert(row);
-  if (insertError) {
-    logArtworkPublishFailure('database_insert', insertError);
+  const { data: insertedShare, error: insertError } = await db
+    .from('attending_artwork_shares')
+    .insert(row)
+    .select('expires_at')
+    .single();
+  if (insertError || typeof insertedShare?.expires_at !== 'string') {
+    if (insertError) {
+      logArtworkPublishFailure('database_insert', insertError);
+    } else {
+      logArtworkPublishFailure('database_insert', new Error('Database did not return the share expiry'));
+    }
     await db.storage.from(BUCKET).remove([objectPath]);
     return apiError('Could not publish the artwork. Please try again.', 500);
   }
+  const expiresAt = insertedShare.expires_at;
 
-  const shareUrl = eventArtworkShareUrl(request, row.event_slug, row.event_url, token);
+  const shareUrl = eventArtworkShareUrl(request, token);
   const imageUrl = eventArtworkImageUrl(request, token);
   let emailStatus: AttendingArtworkEmailStatus = 'not_requested';
   if (email) {
@@ -352,7 +363,7 @@ export async function getAttendingArtworkShare(request: Request, token: string):
   const share = await findShare(token);
   if (!share) return apiError('Artwork link not found or expired', 404);
 
-  const shareUrl = eventArtworkShareUrl(request, share.event_slug, share.event_url, token);
+  const shareUrl = eventArtworkShareUrl(request, token);
   const imageUrl = eventArtworkImageUrl(request, token);
   const customEventArtwork = share.event_slug === 'community';
   const title = `${share.attendee_name} · ${share.event_name} | HASHPASS`;

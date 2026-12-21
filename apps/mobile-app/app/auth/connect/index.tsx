@@ -89,7 +89,7 @@ export default function AuthConnectScreen() {
       window.close();
       return;
     }
-    router.replace('/(shared)/dashboard' as any);
+    router.replace('/(shared)/dashboard/events' as any);
   };
 
   const sessionStatus = useMemo<'checking' | 'ready' | 'signed_out'>(() => {

@@ -1,9 +1,28 @@
-// Target `/home` directly, not `/`. The `/` index route forwards an
-// authenticated visitor to the dashboard (see app/index.tsx), so routing this
-// deliberate "back to landing" action through `/` would immediately bounce a
-// logged-in user right back into the dashboard. `/home` renders the landing
-// (with its "Welcome back" state) regardless of auth.
-export const DASHBOARD_LANDING_ROUTE = '/home' as const;
+// Explore is the signed-in landing surface. Keep the brand action in the
+// authenticated drawer there instead of sending users back to the public home.
+export const DASHBOARD_LANDING_ROUTE = '/(shared)/dashboard/events' as const;
+
+const DASHBOARD_DOCK_ROUTES = [
+  '/dashboard',
+  '/dashboard/index',
+  '/dashboard/events',
+  '/dashboard/agents',
+] as const;
+
+export const isMobileDashboardDockEnabled = (
+  flag = process.env.EXPO_PUBLIC_MOBILE_DASHBOARD_DOCK_ENABLED,
+): boolean => flag?.trim().toLowerCase() === 'true';
+
+export const isDashboardDockVisible = (
+  pathname: string,
+  isMobile: boolean,
+  isLoggedIn: boolean,
+  dockEnabled = isMobileDashboardDockEnabled(),
+): boolean => {
+  if (!dockEnabled || !isMobile || !isLoggedIn) return false;
+  const normalizedPath = pathname.replace(/\/+$/, '');
+  return DASHBOARD_DOCK_ROUTES.some((route) => normalizedPath.endsWith(route));
+};
 
 type DashboardRouter = {
   replace?: (route: typeof DASHBOARD_LANDING_ROUTE) => void;

@@ -7,8 +7,6 @@ let envLoaded = false;
 const DEV_SERVICE_ROLE_KEYS = [
   'SUPABASE_SERVICE_ROLE_KEY',
   'SUPABASE_SERVICE_ROLE_KEY_DEV',
-  'BSL_SUPABASE_SERVICE_ROLE_KEY',
-  'BSL_SUPABASE_SERVICE_ROLE_KEY_DEV',
 ] as const;
 
 function applyDevServiceRoleOverrides(devEnvPath: string): void {
