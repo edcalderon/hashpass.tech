@@ -153,14 +153,9 @@ test('release-triggered AWS jobs verify identity after role assumption and befor
   );
   assert.doesNotMatch(infraDeployJob.split('steps:')[0], /EXPECTED_AWS_ACCOUNT_ID/);
 
-  const infrastructureAccountCheck = infraDeployJob
-    .split('Verify AWS account before infrastructure deployment')[1]
-    ?.split('Deploy production')[0];
-  assert.ok(infrastructureAccountCheck);
-  assert.match(
-    infrastructureAccountCheck,
-    /EXPECTED_AWS_ACCOUNT_ID:\s*\$\{\{ vars\.AWS_ACCOUNT_ID \}\}/,
-  );
+  // The retired BSL SST stack no longer deploys from this workflow. The
+  // remaining API Lambda deployment still verifies the target account below.
+  assert.doesNotMatch(infraDeployJob, /pnpm --filter @hashpass\/infra run deploy:(?:prod|dev)/);
 
   const apiAccountCheck = infraDeployJob
     .split('Verify target AWS account before API Lambda deployment')[1]
@@ -171,11 +166,6 @@ test('release-triggered AWS jobs verify identity after role assumption and befor
     /EXPECTED_AWS_ACCOUNT_ID:\s*\$\{\{ vars\.AWS_TARGET_ACCOUNT_ID \}\}/,
   );
   assert.match(coverageWorkflow, /node --test packages\/tools\/scripts\/verify-aws-account\.test\.mjs/);
-  const infraCredentialsIndex = infraWorkflow.indexOf('Configure AWS credentials');
-  const infraVerifierIndex = infraWorkflow.indexOf('Verify AWS account before infrastructure deployment');
-  const infraMutationIndex = infraWorkflow.indexOf('Deploy production');
-  assert.ok(infraCredentialsIndex < infraVerifierIndex && infraVerifierIndex < infraMutationIndex);
-
   const apiCredentialsIndex = infraWorkflow.indexOf('Configure target AWS credentials for API Lambda');
   const apiVerifierIndex = infraWorkflow.indexOf('Verify target AWS account before API Lambda deployment');
   const apiDeployIndex = infraWorkflow.indexOf('Deploy production API Lambda');
