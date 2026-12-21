@@ -192,7 +192,7 @@ test('keeps tenant-event artwork images on the short-link origin', async () => {
   Object.assign(share, {
     event_slug: 'bsl',
     event_name: 'Blockchain Summit Latam Colombia 2026',
-    event_url: 'https://bsl.hashpass.tech/attending/bsl/',
+    event_url: 'https://hashpass.tech/attending/bsl/',
   });
 
   const response = await handleRequest(new Request(`https://hpass.id/a/${shareKey}`));
@@ -208,7 +208,7 @@ test('renders localized artwork email previews with an inline PNG attachment', (
   const message = buildArtworkEmailMessage({
     attendeeName: 'Valentina',
     eventName: 'Blockchain Summit Latam Colombia 2026',
-    shareUrl: 'https://bsl.hashpass.tech/attending/bsl/a/token',
+    shareUrl: 'https://hashpass.tech/attending/bsl/a/token',
     imageUrl: 'https://hpass.id/a/token/image',
     image: Buffer.from(PNG),
     locale: 'es',

@@ -50,7 +50,7 @@ describe("POST /api/pass-upgrade-requests", () => {
   it("uses the API host profile when the pass event is hidden behind an id", async () => {
     const request = new Request("https://api-dev.hashpass.tech/api/pass-upgrade-requests", {
       method: "POST",
-      headers: { origin: "https://cbweek2026.hashpass.tech" },
+      headers: { origin: "https://hashpass.tech" },
       body: JSON.stringify({ passId, requestedPassType: "business" }),
     });
     mockFrom.mockReturnValueOnce(query({ data: null }));
@@ -60,8 +60,8 @@ describe("POST /api/pass-upgrade-requests", () => {
     const response = await POST(request);
     expect(response.status).toBe(403);
 
-    expect(mockResolveIdentity).toHaveBeenCalledWith(request, "bsl-development");
-    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "bsl-development");
+    expect(mockResolveIdentity).toHaveBeenCalledWith(request, "core-development");
+    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "core-development");
   });
 
   it("validates identity and request shape before touching the database", async () => {

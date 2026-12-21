@@ -1,5 +1,10 @@
 # CDN cache-busting: the `_hpv` query-string cache key
 
+> Historical investigation note. The BSL and CBWeek distributions referenced
+> below were deleted on 2026-12-20. Do not run the old manual CloudFront
+> commands or use the legacy `default` AWS profile. Use the current
+> [`DEPLOYMENT_MAP.md`](DEPLOYMENT_MAP.md) for live delivery.
+
 **Status: fixed and live, 2026-07-31.** `hashpass.tech`'s production CloudFront
 distribution (source account, `E2SQE7ZSNJ4MMI`) now whitelists the `_hpv`
 query parameter as a cache-key dimension. Before this fix, the web app's

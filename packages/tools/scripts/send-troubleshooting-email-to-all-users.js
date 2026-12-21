@@ -119,7 +119,7 @@ function replaceTemplatePlaceholders(template, translations, assets, locale = 'e
     let processedValue = String(value);
     
     // Replace variables within the translation value
-    const appUrl = assets.appUrl || 'https://bsl2025.hashpass.tech';
+    const appUrl = assets.appUrl || 'https://hashpass.tech';
     const statusUrl = `${appUrl}/status`;
     
     if (processedValue.includes('{appUrl}/status')) {
@@ -234,7 +234,7 @@ async function sendTroubleshootingEmailToUser(userId, email, locale = 'es') {
     const assets = {
       bslLogoUrl,
       hashpassLogoUrl,
-      appUrl: 'https://bsl2025.hashpass.tech',
+      appUrl: 'https://hashpass.tech',
       statusMessage: String(statusMessage),
       statusTimestamp: String(statusTimestamp),
     };

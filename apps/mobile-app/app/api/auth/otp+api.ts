@@ -385,7 +385,7 @@ export async function POST(request: Request) {
     if (linkError || !linkData) {
       const errorStatus = (linkError as any)?.status || 0;
       // 401 usually means the service role key doesn't match the Supabase project URL.
-      // Check: EXPO_PUBLIC_SUPABASE_URL_PROD / BSL_SUPABASE_SERVICE_ROLE_KEY_PROD in Lambda env.
+      // Check: EXPO_PUBLIC_SUPABASE_URL_PROD / SUPABASE_SERVICE_ROLE_KEY_PROD in Lambda env.
       console.error(
         "❌ OTP generateLink failed:",
         JSON.stringify(linkError, null, 2),

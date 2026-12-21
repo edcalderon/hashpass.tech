@@ -2,10 +2,14 @@
 
 > Status: complete. Last verified 2026-09-02.
 
-All live HASHPASS infrastructure is in the AWS account selected by the local
-`hashpass` profile. This includes the authoritative `hashpass.tech` Route 53
-zone, production and development CloudFront distributions, BSL, web/API
-delivery, mobile-release resources, and the USD 50 monthly cost budget.
+> The BSL and CBWeek hosting resources and DNS routes described below were
+> retired on 2026-12-20. Current active AWS paths are documented in
+> [`DEPLOYMENT_MAP.md`](../DEPLOYMENT_MAP.md).
+
+At the 2026-09-02 cutover verification, live HASHPASS infrastructure was in
+the AWS account selected by the local `hashpass` profile. That inventory then
+included BSL hosting; BSL and CBWeek hosting were retired on 2026-12-20.
+Current live delivery is listed in `DEPLOYMENT_MAP.md`.
 
 The `default` profile is a legacy LSTS account. It is decommissioning-only:
 never deploy HASHPASS resources, apply Terraform, or create budgets there.
@@ -18,8 +22,8 @@ check before any legacy cleanup with `default`.
 
 ## Completion evidence
 
-- Public `hashpass.tech` NS records match the hosted zone in the production account.
-- `bsl.hashpass.tech` and `bsl-dev.hashpass.tech` resolve to production-account CloudFront distributions.
+- Public `hashpass.tech` NS records matched the hosted zone in the production account at that cutover.
+- BSL hosts resolved to production-account CloudFront distributions at that cutover; those distributions and DNS routes are now retired.
 - The old experimental Amplify sites, disabled legacy CloudFront distributions,
   legacy EBS volumes, and legacy HashPass parameter/secret copies have been retired.
 

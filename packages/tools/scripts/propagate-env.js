@@ -39,9 +39,6 @@ const PROCESS_ENV_OVERRIDE_KEYS = [
   'BETTER_AUTH_DATABASE_URL',
   'BETTER_AUTH_DATABASE_URL_DEV',
   'BETTER_AUTH_DATABASE_URL_PROD',
-  'BSL_BETTER_AUTH_DATABASE_URL',
-  'BSL_BETTER_AUTH_DATABASE_URL_DEV',
-  'BSL_BETTER_AUTH_DATABASE_URL_PROD',
   'EXPO_PUBLIC_EVENT_TENANT',
   'EXPO_PUBLIC_EVENT_IDS',
 ];
@@ -282,7 +279,6 @@ function applyLocalDirectusDatabaseOverrides(targetConfig, rootConfig) {
     // URL has not been configured. Keep the generated app environment and
     // the dedicated migration profile pointed at the same schema.
     targetConfig.BETTER_AUTH_DATABASE_URL = databaseConnectionString;
-    targetConfig.BSL_BETTER_AUTH_DATABASE_URL = databaseConnectionString;
   }
 }
 
@@ -331,9 +327,6 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
           'SUPABASE_SERVICE_ROLE_KEY',
         ]
       : [
-          'BSL_SUPABASE_SERVICE_ROLE_KEY_DEV',
-          'SUPABASE_SERVICE_ROLE_KEY_BSL_DEV',
-          'BSL_SUPABASE_SERVICE_ROLE_KEY',
           'SUPABASE_SERVICE_ROLE_KEY_DEV',
           'SUPABASE_SERVICE_ROLE_KEY',
         ];
@@ -345,9 +338,6 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
           'DATABASE_URL',
         ]
       : [
-          'BSL_SUPABASE_DB_URL_DEV',
-          'SUPABASE_DB_URL_BSL_DEV',
-          'BSL_SUPABASE_DB_URL',
           'SUPABASE_DB_URL_DEV',
           'DATABASE_URL_DEV',
           'DATABASE_URL',
@@ -366,12 +356,6 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
     'https://www.hashpass.tech',
     'https://hashpass.co',
     'https://www.hashpass.co',
-    'https://bsl.hashpass.tech',
-    'https://bsl-dev.hashpass.tech',
-    'https://bsl2025.hashpass.tech',
-    'https://bsl2025.hashpass.co',
-    'https://blockchainsummit.hashpass.lat',
-    'https://blockchainsummit-dev.hashpass.lat',
     'https://api.hashpass.tech',
     'https://api-dev.hashpass.tech',
     'https://sso-dev.hashpass.co',
@@ -388,8 +372,6 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
   ).trim();
   const eventTenantByRuntimeTenant = {
     core: 'main',
-    bsl: 'bsl',
-    blockchainsummit: 'bsl2025',
   };
   const eventTenant =
     targetConfig.EXPO_PUBLIC_EVENT_TENANT ||
@@ -413,7 +395,6 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
     ['BETTER_AUTH_URL', betterAuthUrl],
     ['BETTER_AUTH_BASE_PATH', '/api/auth'],
     ['BETTER_AUTH_DATABASE_URL', supabaseDatabaseUrl],
-    ['BSL_BETTER_AUTH_DATABASE_URL', supabaseDatabaseUrl],
     ['BETTER_AUTH_TRUSTED_ORIGINS', betterAuthTrustedOrigins],
     ['GOOGLE_CLIENT_ID', betterAuthGoogleClientId],
     ['GOOGLE_CLIENT_SECRET', betterAuthGoogleClientSecret],
@@ -433,13 +414,8 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
     [`EXPO_PUBLIC_SUPABASE_KEY${environmentSuffix}`, supabaseKey],
     [`EXPO_PUBLIC_SUPABASE_ANON_KEY${environmentSuffix}`, supabaseKey],
     [`SUPABASE_SERVICE_ROLE_KEY${environmentSuffix}`, supabaseServiceRoleKey],
-    [`BSL_SUPABASE_SERVICE_ROLE_KEY${environmentSuffix}`, supabaseServiceRoleKey],
-    [`SUPABASE_SERVICE_ROLE_KEY_BSL${environmentSuffix}`, supabaseServiceRoleKey],
     [`SUPABASE_DB_URL${environmentSuffix}`, supabaseDatabaseUrl],
-    [`BSL_SUPABASE_DB_URL${environmentSuffix}`, supabaseDatabaseUrl],
-    [`SUPABASE_DB_URL_BSL${environmentSuffix}`, supabaseDatabaseUrl],
     [`DATABASE_URL${environmentSuffix}`, supabaseDatabaseUrl],
-    [`DATABASE_URL_BSL${environmentSuffix}`, supabaseDatabaseUrl],
   ];
 
   [...canonicalEntries, ...environmentSupabaseEntries].forEach(([key, value]) => {

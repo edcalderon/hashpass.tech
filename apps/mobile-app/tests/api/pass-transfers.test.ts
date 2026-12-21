@@ -118,7 +118,7 @@ describe("POST /api/pass-transfers", () => {
   it("uses the API host for opaque transfer confirmation tokens, not Origin", async () => {
     const request = new Request("https://api-dev.hashpass.tech/api/pass-transfers", {
       method: "POST",
-      headers: { origin: "https://cbweek2026.hashpass.tech" },
+      headers: { origin: "https://hashpass.tech" },
       body: JSON.stringify({ action: "confirm", token: "a".repeat(32) }),
     });
     mockFrom.mockReturnValueOnce(query({ data: null }));
@@ -127,7 +127,7 @@ describe("POST /api/pass-transfers", () => {
     const { POST } = require("../../app/api/pass-transfers+api");
     await POST(request);
 
-    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "bsl-development");
+    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "core-development");
   });
 
   it("marks an expired confirmation request before rejecting it", async () => {

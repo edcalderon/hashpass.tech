@@ -385,7 +385,7 @@ variable "build_environment_overrides" {
 }
 
 variable "enable_path_filtered_trigger" {
-  description = "Upgrade both site pipelines to V2 with a git file-path-filtered trigger (see bsl-target for the sibling implementation), so a push that only touches bsl-target/SST/mobile-release-target files doesn't redeploy hashpass.tech unnecessarily. Defaults to false so applying this change doesn't silently alter the live production pipeline's trigger behavior -- opt in deliberately once ready."
+  description = "Upgrade both site pipelines to V2 with a git file-path-filtered trigger so unrelated changes do not redeploy hashpass.tech. Defaults to false so applying this change doesn't silently alter the live production pipeline's trigger behavior -- opt in deliberately once ready."
   type        = bool
   default     = false
 }

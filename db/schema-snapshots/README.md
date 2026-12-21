@@ -10,8 +10,8 @@ audit that introduced this directory).
 
 | File | Project ref | What it is |
 |---|---|---|
-| `core-prod.sql` | `fxgftanraszjjyeidvia` | core production (`hashpass.tech` and `bsl.hashpass.tech`; BSL production was consolidated into core on 2026-10-21 and its frozen backup is no longer snapshotted) |
-| `dev.sql` | `gsugeqozyeokncpbndna` | shared dev — both `core-development` and `bsl-development` point here |
+| `core-prod.sql` | `fxgftanraszjjyeidvia` | core production; BSL event data was consolidated here in 2026-10-21. The former BSL project is a read-only archive and is not snapshotted. |
+| `dev.sql` | `gsugeqozyeokncpbndna` | shared development project for `core-development`; the old `bsl-development` profile alias is retired. |
 
 ## Regenerating
 

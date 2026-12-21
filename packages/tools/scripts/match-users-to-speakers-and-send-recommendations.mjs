@@ -150,7 +150,7 @@ const superMatchTranslations = {
 
 // Generate bilingual email HTML for super match recommendation
 function generateSuperMatchEmail(userName, speaker) {
-  const appUrl = 'https://bsl2025.hashpass.tech';
+  const appUrl = 'https://hashpass.tech';
   
   const emailContent = `
 <!DOCTYPE html>
@@ -255,7 +255,7 @@ async function sendSuperMatchEmail(email, userName, speaker) {
     const subject = '🎯 Super Match Recommendation / Recomendación de Super Match - BSL 2025';
     const htmlContent = generateSuperMatchEmail(userName, speaker);
     
-    const textContent = `Hello ${userName} / ¡Hola ${userName}!\n\nWe found your perfect match! / ¡Encontramos tu match perfecto!\n\n${speaker.name}${speaker.title ? ` - ${speaker.title}` : ''}${speaker.company ? ` at ${speaker.company}` : ''}\n\nVisit your profile to see more details / Visita tu perfil para ver más detalles:\nhttps://bsl2025.hashpass.tech/events/bsl2025/networking`;
+    const textContent = `Hello ${userName} / ¡Hola ${userName}!\n\nWe found your perfect match! / ¡Encontramos tu match perfecto!\n\n${speaker.name}${speaker.title ? ` - ${speaker.title}` : ''}${speaker.company ? ` at ${speaker.company}` : ''}\n\nVisit your profile to see more details / Visita tu perfil para ver más detalles:\nhttps://hashpass.tech/events/bsl2025/networking`;
     
     const mailOptions = {
       from: `HashPass <${process.env.NODEMAILER_FROM}>`,

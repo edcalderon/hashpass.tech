@@ -61,8 +61,8 @@ afterEach(() => {
 describe('resolveAuthProviderConfig', () => {
   it.each([
     ['bsl.hashpass.tech', 'https://api.hashpass.tech/api/auth'],
-    ['bsl-dev.hashpass.tech', 'https://api-dev.hashpass.tech/api/auth'],
-    ['bsl2025.hashpass.tech', 'https://api.hashpass.tech/api/auth'],
+    ['bsl-dev.hashpass.tech', 'https://api.hashpass.tech/api/auth'],
+    ['hashpass.tech', 'https://api.hashpass.tech/api/auth'],
     ['blockchainsummit.hashpass.lat', 'https://api.hashpass.tech/api/auth'],
   ])('forces Better Auth for %s even when AUTH_PROVIDER is set to directus', (hostname, expectedBaseURL) => {
     setEnv('AUTH_PROVIDER', 'directus');
@@ -79,8 +79,8 @@ describe('resolveAuthProviderConfig', () => {
   });
 
   it.each([
-    ['bsl.hashpass.tech', 'https://api.hashpass.tech/api/auth'],
-    ['bsl-dev.hashpass.tech', 'https://api-dev.hashpass.tech/api/auth'],
+    ['bsl2025.hashpass.tech', 'https://api.hashpass.tech/api/auth'],
+    ['dev.hashpass.tech', 'https://api-dev.hashpass.tech/api/auth'],
   ])('derives Better Auth from tenant config for %s', (hostname, expectedBaseURL) => {
     clearAuthProviderOverrides();
 
@@ -117,26 +117,25 @@ describe('resolveAuthProviderConfig', () => {
     expect(config.supabase?.anonKey).toBe('prod-key');
   });
 
-  it('uses the production CBWeek API and core Supabase profile without inheriting BSL credentials', () => {
+  it('uses core API and Supabase profiles without inheriting retired BSL credentials', () => {
     clearAuthProviderOverrides();
-    setEnv('EXPO_PUBLIC_SUPABASE_PROFILE', 'core-production');
     setEnv('EXPO_PUBLIC_SUPABASE_URL_PROD', 'https://core-prod.supabase.co');
     setEnv('EXPO_PUBLIC_SUPABASE_KEY_PROD', 'core-prod-key');
     setEnv('EXPO_PUBLIC_BSL_SUPABASE_URL_PROD', 'https://retired-bsl.supabase.co');
     setEnv('EXPO_PUBLIC_BSL_SUPABASE_KEY_PROD', 'retired-bsl-key');
-    setEnv('EXPO_PUBLIC_BSL_SUPABASE_URL_DEV', 'https://bsl-dev.supabase.co');
-    setEnv('EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV', 'bsl-dev-key');
+    setEnv('EXPO_PUBLIC_SUPABASE_URL_DEV', 'https://core-dev.supabase.co');
+    setEnv('EXPO_PUBLIC_SUPABASE_KEY_DEV', 'core-dev-key');
 
-    const production = resolveAuthProviderConfig({ hostname: 'cbweek2026.hashpass.tech' });
-    const development = resolveAuthProviderConfig({ hostname: 'cbweek-dev.hashpass.tech' });
+    const production = resolveAuthProviderConfig({ hostname: 'hashpass.tech' });
+    const development = resolveAuthProviderConfig({ hostname: 'dev.hashpass.tech' });
 
     expect(production.provider).toBe('better-auth');
     expect(production.betterAuth?.baseURL).toBe('https://api.hashpass.tech/api/auth');
     expect(production.supabase?.url).toBe('https://core-prod.supabase.co');
     expect(production.supabase?.anonKey).toBe('core-prod-key');
     expect(development.betterAuth?.baseURL).toBe('https://api-dev.hashpass.tech/api/auth');
-    expect(development.supabase?.url).toBe('https://bsl-dev.supabase.co');
-    expect(development.supabase?.anonKey).toBe('bsl-dev-key');
+    expect(development.supabase?.url).toBe('https://core-dev.supabase.co');
+    expect(development.supabase?.anonKey).toBe('core-dev-key');
   });
 
   it('prefers core development expo Supabase envs over NEXT_PUBLIC fallbacks on localhost', () => {

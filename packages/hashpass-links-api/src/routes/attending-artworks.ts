@@ -279,14 +279,20 @@ export async function createAttendingArtwork(request: Request): Promise<Response
   const isCommunityEvent = body.eventSlug === 'community'
     && eventUrl.hostname === 'hashpass.club'
     && eventPath === '/attendings';
-  // CBWeek's tenant has a year-qualified public hostname and keeps the
-  // artwork builder under its app route. Its short cbweek.hashpass.tech URL
-  // remains an alias, but published artwork should use the canonical tenant.
-  const expectedPath = body.eventSlug === 'bsl' || body.eventSlug === 'cbweek'
-    ? `/attending/${body.eventSlug}`
+  const coreEventSlugs = new Set([
+    'bsl',
+    'bsl2025',
+    'peru2026',
+    'chile2026',
+    'colombia2026',
+    'cbweek',
+    'cbweek2026',
+  ]);
+  const expectedPath = coreEventSlugs.has(body.eventSlug)
+    ? `/attending/${body.eventSlug === 'cbweek2026' ? 'cbweek' : body.eventSlug}`
     : '';
-  const expectedHost = body.eventSlug === 'cbweek'
-    ? 'cbweek2026.hashpass.tech'
+  const expectedHost = coreEventSlugs.has(body.eventSlug)
+    ? 'hashpass.tech'
     : `${body.eventSlug}.hashpass.tech`;
   const isConfiguredEvent = eventUrl.hostname === expectedHost && eventPath === expectedPath;
   if (!isCommunityEvent && !isConfiguredEvent) {

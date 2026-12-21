@@ -6,7 +6,7 @@ conflate them:
 | Surface | What it updates | Where it's implemented |
 |---|---|---|
 | **OTA (JS bundle)** | The Expo/EAS-published JS bundle, native binary unchanged | `hooks/useOtaUpdate.ts`, `OtaUpdateBanner` — see [eas-update-ota.md](./eas-update-ota.md) |
-| **Web app version** | The deployed web bundle (hashpass.tech/bsl.hashpass.tech) | `lib/version-checker.ts`, `VersionUpdateNotification` (web branch), `VersionQuickSheet` |
+| **Web app version** | The deployed core web bundle at `hashpass.tech` | `lib/version-checker.ts`, `VersionUpdateNotification` (web branch), `VersionQuickSheet` |
 | **Native store version** | The installed Android/iOS binary itself | `hooks/useNativeUpdateCheck.ts`, `VersionUpdateNotification` (native branch, added this change) |
 
 This doc covers the web and native-store surfaces — the ones driven by

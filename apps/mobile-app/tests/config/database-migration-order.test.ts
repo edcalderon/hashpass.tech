@@ -8,7 +8,7 @@ const migrationConfig = JSON.parse(readFileSync(
   "utf8",
 ));
 
-describe("CBWeek migration plans", () => {
+describe("event migration plans", () => {
   it.each(["core-development", "core-production"])(
     "includes marketing approval and event claim migrations in %s",
     (profile) => {
@@ -51,7 +51,7 @@ describe("CBWeek migration plans", () => {
   });
 
   it("ships the support schema through every default tenant migration plan", () => {
-    for (const profile of ["core-development", "core-production", "bsl-development"]) {
+    for (const profile of ["core-development", "core-production"]) {
       const plan = execFileSync(process.execPath, [
         "packages/tools/scripts/migrate-tenant-db.mjs",
         "--profile", profile, "--dry-run",
@@ -61,10 +61,10 @@ describe("CBWeek migration plans", () => {
     }
   });
 
-  it("runs event search aliases after the CBWeek bootstrap on BSL development", () => {
+  it("runs event search aliases after the CBWeek bootstrap on core development", () => {
     const plan = execFileSync(process.execPath, [
       "packages/tools/scripts/migrate-tenant-db.mjs",
-      "--profile", "bsl-development", "--dry-run",
+      "--profile", "core-development", "--dry-run",
     ], { cwd: root, encoding: "utf8" });
     const files = plan.split("\n").filter((line) => line.trim().startsWith("- db/"));
     const position = (migration: string) => files.findIndex((line) => line.includes(`/${migration}`));
@@ -78,7 +78,7 @@ describe("CBWeek migration plans", () => {
     (...args: string[]) => {
       const plan = execFileSync(process.execPath, [
         "packages/tools/scripts/migrate-tenant-db.mjs",
-        "--profile", "bsl-development", "--dry-run", ...args,
+        "--profile", "core-development", "--dry-run", ...args,
       ], { cwd: root, encoding: "utf8" });
       const files = plan.split("\n").filter((line) => line.trim().startsWith("- db/"));
       const position = (version: string) => files.findIndex((line) => line.includes(`/${version}__`));
@@ -189,8 +189,8 @@ describe("CBWeek migration plans", () => {
       );
     }
   });
-  it("applies the CBWeek official migrations on the BSL development profile after their dependencies", () => {
-    const names = [...migrationConfig.defaultGroups, ...(migrationConfig.profileGroups["bsl-development"] ?? [])];
+  it("applies the CBWeek official migrations on core development after their dependencies", () => {
+    const names = [...migrationConfig.defaultGroups, ...(migrationConfig.profileGroups["core-development"] ?? [])];
     const migrations = names.flatMap((group: string) => migrationConfig.groups[group] ?? []);
     const at = (file: string) => migrations.indexOf(`db/migrations/${file}.sql`);
     for (const file of [

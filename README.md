@@ -50,7 +50,7 @@ For full version history, see [CHANGELOG.md](./CHANGELOG.md)
 - `main` now backs the production `hashpass.tech` web deployment while the archived Amplify helpers remain available under `archive/amplify/`.
 - `develop` is the integration branch for ongoing work across mobile, web, docs, and infra, and release promotion from `develop` to `main` now happens through a protected PR.
 - Code coverage is tracked with Codecov from the `apps/mobile-app` Jest coverage report. Release PRs currently require `@edcalderon` codeowner approval, a minimum 69% patch coverage gate (new/changed lines in the PR, not the whole project), and the GitHub security scans before merge. Each GitHub repository needs its own `CODECOV_TOKEN` secret unless Codecov has been configured to treat both repos as the same project.
-- Core, CBWeek, and BSL sites build on GitHub-hosted runners and deploy to the existing AWS serving resources. All five AWS site pipelines are manual recovery paths only; see the [build-cost containment task](.agents/active/task-build-cost-containment-and-cicd-migration.md).
+- Core sites build on GitHub-hosted runners and deploy through the active core paths. CBWeek and BSL web hosting was retired on 2026-12-20; existing site objects remain private.
 - `hashpass.club` publishes through GitHub Pages from the `club-v*` release workflow.
 - `club.hashpass.tech` and `docs.hashpass.tech` are Route53 aliases for the canonical club site.
 
@@ -109,7 +109,7 @@ Use `codebase-memory-mcp` first for repo discovery and fast checks.
 
 ### Authentication
 
-Main `hashpass.tech` Google sign-in uses Better Auth on web and never starts Supabase Google OAuth directly. The Android native app uses the Google Sign-In SDK account picker, exchanges the ID token with Better Auth first, and keeps Supabase ID-token sign-in as a native-only compatibility fallback. The API-owned Directus OAuth bridge is not used for Google sign-in; see [apps/docs/docs/auth/AUTH_FLOW.md](apps/docs/docs/auth/AUTH_FLOW.md) for the current flow. BSL (`bsl.hashpass.tech`) uses Better Auth at `https://api.hashpass.tech/api/auth`, with its AWS SSM parameters normalized under `/hashpass/[env]/bsl/better-auth/` by `packages/tools/scripts/util/setup-parameters.sh sync`.
+Main `hashpass.tech` Google sign-in uses Better Auth on web and never starts Supabase Google OAuth directly. The Android native app uses the Google Sign-In SDK account picker, exchanges the ID token with Better Auth first, and keeps Supabase ID-token sign-in as a native-only compatibility fallback. The API-owned Directus OAuth bridge is not used for Google sign-in; see [apps/docs/docs/auth/AUTH_FLOW.md](apps/docs/docs/auth/AUTH_FLOW.md) for the current flow. The BSL web tenant is retired; its historical auth parameters and account data remain preserved.
 
 The **Android native app** uses the `@react-native-google-signin/google-signin` SDK (no browser popup) when Supabase public config exists and `EXPO_PUBLIC_NATIVE_GOOGLE_SIGNIN=true` is baked into the bundle. The GCP Android OAuth client must be registered with the **App signing key** SHA-1 from Play Console (not the upload key). See [Native Google Sign-In SDK Flow](apps/docs/docs/auth/AUTH_FLOW.md#native-google-sign-in-sdk-flow-android) for full details.
 
@@ -139,14 +139,12 @@ Historical Amplify configs and helper scripts now live under [`archive/amplify/`
 Use the `hashpass` AWS CLI profile and verify its identity against the private `AWS_TARGET_ACCOUNT_ID` with a non-printing STS comparison before any AWS mutation, as documented in [CLAUDE.md](CLAUDE.md#target-aws-account-access). The repository-level `AWS_ACCOUNT_ID` variable belongs to legacy infrastructure and is not the production account; do not copy it into the current deploy workflows or change it without auditing its consumers.
 See [apps/docs/docs/infra/INFRA_NAMING_GUIDE.md](apps/docs/docs/infra/INFRA_NAMING_GUIDE.md) for the resource naming convention used by the new infra track.
 
-Deployment split (verified 2026-09-21):
+Deployment split (verified 2026-12-20):
 
 - `dev.hashpass.tech` uses [github-hosted-static-site-deploy.yml](.github/workflows/github-hosted-static-site-deploy.yml) on matching `develop` pushes.
-- CBWeek development and `bsl-dev.hashpass.tech` use [github-hosted-tenant-site-deploy.yml](.github/workflows/github-hosted-tenant-site-deploy.yml) on matching `develop` pushes; `hashpass.tech` and `bsl.hashpass.tech` use the same workflow on matching `main` pushes. Manual dispatch defaults to build-only; deployment requires `deploy=true` and the correct source branch for the selected target.
-- Builds run without AWS credentials on standard GitHub-hosted `ubuntu-latest` runners. Separate deploy jobs use scoped OIDC roles; the tenant workflow restricts each target through its GitHub deployment environment. Existing S3/CloudFront serving resources remain unchanged.
-- BSL uses `packages/tools/scripts/build-bsl-static-site.sh`, not an SST deployment. The old SST helpers are not the routine BSL release path.
-- All five AWS CodePipeline/CodeBuild paths are retained for explicit manual recovery only: source `DetectChanges=false`, with no V2 push triggers. Do not re-enable automatic AWS builds or run legacy provisioning commands as part of a normal release.
-- No EC2 instances were present in the production account in `us-east-1` or `us-east-2` at verification. Creating or restoring EC2 build capacity requires explicit owner approval; the retained Terraform/worker helpers are not routine setup steps.
+- `hashpass.tech` uses [github-hosted-tenant-site-deploy.yml](.github/workflows/github-hosted-tenant-site-deploy.yml) for production; `dev.hashpass.tech` uses [github-hosted-static-site-deploy.yml](.github/workflows/github-hosted-static-site-deploy.yml) for development.
+- BSL and CBWeek website routes, pipelines, and deployment jobs are retired. Their site objects are retained privately; BSL Supabase data and user records were not changed.
+- Core builds run without AWS credentials on GitHub-hosted runners and use scoped OIDC roles for deployment.
 - `hashpass.club` is the new standalone Next.js app in `apps/web-app`. It publishes through GitHub Pages and the `club-v*` release tag flow.
 - `club.hashpass.tech` and `docs.hashpass.tech` are Route53 aliases that canonicalize to the GitHub Pages origin.
 - Configure the GitHub Pages custom domain in the repository settings before the first DNS cutover.

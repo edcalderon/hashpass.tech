@@ -85,7 +85,7 @@ Then use `search_graph` for symbols, `trace_path` for callers and callees, and `
 | API (development) | `https://api-dev.hashpass.tech/api/config/versions` | Core web deployment, with version guard |
 | Club web | `https://hashpass.club` | `club-v*` tag → `deploy-club-docs.yml` |
 | Companion (staging preview) | `https://companion-dev.hashpass.tech` | Manual S3 sync + CloudFront invalidation |
-| BSL | `https://bsl.hashpass.tech`, `https://bsl-dev.hashpass.tech` | Tenant site workflow |
+| BSL event routes | Served on `https://hashpass.tech` | Core site workflow; no standalone BSL environment |
 | Lukas landing | `https://lukas.hashpass.tech` | `lukas-landing-deploy.yml` on promotion |
 | Android | Google Play (internal → alpha → beta → production) | Tag flow, native-change gated |
 

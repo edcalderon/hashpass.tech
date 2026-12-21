@@ -144,10 +144,8 @@ const normalizeDatabaseConnectionString = (
 export const getDatabaseConnectionString = (): string | undefined => {
   const devSupabaseConnectionString =
     normalizeSupabaseDatabaseUrl(readEnv("SUPABASE_DB_URL_DEV")) ||
-    normalizeSupabaseDatabaseUrl(readEnv("BSL_SUPABASE_DB_URL_DEV")) ||
     normalizeSupabaseDatabaseUrl(readEnv("DATABASE_URL_DEV")) ||
-    normalizeSupabaseDatabaseUrl(readEnv("DEV_DB_URL")) ||
-    normalizeSupabaseDatabaseUrl(readEnv("DEV_BSL_DB_URL"));
+    normalizeSupabaseDatabaseUrl(readEnv("DEV_DB_URL"));
 
   const prodSupabaseConnectionString =
     normalizeSupabaseDatabaseUrl(readEnv("SUPABASE_DB_URL_PROD")) ||

@@ -37,9 +37,6 @@ const PROCESS_ENV_OVERRIDE_KEYS = [
   'BETTER_AUTH_DATABASE_URL',
   'BETTER_AUTH_DATABASE_URL_DEV',
   'BETTER_AUTH_DATABASE_URL_PROD',
-  'BSL_BETTER_AUTH_DATABASE_URL',
-  'BSL_BETTER_AUTH_DATABASE_URL_DEV',
-  'BSL_BETTER_AUTH_DATABASE_URL_PROD',
   'EXPO_PUBLIC_EVENT_TENANT',
   'EXPO_PUBLIC_EVENT_IDS',
 ];
@@ -197,9 +194,6 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
           'SUPABASE_SERVICE_ROLE_KEY',
         ]
       : [
-          'BSL_SUPABASE_SERVICE_ROLE_KEY_DEV',
-          'SUPABASE_SERVICE_ROLE_KEY_BSL_DEV',
-          'BSL_SUPABASE_SERVICE_ROLE_KEY',
           'SUPABASE_SERVICE_ROLE_KEY_DEV',
           'SUPABASE_SERVICE_ROLE_KEY',
         ];
@@ -211,9 +205,6 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
           'DATABASE_URL',
         ]
       : [
-          'BSL_SUPABASE_DB_URL_DEV',
-          'SUPABASE_DB_URL_BSL_DEV',
-          'BSL_SUPABASE_DB_URL',
           'SUPABASE_DB_URL_DEV',
           'DATABASE_URL_DEV',
           'DATABASE_URL',
@@ -232,12 +223,6 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
     'https://www.hashpass.tech',
     'https://hashpass.co',
     'https://www.hashpass.co',
-    'https://bsl.hashpass.tech',
-    'https://bsl-dev.hashpass.tech',
-    'https://bsl2025.hashpass.tech',
-    'https://bsl2025.hashpass.co',
-    'https://blockchainsummit.hashpass.lat',
-    'https://blockchainsummit-dev.hashpass.lat',
     'https://api.hashpass.tech',
     'https://api-dev.hashpass.tech',
     'https://sso-dev.hashpass.co',
@@ -261,8 +246,6 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
   ).trim();
   const eventTenantByRuntimeTenant = {
     core: 'main',
-    bsl: 'bsl',
-    blockchainsummit: 'bsl2025',
   };
   const eventTenant =
     targetConfig.EXPO_PUBLIC_EVENT_TENANT ||
@@ -286,7 +269,6 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
     ['BETTER_AUTH_URL', betterAuthUrl],
     ['BETTER_AUTH_BASE_PATH', '/api/auth'],
     ['BETTER_AUTH_DATABASE_URL', supabaseDatabaseUrl],
-    ['BSL_BETTER_AUTH_DATABASE_URL', supabaseDatabaseUrl],
     ['BETTER_AUTH_TRUSTED_ORIGINS', betterAuthTrustedOrigins],
     ['GOOGLE_CLIENT_ID', betterAuthGoogleClientId],
     ['GOOGLE_CLIENT_SECRET', betterAuthGoogleClientSecret],
@@ -306,13 +288,8 @@ function applyCanonicalTenantOverrides(targetConfig, runtime) {
     [`EXPO_PUBLIC_SUPABASE_KEY${environmentSuffix}`, supabaseKey],
     [`EXPO_PUBLIC_SUPABASE_ANON_KEY${environmentSuffix}`, supabaseKey],
     [`SUPABASE_SERVICE_ROLE_KEY${environmentSuffix}`, supabaseServiceRoleKey],
-    [`BSL_SUPABASE_SERVICE_ROLE_KEY${environmentSuffix}`, supabaseServiceRoleKey],
-    [`SUPABASE_SERVICE_ROLE_KEY_BSL${environmentSuffix}`, supabaseServiceRoleKey],
     [`SUPABASE_DB_URL${environmentSuffix}`, supabaseDatabaseUrl],
-    [`BSL_SUPABASE_DB_URL${environmentSuffix}`, supabaseDatabaseUrl],
-    [`SUPABASE_DB_URL_BSL${environmentSuffix}`, supabaseDatabaseUrl],
     [`DATABASE_URL${environmentSuffix}`, supabaseDatabaseUrl],
-    [`DATABASE_URL_BSL${environmentSuffix}`, supabaseDatabaseUrl],
   ];
 
   [...canonicalEntries, ...environmentSupabaseEntries].forEach(([key, value]) => {
@@ -460,9 +437,6 @@ try {
     'SUPABASE_SERVICE_ROLE_KEY',
     'SUPABASE_SERVICE_ROLE_KEY_DEV',
     'SUPABASE_SERVICE_ROLE_KEY_PROD',
-    'BSL_SUPABASE_SERVICE_ROLE_KEY',
-    'BSL_SUPABASE_SERVICE_ROLE_KEY_DEV',
-    'SUPABASE_SERVICE_ROLE_KEY_BSL_DEV',
     // Only BETTER_AUTH_DATABASE_URL is synced: it is the first DB URL every
     // runtime chain reads (database-config.ts), so every other DB-URL spelling
     // is duplicate bytes against the Lambda 4KB env budget. See
@@ -490,7 +464,6 @@ try {
     'BETTER_AUTH_SECRET',
     'BETTER_AUTH_SECRETS',
     'BETTER_AUTH_DATABASE_URL',
-    'BSL_BETTER_AUTH_DATABASE_URL',
     'BETTER_AUTH_DATABASE_SSL',
     'BETTER_AUTH_TRUSTED_ORIGINS',
     'BETTER_AUTH_ALLOWED_HOSTS',
@@ -542,6 +515,35 @@ try {
 
   const keysToDrop = [
     'BSL_BETTER_AUTH_DATABASE_URL',
+    'BSL_BETTER_AUTH_DATABASE_URL_DEV',
+    'BSL_BETTER_AUTH_DATABASE_URL_PROD',
+    'EXPO_PUBLIC_BSL_SUPABASE_URL',
+    'EXPO_PUBLIC_BSL_SUPABASE_URL_DEV',
+    'EXPO_PUBLIC_BSL_SUPABASE_URL_PROD',
+    'EXPO_PUBLIC_BSL_SUPABASE_KEY',
+    'EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV',
+    'EXPO_PUBLIC_BSL_SUPABASE_KEY_PROD',
+    'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY',
+    'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_DEV',
+    'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_PROD',
+    'EXPO_PUBLIC_SUPABASE_URL_BSL_DEV',
+    'EXPO_PUBLIC_SUPABASE_URL_BSL_PROD',
+    'EXPO_PUBLIC_SUPABASE_KEY_BSL_DEV',
+    'EXPO_PUBLIC_SUPABASE_KEY_BSL_PROD',
+    'EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_DEV',
+    'EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_PROD',
+    'BSL_SUPABASE_SERVICE_ROLE_KEY',
+    'BSL_SUPABASE_SERVICE_ROLE_KEY_DEV',
+    'BSL_SUPABASE_SERVICE_ROLE_KEY_PROD',
+    'SUPABASE_SERVICE_ROLE_KEY_BSL_DEV',
+    'SUPABASE_SERVICE_ROLE_KEY_BSL_PROD',
+    'BSL_SUPABASE_DB_URL',
+    'BSL_SUPABASE_DB_URL_DEV',
+    'BSL_SUPABASE_DB_URL_PROD',
+    'SUPABASE_DB_URL_BSL_DEV',
+    'SUPABASE_DB_URL_BSL_PROD',
+    'DATABASE_URL_BSL_DEV',
+    'DATABASE_URL_BSL_PROD',
     'BETTER_AUTH_TRUSTED_ORIGINS',
     'BETTER_AUTH_GOOGLE_CLIENT_ID',
     'BETTER_AUTH_GOOGLE_CLIENT_SECRET',

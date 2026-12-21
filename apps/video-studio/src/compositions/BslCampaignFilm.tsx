@@ -33,7 +33,7 @@ const BslCampaignFilm: React.FC<BslCampaignFilmProps> = ({film, audioFile, metri
             </div>)}
           </div> : null}
         </div>
-        <div style={{fontSize: 30, color: "#F5C542", borderLeft: "4px solid #00D9E8", paddingLeft: 24}}>bsl.hashpass.tech</div>
+        <div style={{fontSize: 30, color: "#F5C542", borderLeft: "4px solid #00D9E8", paddingLeft: 24}}>hashpass.tech/attending/bsl</div>
       </AbsoluteFill>
       <Audio src={staticFile(audioFile)} volume={0.86} />
       <Audio src={staticFile("audio/music/elegant-bed.mp3")} volume={0.1} />

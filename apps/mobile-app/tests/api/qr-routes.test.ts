@@ -72,15 +72,15 @@ describe("GET /api/qr/lookup", () => {
 
   it("selects the event profile for opaque QR lookups from the API host", async () => {
     const request = new Request("https://api-dev.hashpass.tech/api/qr/lookup?id=q", {
-      headers: { origin: "https://cbweek2026.hashpass.tech" },
+      headers: { origin: "https://hashpass.tech" },
     });
     mockFrom.mockReturnValueOnce(chain({ data: { id: "q", user_id: userId } }));
 
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     await require("../../app/api/qr/lookup+api").GET(request);
 
-    expect(mockResolveIdentity).toHaveBeenCalledWith(request, "bsl-development");
-    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "bsl-development");
+    expect(mockResolveIdentity).toHaveBeenCalledWith(request, "core-development");
+    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "core-development");
   });
 
   it("returns an owned QR by id or token", async () => {
@@ -161,7 +161,7 @@ describe("POST /api/qr/pass", () => {
   it("selects the event profile for opaque pass ids from the API host", async () => {
     const request = new Request("https://api-dev.hashpass.tech/api/qr/pass", {
       method: "POST",
-      headers: { origin: "https://cbweek2026.hashpass.tech" },
+      headers: { origin: "https://hashpass.tech" },
       body: JSON.stringify({ passId: "p1" }),
     });
     mockFrom.mockReturnValueOnce(activePass());
@@ -170,8 +170,8 @@ describe("POST /api/qr/pass", () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     await require("../../app/api/qr/pass+api").POST(request);
 
-    expect(mockResolveIdentity).toHaveBeenCalledWith(request, "bsl-development");
-    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "bsl-development");
+    expect(mockResolveIdentity).toHaveBeenCalledWith(request, "core-development");
+    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "core-development");
   });
 
   it("generates a QR with clamped limits and returns it", async () => {
@@ -233,7 +233,7 @@ describe("POST /api/qr/validate", () => {
   it("selects the event profile for opaque scanner tokens from the API host", async () => {
     const request = new Request("https://api-dev.hashpass.tech/api/qr/validate", {
       method: "POST",
-      headers: { origin: "https://cbweek2026.hashpass.tech" },
+      headers: { origin: "https://hashpass.tech" },
       body: JSON.stringify({ token: "t" }),
     });
     mockRpc.mockResolvedValueOnce({ data: { valid: true }, error: null });
@@ -241,8 +241,8 @@ describe("POST /api/qr/validate", () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     await require("../../app/api/qr/validate+api").POST(request);
 
-    expect(mockAuthorizeAdmin).toHaveBeenCalledWith(request, "bsl-development");
-    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "bsl-development");
+    expect(mockAuthorizeAdmin).toHaveBeenCalledWith(request, "core-development");
+    expect(mockGetSupabaseServerForRequest).toHaveBeenCalledWith(request, "core-development");
   });
 
   it("consumes through the atomic RPC by default", async () => {
@@ -365,7 +365,7 @@ describe("POST /api/qr/validate", () => {
 describe("GET /api/qr/admin", () => {
   it("selects the event profile by API host for the global QR queue", async () => {
     const request = new Request("https://api-dev.hashpass.tech/api/qr/admin", {
-      headers: { origin: "https://cbweek2026.hashpass.tech" },
+      headers: { origin: "https://hashpass.tech" },
     });
     const query = chain({ data: [] });
     mockFrom.mockReturnValueOnce(query);
@@ -377,7 +377,7 @@ describe("GET /api/qr/admin", () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     await require("../../app/api/qr/admin+api").GET(request);
 
-    expect(mockAuthorizeAdmin).toHaveBeenCalledWith(request, "bsl-development");
+    expect(mockAuthorizeAdmin).toHaveBeenCalledWith(request, "core-development");
   });
 });
 

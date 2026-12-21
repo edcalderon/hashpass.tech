@@ -61,16 +61,16 @@ jobs:
           pnpm exec tsx --test apps/web-app/lib/attending-artwork.test.ts
           node --test packages/tools/scripts/build-static-site.test.mjs packages/tools/scripts/canonical-redirect.test.mjs
 
-      - name: Validate CBWeek production build configuration
+      - name: Validate core production build configuration
         env:
-          PUBLIC_BUILD_ENV: ${{ vars.CBWEEK_STATIC_SITE_PUBLIC_BUILD_ENV }}
+          PUBLIC_BUILD_ENV: ${{ vars.STATIC_SITE_PUBLIC_BUILD_ENV }}
         run: |
           pnpm exec c8 \
             --include='packages/tools/scripts/validate-tenant-public-build-env.mjs' \
             --reporter=lcov --reporter=text \
             --reports-dir=coverage/tenant-public-build-env \
             node packages/tools/scripts/validate-tenant-public-build-env.test.mjs
-          node packages/tools/scripts/validate-tenant-public-build-env.mjs cbweek-production --validate-only
+          node packages/tools/scripts/validate-tenant-public-build-env.mjs production --validate-only
 
       - name: Verify AWS deployment account guard
         run: node --test packages/tools/scripts/verify-aws-account.test.mjs

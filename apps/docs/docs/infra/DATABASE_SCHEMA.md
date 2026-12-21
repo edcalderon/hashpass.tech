@@ -4,9 +4,10 @@ title: Database schema — single source of truth
 
 # Database schema — single source of truth
 
-This doc is the entry point for "what does the schema actually look like
-right now, across all three live projects." It complements, but does not
-replace, two other things:
+This doc is the entry point for the active core development and production
+schema. The former BSL production project is a frozen data backup, not an
+active app or migration target. This doc complements, but does not replace,
+two other things:
 
 - **`db/schema-snapshots/*.sql`** — generated `pg_dump --schema-only` output,
   regenerated on demand with `npm run db:schema:dump`. This is the literal
@@ -27,20 +28,22 @@ SQL by hand once and it never getting captured. Regenerate
 `db/schema-snapshots/` after every migration batch so drift shows up as a
 visible diff instead of silent divergence.
 
-## The three projects
+## Physical projects: two active and one archived backup
 
 See `supabase-project-map.md` for the full picture (env var priority chains,
 tenant resolution). Summary:
 
 | Project ref | Role | Tables (public schema) |
 |---|---|---|
-| `fxgftanraszjjyeidvia` | production for every tenant (`hashpass.tech`, `bsl.hashpass.tech`) | 88 (at the 2026-08-11 audit) |
-| `mnnqryrdlhddorqsrtbn` | BSL backup, read-only (consolidated into core 2026-10-21) | 86 |
-| `gsugeqozyeokncpbndna` | shared dev (both `core-development` and `bsl-development`) | 86 |
+| `fxgftanraszjjyeidvia` | Active core production for all production events | 88 (2026-08-11 audit) |
+| `mnnqryrdlhddorqsrtbn` | Archived BSL data backup; no active service or migration target | 86 (historical audit) |
+| `gsugeqozyeokncpbndna` | Active core development for local and development traffic | 86 (2026-08-11 audit) |
 
 Audited 2026-08-11 via direct `psql` connection to all three (`SUPABASE_DB_URL_PROD`,
 `BSL_SUPABASE_DB_URL_PROD`, `SUPABASE_DB_URL_DEV`). Table counts are from that audit,
-before the BSL data was consolidated into core on 2026-10-21.
+before BSL data was consolidated into core on 2026-10-21. The historical
+findings below refer to that audit and are not a claim that three projects
+remain live migration targets.
 
 ## Speaker directory status contract (V139)
 

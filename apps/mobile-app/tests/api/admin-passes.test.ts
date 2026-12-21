@@ -112,7 +112,7 @@ describe("POST /api/admin/passes", () => {
       .mockResolvedValueOnce({ data: [], error: null });
 
     expect((await get("eventId=chile2026", "api-dev.hashpass.tech")).status).toBe(200);
-    expect(mockGetSupabaseServerForRequest.mock.calls[0]?.[1]).toBe("bsl-development");
+    expect(mockGetSupabaseServerForRequest.mock.calls[0]?.[1]).toBe("core-development");
   });
 
   it("returns a bounded page and cursor when more passes are available", async () => {

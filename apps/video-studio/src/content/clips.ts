@@ -133,7 +133,7 @@ export const bslShowcaseClips: ClipSlot[] = [
   {
     src: 'bsl/event-landing.webm',
     title: 'Event landing & pass claim',
-    caption: 'bsl.hashpass.tech',
+    caption: 'hashpass.tech/attending/bsl',
     // Re-recorded fresh (the original capture this composition shipped
     // with was lost from the gitignored public/recordings/ cache) — real
     // content doesn't paint until ~8-9s in, same app-boot-splash lead-in

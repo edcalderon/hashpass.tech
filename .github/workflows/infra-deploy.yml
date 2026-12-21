@@ -52,12 +52,11 @@ jobs:
     needs: migrate-database
     if: github.repository == 'hashpass-tech/hashpass.tech' && (github.ref_name == 'main' || github.ref_name == 'develop')
     runs-on: ubuntu-latest
-    environment: ${{ github.ref_name == 'main' && 'production' || 'bsl-development' }}
+    environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
     permissions:
       contents: read
       id-token: write
     env:
-      HASHPASS_INFRA_TARGET: bsl
       AWS_WEB_PIPELINE_ROLE_ARN: ${{ vars.AWS_WEB_PIPELINE_ROLE_ARN }}
 
     steps:
@@ -73,37 +72,10 @@ jobs:
           node-version-file: '.nvmrc'
           cache: "pnpm"
 
-      - name: Setup Bun for SST
-        run: |
-          npm install --global bun@1.2.23
-          bun --version
-
       - name: Install dependencies
         run: |
           rm -rf node_modules
           pnpm install --no-frozen-lockfile
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-region: us-east-2
-          role-to-assume: ${{ vars.AWS_INFRA_DEPLOY_ROLE_ARN }}
-          role-session-name: hashpass-infra
-
-      - name: Verify AWS account before infrastructure deployment
-        env:
-          EXPECTED_AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
-        run: bash packages/tools/scripts/verify-aws-account.sh
-
-      - name: Deploy production
-        if: github.ref_name == 'main'
-        continue-on-error: true
-        run: pnpm --filter @hashpass/infra run deploy:prod
-
-      - name: Deploy development
-        if: github.ref_name == 'develop'
-        continue-on-error: true
-        run: pnpm --filter @hashpass/infra run deploy:dev
 
       - name: Validate target API deploy role
         if: github.ref_name == 'main' || github.ref_name == 'develop'
@@ -187,8 +159,6 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY_PROD: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY_PROD }}
-          EXPO_PUBLIC_BSL_SUPABASE_URL_DEV: ${{ vars.EXPO_PUBLIC_BSL_SUPABASE_URL_DEV }}
-          EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV: ${{ vars.EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY_DEV }}
           EXPO_PUBLIC_SITE_URL: https://dev.hashpass.tech
           SITE_URL: https://dev.hashpass.tech
@@ -196,5 +166,6 @@ jobs:
           EXPO_PUBLIC_API_BASE_URL: https://api-dev.hashpass.tech/api
           EXPO_PUBLIC_BETTER_AUTH_URL: https://api-dev.hashpass.tech/api/auth
           BETTER_AUTH_URL: https://api-dev.hashpass.tech/api/auth
+          API_LAMBDA_REMOVE_RETIRED_ENV: 'true'
           SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
         run: bash packages/tools/scripts/deploy-api-lambda.sh

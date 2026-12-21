@@ -61,7 +61,7 @@ async function emailReviewers(eventId: string, claim: SpeakerClaimResult, claima
     notificationType: 'speaker_claim_review_required',
     speakerName: claim.speaker_name,
     eventId,
-    actionUrl: 'https://bsl.hashpass.tech/dashboard/admin',
+    actionUrl: 'https://hashpass.tech/dashboard/admin',
     actionLabel: 'Review claim',
   })));
 }

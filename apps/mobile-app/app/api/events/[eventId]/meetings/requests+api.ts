@@ -39,16 +39,16 @@ async function deliverCriticalNotificationEmail(details: Record<string, unknown>
 }
 
 export function meetingFrontendOrigin(request: Request): string {
-  const configuredOrigin = process.env.EXPO_PUBLIC_BSL_SITE_URL || process.env.BSL_FRONTEND_URL;
+  const configuredOrigin = process.env.EXPO_PUBLIC_SITE_URL || process.env.FRONTEND_URL;
   if (configuredOrigin) {
     try { return new URL(configuredOrigin).origin; } catch { /* use deployment fallback */ }
   }
   try {
     if (new URL(request.url).hostname.toLowerCase() === 'api-dev.hashpass.tech') {
-      return 'https://bsl-dev.hashpass.tech';
+      return 'https://dev.hashpass.tech';
     }
   } catch { /* use production fallback */ }
-  return 'https://bsl.hashpass.tech';
+  return 'https://hashpass.tech';
 }
 async function speakerForUser(supabase: any, userId: string) {
   const { data, error } = await supabase

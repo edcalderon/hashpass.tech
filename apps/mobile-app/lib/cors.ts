@@ -9,13 +9,6 @@ export const DEFAULT_CORS_ALLOWED_ORIGINS = [
   'https://www.hashpass.tech',
   'https://dev.hashpass.tech',
   'https://lukas.hashpass.tech',
-  'https://bsl.hashpass.tech',
-  'https://bsl-dev.hashpass.tech',
-  'https://bsl2025.hashpass.tech',
-  'https://blockchainsummit.hashpass.lat',
-  'https://blockchainsummit-dev.hashpass.lat',
-  'https://cbweek-dev.hashpass.tech',
-  'https://cbweek2026.hashpass.tech',
   'https://companion.hashpass.tech',
   'https://companion-dev.hashpass.tech',
 ] as const;

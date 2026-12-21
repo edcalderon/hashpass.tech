@@ -28,7 +28,7 @@
         "production": "hashpass-prod-expo-router-api"
       }
     },
-    "headersFile": "packages/infra/terraform/stacks/aws/custom-headers.blockchainsummit.yml"
+    "headersFile": "packages/infra/terraform/stacks/aws/custom-headers.core.yml"
   },
   "tenants": {
     "core": {
@@ -70,33 +70,6 @@
       "frontendUrls": {
         "development": "https://club-dev.hashpass.tech",
         "production": "https://club-dev.hashpass.tech"
-      }
-    },
-    "bsl": {
-      "label": "bsl.hashpass.tech",
-      "appType": "expo",
-      "hostingProvider": "codepipeline",
-      "frontendUrls": {
-        "development": "https://bsl-dev.hashpass.tech",
-        "production": "https://bsl.hashpass.tech"
-      },
-      "supabaseEnv": {
-        "development": {
-          "publicUrl": "EXPO_PUBLIC_BSL_SUPABASE_URL_DEV",
-          "publicKey": "EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV",
-          "serviceRoleKey": "BSL_SUPABASE_SERVICE_ROLE_KEY_DEV",
-          "databaseUrl": "BSL_SUPABASE_DB_URL_DEV"
-        },
-        "production": {
-          "publicUrl": "EXPO_PUBLIC_SUPABASE_URL_PROD",
-          "publicKey": "EXPO_PUBLIC_SUPABASE_KEY_PROD",
-          "serviceRoleKey": "SUPABASE_SERVICE_ROLE_KEY_PROD",
-          "databaseUrl": "SUPABASE_DB_URL_PROD"
-        }
-      },
-      "supabaseRefs": {
-        "development": "gsugeqozyeokncpbndna",
-        "production": "fxgftanraszjjyeidvia"
       }
     }
   }

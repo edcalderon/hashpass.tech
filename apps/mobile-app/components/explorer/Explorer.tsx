@@ -794,8 +794,7 @@ export default function Explorer({
       );
     }
 
-    // Single-tenant whitelabel domains (e.g. bsl.hashpass.tech) get one hero
-    // built from their own event, never another tenant's media.
+    // Single-event builds get one hero built from their event's own media.
     if (!isGlobalExplorer) {
       const heroEvent = selectedEvent || events[0];
       if (!heroEvent) return null;

@@ -169,7 +169,7 @@ const matchTranslations = {
 
 // Generate bilingual email HTML for 3 matches recommendation
 function generateMatchesEmail(userName, speakers) {
-  const appUrl = 'https://bsl2025.hashpass.tech';
+  const appUrl = 'https://hashpass.tech';
   
   // Generate speaker cards HTML
   const speakerCards = speakers.map((speaker, index) => `
@@ -285,7 +285,7 @@ async function sendMatchesEmail(email, userName, speakers, isTest = false) {
       `${s.name}${s.title ? ` - ${s.title}` : ''}${s.company ? ` at ${s.company}` : ''}`
     ).join('\n');
     
-    const textContent = `${isTest ? '[TEST] ' : ''}${matchTranslations.greeting(userName)}\n\n${matchTranslations.subtitle}\n\n${speakerList}\n\nVisita tu perfil para ver más detalles / Visit your profile to see more details:\nhttps://bsl2025.hashpass.tech/events/bsl2025/networking`;
+    const textContent = `${isTest ? '[TEST] ' : ''}${matchTranslations.greeting(userName)}\n\n${matchTranslations.subtitle}\n\n${speakerList}\n\nVisita tu perfil para ver más detalles / Visit your profile to see more details:\nhttps://hashpass.tech/events/bsl2025/networking`;
     
     const mailOptions = {
       from: `HashPass <${process.env.NODEMAILER_FROM}>`,

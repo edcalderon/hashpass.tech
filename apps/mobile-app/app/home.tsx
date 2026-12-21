@@ -659,8 +659,7 @@ export default function HomeScreen() {
 
 
 
-        {/* Keep the global platform story off single-tenant event explorers
-            such as bsl.hashpass.tech. */}
+        {/* Keep the global platform story off single-event explorer views. */}
         {isGlobalEventTenant() && (
           <Animated.View style={[styles.socialProof, featuresAnimatedStyle]}>
             <PlatformStory />

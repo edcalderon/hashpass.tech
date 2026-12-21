@@ -342,7 +342,7 @@ describe('syncBetterAuthUser (Supabase account bridge)', () => {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const { syncBetterAuthUser } = require('../../../lib/server/better-auth');
 
-    const request = new Request('https://bsl.hashpass.tech/api/auth/callback/google');
+    const request = new Request('https://hashpass.tech/api/auth/callback/google');
     const user = { id: 'ba-1', email: 'newuser@example.com', name: 'New User', image: 'https://img/pic.png' };
 
     await syncBetterAuthUser(user, { request });
@@ -381,7 +381,7 @@ describe('syncBetterAuthUser (Supabase account bridge)', () => {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const { syncBetterAuthUser } = require('../../../lib/server/better-auth');
 
-    const request = new Request('https://bsl.hashpass.tech/api/auth/callback/google');
+    const request = new Request('https://hashpass.tech/api/auth/callback/google');
     const user = { id: 'ba-2', email: 'flaky@example.com', name: 'Flaky User' };
 
     await expect(syncBetterAuthUser(user, { request })).resolves.toBeUndefined();
@@ -403,7 +403,7 @@ describe('syncBetterAuthUser (Supabase account bridge)', () => {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const { syncBetterAuthUser } = require('../../../lib/server/better-auth');
 
-    const request = new Request('https://bsl.hashpass.tech/api/auth/callback/google');
+    const request = new Request('https://hashpass.tech/api/auth/callback/google');
     const user = { id: 'ba-4', email: 'nobridge@example.com' };
 
     await syncBetterAuthUser(user, { request });
@@ -421,7 +421,7 @@ describe('syncBetterAuthUser (Supabase account bridge)', () => {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const { syncBetterAuthUser } = require('../../../lib/server/better-auth');
 
-    const request = new Request('https://bsl.hashpass.tech/api/auth/callback/google');
+    const request = new Request('https://hashpass.tech/api/auth/callback/google');
     const user = { id: 'ba-5', email: 'stringerror@example.com' };
 
     await syncBetterAuthUser(user, { request });
@@ -440,7 +440,7 @@ describe('syncBetterAuthUser (Supabase account bridge)', () => {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const { syncBetterAuthUser } = require('../../../lib/server/better-auth');
 
-    const request = new Request('https://bsl.hashpass.tech/api/auth/callback/google');
+    const request = new Request('https://hashpass.tech/api/auth/callback/google');
     const user = { id: 'ba-3', email: 'nested@example.com' };
 
     await syncBetterAuthUser(user, { context: { request } });

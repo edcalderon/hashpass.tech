@@ -114,7 +114,6 @@ export async function collectLiveData({ planeKey = process.env.PLANE_PERSONAL_AP
       ["API (dev)", "https://api-dev.hashpass.tech/api/config/versions"],
       ["Club web", "https://hashpass.club"],
       ["Companion preview", "https://companion-dev.hashpass.tech"],
-      ["BSL", "https://bsl.hashpass.tech"],
       ["Lukas landing", "https://lukas.hashpass.tech"],
       ["Plane", `${PLANE}/auth/get-csrf-token/`],
       ["MCP gateway", "https://mcp.hashpass.tech/.well-known/oauth-protected-resource/mcp"],

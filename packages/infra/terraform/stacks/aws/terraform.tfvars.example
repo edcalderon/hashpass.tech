@@ -5,7 +5,6 @@ aws_region = "us-east-1"
 name_prefix = "hashpass"
 
 route53_zone_tech_name = "hashpass.tech"
-route53_zone_lat_name  = "hashpass.lat"
 route53_zone_club_name = "hashpass.club"
 github_pages_domain    = "hashpass.club"
 
@@ -15,40 +14,6 @@ site_custom_domain_name = "hashpass.tech"
 site_www_domain_name    = "www.hashpass.tech"
 site_additional_domain_names = ["attending.hashpass.tech"]
 site_origin_domain_name = "hashpass-production-site-952191196420-us-east-2.s3-website.us-east-2.amazonaws.com"
-
-# Set true and provide existing Amplify App ID if you want Terraform
-# to bind blockchainsummit(.dev).hashpass.lat to branches automatically.
-create_amplify_domain_association = false
-amplify_app_id                    = null
-amplify_dev_branch                = "develop"
-amplify_prod_branch               = "main"
-amplify_wait_for_verification     = false
-manage_amplify_branches           = false
-
-amplify_branch_environment_variables = {
-  develop = {
-    AUTH_PROVIDER            = "directus"
-    DIRECTUS_URL             = "https://sso-dev.hashpass.co"
-    EXPO_PUBLIC_DIRECTUS_URL = "https://sso-dev.hashpass.co"
-    EXPO_PUBLIC_API_BASE_URL = "https://api-dev.hashpass.tech/api"
-    EXPO_PUBLIC_SUPABASE_URL = "https://your-dev-project.supabase.co"
-    EXPO_PUBLIC_SUPABASE_KEY = "<DEV_SUPABASE_KEY>"
-    EXPO_PUBLIC_SUPABASE_ANON_KEY = "<DEV_SUPABASE_KEY>"
-    NEXT_PUBLIC_SUPABASE_URL = "https://your-dev-project.supabase.co"
-    NEXT_PUBLIC_SUPABASE_ANON_KEY = "<DEV_SUPABASE_KEY>"
-  }
-  main = {
-    AUTH_PROVIDER            = "directus"
-    DIRECTUS_URL             = "https://sso.hashpass.co"
-    EXPO_PUBLIC_DIRECTUS_URL = "https://sso.hashpass.co"
-    EXPO_PUBLIC_API_BASE_URL = "https://api.hashpass.tech/api"
-    EXPO_PUBLIC_SUPABASE_URL = "https://your-prod-project.supabase.co"
-    EXPO_PUBLIC_SUPABASE_KEY = "<PROD_SUPABASE_KEY>"
-    EXPO_PUBLIC_SUPABASE_ANON_KEY = "<PROD_SUPABASE_KEY>"
-    NEXT_PUBLIC_SUPABASE_URL = "https://your-prod-project.supabase.co"
-    NEXT_PUBLIC_SUPABASE_ANON_KEY = "<PROD_SUPABASE_KEY>"
-  }
-}
 
 tags = {
   Project = "hashpass"

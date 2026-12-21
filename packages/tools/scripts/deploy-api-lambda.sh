@@ -242,16 +242,35 @@ const databaseKeys = ['BETTER_AUTH_DATABASE_URL'];
 // back to the BSL project, and so the payload stays under the size limit. Only
 // set it together with a code deploy that no longer reads them.
 const retiredKeys = [
+  'EXPO_PUBLIC_BSL_SUPABASE_URL',
+  'EXPO_PUBLIC_BSL_SUPABASE_KEY',
+  'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY',
   'EXPO_PUBLIC_BSL_SUPABASE_URL_PROD',
   'EXPO_PUBLIC_BSL_SUPABASE_KEY_PROD',
+  'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_PROD',
+  'EXPO_PUBLIC_BSL_SUPABASE_URL_DEV',
+  'EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV',
+  'EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_DEV',
+  'EXPO_PUBLIC_SUPABASE_URL_BSL_DEV',
+  'EXPO_PUBLIC_SUPABASE_KEY_BSL_DEV',
+  'EXPO_PUBLIC_BSL_SUPABASE_ANON_KEY_DEV',
+  'EXPO_PUBLIC_SUPABASE_URL_BSL_PROD',
+  'EXPO_PUBLIC_SUPABASE_KEY_BSL_PROD',
+  'EXPO_PUBLIC_SUPABASE_ANON_KEY_BSL_PROD',
   'BSL_SUPABASE_SERVICE_ROLE_KEY',
   'BSL_SUPABASE_SERVICE_ROLE_KEY_PROD',
-  // Retired 2026-10-22 from the dev Lambda to make room for HASHPASS_PIN_PEPPER
-  // under the 4KB env budget: the bsl-development profile chain now ends on
-  // SUPABASE_SERVICE_ROLE_KEY(_DEV) (shared dev), so the _DEV BSL alias is
-  // redundant wherever the shared-dev key is present. See
-  // apps/docs/docs/infra/decisions/lambda-env-var-budget.md.
   'BSL_SUPABASE_SERVICE_ROLE_KEY_DEV',
+  'SUPABASE_SERVICE_ROLE_KEY_BSL_DEV',
+  'SUPABASE_SERVICE_ROLE_KEY_BSL_PROD',
+  'BSL_SUPABASE_DB_URL',
+  'BSL_SUPABASE_DB_URL_DEV',
+  'BSL_SUPABASE_DB_URL_PROD',
+  'SUPABASE_DB_URL_BSL_DEV',
+  'SUPABASE_DB_URL_BSL_PROD',
+  'DATABASE_URL_BSL_DEV',
+  'DATABASE_URL_BSL_PROD',
+  'DEV_BSL_DB_URL',
+  'PROD_BSL_DB_URL',
   // Duplicate DB-URL copies of BETTER_AUTH_DATABASE_URL -- removed together
   // with the 2026-10-22 env-budget cleanup; nothing reads them once
   // BETTER_AUTH_DATABASE_URL is set (database-config.ts reads it first).
@@ -271,15 +290,12 @@ const syncKeys = [
   'EXPO_PUBLIC_SUPABASE_ANON_KEY',
   'EXPO_PUBLIC_SUPABASE_ANON_KEY_DEV',
   'EXPO_PUBLIC_SUPABASE_ANON_KEY_PROD',
-  'EXPO_PUBLIC_BSL_SUPABASE_URL_DEV',
-  'EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV',
   // Core's own service-role key -- was missing from this list entirely
   // until 2026-08-07, meaning no deploy ever touched it since the Lambda
   // was first configured. Confirmed live: it held BSL's key (wrong
   // project) the whole time, undetected because nothing ever re-synced
   // it to catch the drift. See supabase-project-map.md for the incident.
   'SUPABASE_SERVICE_ROLE_KEY',
-  'BSL_SUPABASE_SERVICE_ROLE_KEY_DEV',
   'EXPO_PUBLIC_SITE_URL',
   'SITE_URL',
   'FRONTEND_URL',

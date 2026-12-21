@@ -26,7 +26,7 @@ for (const module of ['aws_pipeline_ec2_worker', 'aws_github_actions_runner']) {
   const source = read(`packages/infra/terraform/modules/${module}/templates/${file}`);
   if (!source.includes(`local node_version="${expected}"`)) failures.push(`${module} bootstrap differs from .nvmrc`);
 }
-for (const file of ['hashpass-static-site.yml', 'bsl-static-site-codebuild.yml', 'infra-deploy.yml', 'hashpass-web-deploy.yml']) {
+for (const file of ['hashpass-static-site.yml', 'hashpass-web-deploy.yml']) {
   const source = read(`packages/tools/buildspecs/${file}`);
   if (!source.includes('nodejs: 24') || !source.includes('n "$(cat .nvmrc)"')) failures.push(`${file} must install the pinned Node 24 runtime`);
 }

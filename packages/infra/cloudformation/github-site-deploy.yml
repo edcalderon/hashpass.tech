@@ -3,7 +3,7 @@ Description: Isolated least-privilege GitHub deployment role; no build compute r
 Parameters:
   GitHubEnvironment:
     Type: String
-    AllowedValues: [cbweek-development, bsl-development, bsl-production, production]
+    AllowedValues: [development, production]
   SiteBucket:
     Type: String
   DistributionId:

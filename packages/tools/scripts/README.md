@@ -16,8 +16,6 @@ Current tenants:
 - `core` (`hashpass.tech`, legacy tenant `dy8duury54wam` / `us-east-2`)
 - `club` (`hashpass.club`, Next.js tenant; app id comes from its env var)
 - `club-dev` (`club-dev.hashpass.tech`, Next.js tenant; app id comes from its env var)
-- `bsl` (`bsl.hashpass.tech`, SST/CodeBuild pipeline, `bsl-hashpass-dev-build` / `bsl-hashpass-prod-build`)
-- `blockchainsummit` (`blockchainsummit.hashpass.lat`, legacy tenant `d951nuj7hrqeg` / `sa-east-1`)
 
 Shared branch cadence:
 
@@ -31,18 +29,17 @@ Release flow:
 - `release:promote` prepares the protected `develop -> main` promotion PR. It compares the release with the previous reachable global `vX.Y.Z` tag (not a `club-vX.Y.Z` tag), labels the affected apps/packages, then adds human-readable release notes and a collapsed changed-files details block. The same release-scope block is written into the generated changelog and README latest-changes content. Repository protections still enforce the current `@edcalderon` codeowner review, coverage, and security checks.
 - `release:pipeline` remains the tenant/deploy pipeline for infra and legacy work
 - `release:dev` / `release:prod` target `core` by default
-- `release:bsl:dev` / `release:bsl:prod` follow the event tenant path and remain available for the historical branch-aware release flow
 - `release:club:web` / `release:club:web:patch` run the club web app patch release flow and emit `club-vX.Y.Z` tags. This is independent from the root `vX.Y.Z` global/mobile promotion flow and deploys through the club Pages tag workflow.
 - `release:club` / `release:club-dev` target the standalone Next.js app pipelines
 - `release:all:dev` / `release:all:prod` fan out to every configured tenant only when you ask for it, including the club tenants once their app ids are configured
 
-BSL deployment and sync helpers now treat the HASHPASS Secrets Management
-project (`hashpass-6d6h`) as the source for new secrets, using `hashpass-dev`
-and `hashpass-production`. The `/hashpass/[env]/` SSM namespace is legacy
-compatibility state only; do not add new secrets there. Keep the BSL flow
-separate from the legacy `core` track. `packages/tools/scripts/propagate-env.js`
-and `packages/tools/scripts/sync-env.js` both resolve the repo root before
-writing files or syncing runtime state.
+BSL web deployment is retired. Database and event sync helpers remain for
+archival data maintenance, using the HASHPASS Secrets Management project
+(`hashpass-6d6h`) as the source for new secrets and the `hashpass-dev` and
+`hashpass-production` environments. The `/hashpass/[env]/` SSM namespace is
+legacy compatibility state only; do not add new secrets there.
+`packages/tools/scripts/propagate-env.js` and `packages/tools/scripts/sync-env.js`
+both resolve the repo root before writing files or syncing runtime state.
 
 The branch-aware release flow:
 
@@ -71,10 +68,7 @@ Mobile Android releases now reuse the same backend switch:
 - `packages/tools/scripts/setup-infra-role.sh`
 - `packages/tools/scripts/setup-github-actions-role.sh`
 - `packages/tools/scripts/release-pipeline.js`
-- `packages/tools/scripts/release-infra-pipeline.js`
 - `packages/tools/scripts/provision-infra-connection.sh`
-- `packages/tools/scripts/provision-infra-pipelines.sh`
-- `packages/tools/scripts/test-release-infra-flow.sh`
 - `packages/tools/scripts/propagate-env.js` (for `dev`/`production`)
 - `packages/tools/scripts/sync-env.js`
 
@@ -90,18 +84,13 @@ node packages/tools/scripts/release.js major --branch main
 pnpm run release:club:web:patch
 node packages/tools/scripts/release-pipeline.js --env development
 node packages/tools/scripts/release-pipeline.js --env production --tenant core --bump minor
-node packages/tools/scripts/release-pipeline.js --env production --tenant blockchainsummit --bump minor
 node packages/tools/scripts/release-pipeline.js --env production --tenant club --dry-run
 node packages/tools/scripts/release-pipeline.js --env development --tenant club-dev --dry-run
 node packages/tools/scripts/release-pipeline.js --env production --all-tenants --bump minor
-node packages/tools/scripts/release-infra-pipeline.js --env production --bump patch
 packages/tools/scripts/provision-infra-connection.sh hashpass-tech/hashpass.tech
-packages/tools/scripts/provision-infra-pipelines.sh hashpass-tech/hashpass.tech
 packages/tools/scripts/setup-github-actions-role.sh hashpass-tech/hashpass.tech
 packages/tools/scripts/build-static-site.sh
 packages/tools/scripts/deploy-static-site.sh
-packages/tools/scripts/test-release-infra-flow.sh production patch
-node packages/tools/scripts/propagate-env.js dev --tenant blockchainsummit
 node packages/tools/scripts/sync-env.js production --tenant core
 ```
 
@@ -119,7 +108,7 @@ Archived Amplify helpers:
 Those scripts still describe the retired Amplify flow, but they are no longer part of the active deployment path. Treat them as reference only.
 
 Infra helpers derive the AWS account from active credentials unless `TARGET_AWS_ACCOUNT_ID`, `AWS_ACCOUNT_ID`, or `EXPECTED_AWS_ACCOUNT_ID` is set in the environment or repository variables.
-See `apps/docs/docs/infra/INFRA_NAMING_GUIDE.md` for the naming convention used by the new BSL infra resources.
+See `apps/docs/docs/infra/INFRA_NAMING_GUIDE.md` for current resource naming conventions. Its BSL inventory is historical and must not be provisioned.
 
 The static site deploy helper expects `SITE_BUCKET_NAME` and, optionally, `SITE_CLOUDFRONT_DISTRIBUTION_ID`. It syncs the built `dist/client` tree to S3, reapplies no-cache headers to HTML and manifest assets, and creates a CloudFront invalidation when a distribution ID is present.
 When `SITE_LAMBDA_FUNCTION_NAME`, `SITE_LAMBDA_REGION`, and `SITE_API_VERSION_URL` are set, the same helper packages the Expo Router API, updates the configured Lambda, waits for the Lambda update, and verifies that the public `/api/config/versions` response matches `package.json`. This is the guard that prevents `hashpass.tech` from deploying with stale API code.
@@ -162,18 +151,16 @@ For non-local `dev`/`production` propagation and AWS sync:
   - `DIRECTUS_URL`
   - `EXPO_PUBLIC_DIRECTUS_URL`
   - `EXPO_PUBLIC_API_BASE_URL`
-- Tenant-specific Supabase aliases are also materialized when configured:
-  - `EXPO_PUBLIC_BSL_SUPABASE_URL_DEV`, `EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV`
-  - `BSL_SUPABASE_SERVICE_ROLE_KEY_DEV`, `BSL_SUPABASE_DB_URL_DEV`
-  - (BSL production values are retired; `bsl.hashpass.tech` uses core production)
+- BSL Supabase aliases are removed from local and deployed configuration. The
+  sync/deploy scripts retain only cleanup names to remove stale aliases from
+  older runtime environments; BSL hosting is retired and event data remains in
+  the core database.
 - `SUPABASE_SERVICE_ROLE_KEY` must decode to the expected Supabase project ref for the target environment, otherwise scripts fail fast.
 
 When using different Supabase projects per environment, provide the matching tenant aliases in root `.env`:
 
 - `EXPO_PUBLIC_SUPABASE_KEY_DEV` / `EXPO_PUBLIC_SUPABASE_KEY_PROD`
 - `SUPABASE_SERVICE_ROLE_KEY_DEV` / `SUPABASE_SERVICE_ROLE_KEY_PROD`
-- `EXPO_PUBLIC_BSL_SUPABASE_URL_DEV`, `EXPO_PUBLIC_BSL_SUPABASE_KEY_DEV`
-- `BSL_SUPABASE_SERVICE_ROLE_KEY_DEV`, `BSL_SUPABASE_DB_URL_DEV`
 
 ## Deprecated database scripts
 

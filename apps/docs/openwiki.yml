@@ -166,8 +166,8 @@ sources:
       - ../../packages/infra/src
     output: infra/sst-config.md
     description: >
-      SST stack: StaticSite for bsl.hashpass.tech, Lambda construct,
-      Route53, CloudFront. Note the SST Console autodeploy hook.
+      Core HASHPASS SST infrastructure: web/API hosting, Lambda, DNS, and
+      CloudFront. BSL and CBWeek tenant hosting has been retired.
 
   - name: Cloudflare Worker
     area: cloudflare-worker

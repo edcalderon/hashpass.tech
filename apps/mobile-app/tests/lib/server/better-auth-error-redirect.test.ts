@@ -123,7 +123,7 @@ describe('better-auth-error-redirect', () => {
   });
 
   it('uses a safe frontend env origin and preserves safe return paths', () => {
-    process.env.FRONTEND_URL = 'https://bsl.hashpass.tech';
+    process.env.FRONTEND_URL = 'https://hashpass.tech';
     const {
       buildBetterAuthErrorRedirectURL,
     } = require('../../../lib/server/better-auth-error-redirect');
@@ -136,7 +136,7 @@ describe('better-auth-error-redirect', () => {
         'https://api.hashpass.tech/api/auth/error?reason=invalid_code&returnTo=%2Fevents%2Fbsl%2Fhome'
       )
     ).toBe(
-      'https://bsl.hashpass.tech/auth?error=invalid_code&message=Google+sign-in+could+not+be+verified.+Please+try+again.&returnTo=%2Fevents%2Fbsl%2Fhome'
+      'https://hashpass.tech/auth?error=invalid_code&message=Google+sign-in+could+not+be+verified.+Please+try+again.&returnTo=%2Fevents%2Fbsl%2Fhome'
     );
   });
 

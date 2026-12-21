@@ -6,6 +6,10 @@ title: "Decision: keep the API Lambda environment under the 4KB budget"
 
 **Date:** 2026-10-22 · **Status:** done (both Lambdas trimmed and verified); see [Future work](#future-work)
 
+> The BSL-specific variable counts and profile chains below are a pre-retirement
+> snapshot. The active app now uses only core development and production
+> profiles; stale BSL aliases are removed by environment sync and API deploy.
+
 ## The constraint
 
 AWS caps a Lambda's total environment-variable payload (every key + value

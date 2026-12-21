@@ -4,6 +4,10 @@ title: BSL pipeline orphaned-worker incident (2026-08-06)
 
 # BSL pipeline orphaned-worker incident (2026-08-06)
 
+> Historical incident only. BSL hosting and its pipeline were retired on
+> 2026-12-20. The commands below target a hostname that is no longer an active
+> service and must not be used as current health checks.
+
 ## Symptom
 
 Users on `bsl.hashpass.tech` saw the in-app "update available" modal correctly

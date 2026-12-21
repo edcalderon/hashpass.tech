@@ -2,6 +2,7 @@ import { ScrollViewStyleReset } from 'expo-router/html';
 import { type ReactNode } from 'react';
 import {
   resolvePublicSupabaseConfig,
+  resolveSupabaseProfile,
   type SupabaseProfileId,
 } from '../config/supabase-profiles';
 
@@ -57,19 +58,16 @@ export default function Root({
     };
   };
 
-  const activeSupabaseProfileId = (readBuildEnv('EXPO_PUBLIC_SUPABASE_PROFILE') ||
-    readBuildEnv('SUPABASE_PROFILE') ||
-    'core-production') as SupabaseProfileId;
+  const activeSupabaseProfileId = resolveSupabaseProfile({
+    profileId:
+      readBuildEnv('EXPO_PUBLIC_SUPABASE_PROFILE') ||
+      readBuildEnv('SUPABASE_PROFILE') ||
+      'core-production',
+  }).id;
 
   // G_TAG_KEY is the canonical env var; EXPO_PUBLIC_GA_MEASUREMENT_ID is the
   // propagated form used when the script runs in SSR/static build context.
-  // bsl.hashpass.tech uses its own GA4 property (EXPO_PUBLIC_GA_MEASUREMENT_ID_BSL) —
-  // this same app builds and serves both tenants, so the measurement id has
-  // to switch on the resolved Supabase profile the same way the Supabase
-  // config below does, rather than assuming one global id for every tenant.
-  const isBslTenant = activeSupabaseProfileId.startsWith('bsl');
   const gaMeasurementId =
-    (isBslTenant ? readBuildEnv('EXPO_PUBLIC_GA_MEASUREMENT_ID_BSL') : undefined) ||
     readBuildEnv('EXPO_PUBLIC_GA_MEASUREMENT_ID') ||
     readBuildEnv('G_TAG_KEY') ||
     '';
@@ -84,9 +82,8 @@ export default function Root({
   // log a console.error from lib/supabase.ts at runtime in the shipped
   // bundle, which most users never see; the page still loaded, just with
   // every Supabase-backed feature silently broken (e.g. "Supabase URL or
-  // Anon Key is missing for profile bsl-production" surfacing live on
-  // bsl.hashpass.tech). Only the active profile is checked — the other
-  // three entries in runtimeSupabaseProfiles below are a client-side
+  // Anon Key is missing for the active profile. Only the active profile is checked — the other
+  // entries in runtimeSupabaseProfiles below are a client-side
   // override registry and routinely have gaps in local/dev builds that
   // don't configure every tenant's secrets, so gating on those would break
   // developer builds for a scenario that isn't actually broken. Failing the
@@ -106,7 +103,6 @@ export default function Root({
   const runtimeSupabaseProfiles = {
     'core-development': buildSupabaseConfig('core-development'),
     'core-production': buildSupabaseConfig('core-production'),
-    'bsl-development': buildSupabaseConfig('bsl-development'),
   };
   const title = metadata?.title || DEFAULT_TITLE;
   const description = metadata?.description || DEFAULT_DESCRIPTION;
@@ -368,7 +364,7 @@ export default function Root({
 
                   console.log('🔧 [Auto-fix] Detected incorrect Supabase redirect with tokens');
                   
-                  // Try to extract from path first (e.g., /bsl2025.hashpass.tech -> https://bsl2025.hashpass.tech)
+                  // Try to extract the configured first-party site from the path.
                   // Dynamic: works with any hashpass.tech subdomain
                   let correctOrigin = '';
                   

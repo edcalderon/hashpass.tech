@@ -1247,26 +1247,30 @@ describe("meeting-requests api", () => {
 });
 
 describe('meetingFrontendOrigin', () => {
-  const originalBslSiteUrl = process.env.EXPO_PUBLIC_BSL_SITE_URL;
+  const originalSiteUrl = process.env.EXPO_PUBLIC_SITE_URL;
+  const originalFrontendUrl = process.env.FRONTEND_URL;
 
   afterEach(() => {
-    if (originalBslSiteUrl === undefined) delete process.env.EXPO_PUBLIC_BSL_SITE_URL;
-    else process.env.EXPO_PUBLIC_BSL_SITE_URL = originalBslSiteUrl;
+    if (originalSiteUrl === undefined) delete process.env.EXPO_PUBLIC_SITE_URL;
+    else process.env.EXPO_PUBLIC_SITE_URL = originalSiteUrl;
+    if (originalFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = originalFrontendUrl;
   });
 
-  it('uses the development BSL site for API development requests', () => {
-    delete process.env.EXPO_PUBLIC_BSL_SITE_URL;
+  it('uses the core development site for API development requests', () => {
+    delete process.env.EXPO_PUBLIC_SITE_URL;
+    delete process.env.FRONTEND_URL;
     /* eslint-disable @typescript-eslint/no-require-imports */
     const { meetingFrontendOrigin } = require('../../app/api/events/[eventId]/meetings/requests+api');
     expect(meetingFrontendOrigin(new Request('https://api-dev.hashpass.tech/api/events/bsl/meetings/requests')))
-      .toBe('https://bsl-dev.hashpass.tech');
+      .toBe('https://dev.hashpass.tech');
   });
 
-  it('prefers an explicitly configured BSL site origin', () => {
-    process.env.EXPO_PUBLIC_BSL_SITE_URL = 'https://preview-bsl.hashpass.tech/path';
+  it('prefers the explicitly configured core site origin', () => {
+    process.env.EXPO_PUBLIC_SITE_URL = 'https://dev.hashpass.tech/path';
     /* eslint-disable @typescript-eslint/no-require-imports */
     const { meetingFrontendOrigin } = require('../../app/api/events/[eventId]/meetings/requests+api');
     expect(meetingFrontendOrigin(new Request('https://api.hashpass.tech/api/events/bsl/meetings/requests')))
-      .toBe('https://preview-bsl.hashpass.tech');
+      .toBe('https://dev.hashpass.tech');
   });
 });

@@ -19,9 +19,8 @@ We use a strictly standardized set of environment profiles to ensure consistency
 > - `hashpass.club` is the standalone static Next.js app in `apps/web-app`; `packages/infra` assembles it together with `apps/docs` into a single Pages artifact and serves it at `https://hashpass.club`.
 > - `https://hashpass.club/documentation/` serves the Docusaurus build from `apps/docs`.
 > - `club.hashpass.tech` and `docs.hashpass.tech` are Route53 aliases that canonicalize to the GitHub Pages origin.
-> - `bsl.hashpass.tech` / `bsl` uses the SST/CodeBuild pipeline (`bsl-hashpass-dev-build`, `bsl-hashpass-prod-build`) with `packages/tools/buildspecs/infra-deploy.yml`.
-> - `blockchainsummit.hashpass.lat` is a separate legacy Amplify tenant kept for the event track.
-> - BSL Better Auth secrets are normalized under `/hashpass/[env]/bsl/better-auth/`, and the sync helpers keep both `EXPO_PUBLIC_SUPABASE_KEY` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` aligned for browser compatibility.
+> - BSL and CBWeek web hosting were retired on 2026-12-20. Their deployment jobs, DNS routes, CloudFront distributions, and build resources were removed; site objects and database records are retained.
+> - The legacy `/hashpass/[env]/bsl/better-auth/` SSM namespace still holds compatibility values used by the shared API. It does not represent an active BSL hosting environment.
 
 ---
 
@@ -78,7 +77,7 @@ bash packages/tools/scripts/util/setup-parameters.sh sync [dev|production]
 # Other commands: list, verify, delete
 ```
 - **Legacy namespace**: Existing parameters remain under `/hashpass/[env]/`.
-- **BSL Better Auth**: The sync command also normalizes the BSL Better Auth subtree under `/hashpass/[env]/bsl/better-auth/`.
+- **Legacy Better Auth compatibility**: The sync command keeps existing API compatibility values under `/hashpass/[env]/bsl/better-auth/`. This namespace is retained until those values are migrated; it is not a site deployment target.
 - **Surgical Sync**: The `sync` command identifies parameters that exist on AWS but are not in the script's list and deletes them (cleaning "stale" parameters).
 
 ---
@@ -99,7 +98,7 @@ npm run env:propagate local
 npm run env:propagate dev
 # 3. Update Lambda configurations
 node packages/tools/scripts/sync-env.js dev
-# 4. Sync AWS Parameter Store, including BSL Better Auth aliases
+# 4. Sync AWS Parameter Store compatibility values
 bash packages/tools/scripts/util/setup-parameters.sh sync dev
 ```
 

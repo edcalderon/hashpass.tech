@@ -183,9 +183,8 @@ variable "tags" {
 # behavior (V1 pipeline, branch-only trigger via the CodeStarSourceConnection
 # EventBridge rule) for any consumer of this module that doesn't set these --
 # only set enable_path_filtered_trigger = true where you actually want it
-# (see the bsl-target stack for the sibling implementation and the reasoning
-# behind broad includes + precise excludes to stay under AWS's 8-item cap
-# per list).
+# The hashpass-web stack uses broad includes and focused exclusions to stay
+# within AWS's path-filter item limit.
 variable "enable_path_filtered_trigger" {
   description = "Upgrade to a V2 pipeline with a git file-path-filtered trigger instead of the V1 branch-only EventBridge trigger. Opt-in so existing consumers of this module are unaffected."
   type        = bool

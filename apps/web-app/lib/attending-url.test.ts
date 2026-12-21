@@ -5,7 +5,7 @@ import { getAttendingArtworkPublishEventUrl } from './attending-url';
 test('publishes BSL artwork against the tenant route from mirrored Club pages', () => {
   assert.equal(
     getAttendingArtworkPublishEventUrl('bsl'),
-    'https://bsl.hashpass.tech/attending/bsl/',
+    'https://hashpass.tech/attending/bsl/',
   );
 });
 

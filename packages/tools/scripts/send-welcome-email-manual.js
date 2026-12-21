@@ -78,7 +78,7 @@ function replaceTemplatePlaceholders(template, translations, assets, locale = 'e
     
     // Replace variables within the translation value
     if (processedValue.includes('{appUrl}')) {
-      processedValue = processedValue.replace(/{appUrl}/g, `<a href="${assets.appUrl || 'https://bsl2025.hashpass.tech'}" style="color: #007AFF; text-decoration: underline;">${assets.appUrl || 'bsl2025.hashpass.tech'}</a>`);
+      processedValue = processedValue.replace(/{appUrl}/g, `<a href="${assets.appUrl || 'https://hashpass.tech'}" style="color: #007AFF; text-decoration: underline;">${assets.appUrl || 'bsl2025.hashpass.tech'}</a>`);
     }
     if (processedValue.includes('{hashpassUrl}')) {
       processedValue = processedValue.replace(/{hashpassUrl}/g, '<a href="https://hashpass.tech" style="color: #007AFF; text-decoration: none;">hashpass.tech</a>');
@@ -150,7 +150,7 @@ async function sendWelcomeEmail(userId, email, locale = 'en') {
       videoThumbnailUrl,
       videoGifUrl,
       videoPosterUrl,
-      appUrl: 'https://bsl2025.hashpass.tech'
+      appUrl: 'https://hashpass.tech'
     };
     
     // Replace all placeholders using the same logic as lib/email.ts

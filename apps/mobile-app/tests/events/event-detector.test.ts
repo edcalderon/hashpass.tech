@@ -70,7 +70,7 @@ describe("event tenant detection", () => {
     }
   });
 
-  it("scopes bsl.hashpass.tech to the BSL event family via shared tenant config", () => {
+  it("routes the retired BSL hostname to the core event explorer", () => {
     setEnv("EXPO_PUBLIC_EVENT_TENANT", "main");
 
     const tenant = getEventTenantContext("bsl.hashpass.tech");
@@ -78,19 +78,14 @@ describe("event tenant detection", () => {
       (event: { id: string }) => event.id,
     );
 
-    expect(tenant.id).toBe("bsl");
-    expect(tenant.source).toBe("config");
-    expect(tenant.showAllEvents).toBe(false);
-    expect(events).toEqual([
-      "bsl",
-      "peru2026",
-      "chile2026",
-      "colombia2026",
-      "bsl2025",
-    ]);
+    expect(tenant.id).toBe("main");
+    expect(tenant.source).toBe("env-tenant");
+    expect(tenant.showAllEvents).toBe(true);
+    expect(events).toContain("cbweek2026");
+    expect(events).toContain("bsl");
   });
 
-  it("scopes bsl2025.hashpass.tech to the BSL 2025 event family via shared tenant config", () => {
+  it("routes the retired BSL 2025 hostname to the core event explorer", () => {
     setEnv("EXPO_PUBLIC_EVENT_TENANT", "main");
 
     const tenant = getEventTenantContext("bsl2025.hashpass.tech");
@@ -98,10 +93,10 @@ describe("event tenant detection", () => {
       (event: { id: string }) => event.id,
     );
 
-    expect(tenant.id).toBe("bsl2025");
-    expect(tenant.source).toBe("config");
-    expect(tenant.showAllEvents).toBe(false);
-    expect(events).toEqual(["bsl2025"]);
+    expect(tenant.id).toBe("main");
+    expect(tenant.source).toBe("env-tenant");
+    expect(tenant.showAllEvents).toBe(true);
+    expect(events).toContain("bsl2025");
   });
 
   it("can test the BSL tenant on localhost with EXPO_PUBLIC_EVENT_TENANT", () => {
@@ -159,15 +154,15 @@ describe("event tenant detection", () => {
     );
   });
 
-  it("scopes CBWeek to its own tenant and also lists the published event globally", () => {
-    const tenant = getEventTenantContext("cbweek-dev.hashpass.tech");
+  it("keeps CBWeek available through the core event explorer", () => {
+    const tenant = getEventTenantContext("dev.hashpass.tech");
 
-    expect(tenant.id).toBe("cbweek2026");
+    expect(tenant.id).toBe("main");
     expect(
-      getAvailableEvents("cbweek-dev.hashpass.tech").map(
+      getAvailableEvents("dev.hashpass.tech").map(
         (event: { id: string }) => event.id,
       ),
-    ).toEqual(["cbweek2026"]);
+    ).toContain("cbweek2026");
     expect(
       getAvailableEvents("hashpass.tech").some(
         (event: { id: string }) => event.id === "cbweek2026",
@@ -175,15 +170,15 @@ describe("event tenant detection", () => {
     ).toBe(true);
   });
 
-  it("maps the production CBWeek host to the same event while keeping the demo host", () => {
-    const productionTenant = getEventTenantContext("cbweek2026.hashpass.tech");
-    const developmentTenant = getEventTenantContext("cbweek-dev.hashpass.tech");
+  it("keeps CBWeek event records on the core domain", () => {
+    const productionTenant = getEventTenantContext("hashpass.tech");
+    const developmentTenant = getEventTenantContext("dev.hashpass.tech");
 
-    expect(productionTenant.id).toBe("cbweek2026");
-    expect(developmentTenant.id).toBe("cbweek2026");
-    expect(getAvailableEvents("cbweek2026.hashpass.tech").map((event: { id: string }) => event.id))
-      .toEqual(["cbweek2026"]);
-    expect(EVENTS.cbweek2026.domain).toBe("cbweek2026.hashpass.tech");
+    expect(productionTenant.id).toBe("main");
+    expect(developmentTenant.id).toBe("main");
+    expect(getAvailableEvents("hashpass.tech").map((event: { id: string }) => event.id))
+      .toContain("cbweek2026");
+    expect(EVENTS.cbweek2026.domain).toBe("hashpass.tech");
   });
 
   it("resolves route slugs to event ids for route-aware event pages", () => {
@@ -196,16 +191,17 @@ describe("event tenant detection", () => {
   });
 
   describe("includeAllTenants (Settings 'show all events' opt-in)", () => {
-    it("expands a whitelabel tenant to the full global catalogue", () => {
+    it("routes retired BSL hosts to the full core event catalogue", () => {
       const events = getAvailableEvents("bsl.hashpass.tech", {
         includeAllTenants: true,
       }).map((event: { id: string }) => event.id);
 
       expect(events).toContain("hash-poker");
+      expect(events).toContain("cbweek2026");
     });
 
-    it("keeps the requesting CBWeek tenant's own event when all tenants are shown", () => {
-      const events = getAvailableEvents("cbweek-dev.hashpass.tech", {
+    it("keeps BSL and CBWeek historical events available on core", () => {
+      const events = getAvailableEvents("dev.hashpass.tech", {
         includeAllTenants: true,
       }).map((event: { id: string }) => event.id);
 
@@ -225,22 +221,14 @@ describe("event tenant detection", () => {
     });
 
     it("resolves a foreign tenant's event via getCurrentEvent when opted in", () => {
-      expect(
-        getCurrentEvent("bsl", "cbweek-dev.hashpass.tech"),
-      ).toBeNull();
-
-      const resolved = getCurrentEvent(
-        "bsl",
-        "cbweek-dev.hashpass.tech",
-        { includeAllTenants: true },
-      );
+      const resolved = getCurrentEvent("bsl", "bsl.hashpass.tech");
       expect(resolved?.id).toBe("bsl");
     });
 
     it("falls back to the global default event, not the narrow tenant, when opted in with no eventId", () => {
       const resolved = getCurrentEvent(
         undefined,
-        "cbweek-dev.hashpass.tech",
+        "dev.hashpass.tech",
         { includeAllTenants: true },
       );
 

@@ -48,12 +48,8 @@ locals {
   development_build_worker_deploy_bucket_names   = [local.build_dev_site_bucket_name, local.lambda_deployment_bucket_name]
   production_build_worker_artifact_bucket_names  = ["${var.name_prefix}-${var.environment}-pipelines-${data.aws_caller_identity.current.account_id}-${var.aws_region}"]
   development_build_worker_artifact_bucket_names = ["${var.name_prefix}-${var.dev_environment}-pipelines-${data.aws_caller_identity.current.account_id}-${var.aws_region}"]
-  # Path-filtered trigger (2026-07-28), mirrors the identical design in
-  # packages/infra/terraform/stacks/bsl-target -- see that stack's locals
-  # block for the full reasoning (AWS's 8-item cap per list, broad includes
-  # + precise excludes, why shared apps/mobile-app changes should trigger
-  # both pipeline families). Keep both exclude lists in sync when adding a
-  # new terraform stack or tools script that's specific to one pipeline.
+  # Path-filtered trigger uses broad includes and focused exclusions so
+  # changes outside the core site do not start a web build.
   site_trigger_includes = [
     "apps/mobile-app/**",
     "apps/web-app/**",
@@ -63,17 +59,9 @@ locals {
     "pnpm-workspace.yaml",
   ]
 
-  site_trigger_excludes = [
-    # Event pages are also served by the global explorer, so do not exclude
-    # their route tree from the core-site trigger.
-    "apps/mobile-app/app/api/bsl/**",
-    "apps/mobile-app/app/api/events/**",
-    "apps/mobile-app/lib/bsl/**",
-    "apps/mobile-app/assets/logos/bsl/**",
-    "apps/mobile-app/config/events.ts",
-    "packages/infra/terraform/stacks/bsl-target/**",
-    "packages/tools/scripts/build-bsl-infra.sh",
-  ]
+  # Event routes now ship through the core site. Do not exclude BSL or event
+  # code after retiring their separate website deployments.
+  site_trigger_excludes = []
 
   build_worker_lambda_function_names = distinct([
     for function_name in [var.lambda_function_name, var.dev_lambda_function_name] :
@@ -83,7 +71,6 @@ locals {
     for pipeline_name in [
       "hashpass-dev-site",
       "hashpass-production-site",
-      "bsl-hashpass-dev",
     ] : "arn:aws:codepipeline:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${pipeline_name}"
   ]
   production_build_worker_lambda_function_names  = [trimspace(var.lambda_function_name)]

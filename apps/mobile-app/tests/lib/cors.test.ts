@@ -27,9 +27,11 @@ describe('mobile API CORS utility', () => {
     expect(headers.get('Vary')).toBe('Origin');
   });
 
-  it('allows the production CBWeek origin through the shared API defaults', () => {
-    const headers = new Headers(getCorsHeaders(requestFor('https://cbweek2026.hashpass.tech')));
-    expect(headers.get('Access-Control-Allow-Origin')).toBe('https://cbweek2026.hashpass.tech');
+  it('rejects origins from retired BSL and CBWeek hosts', () => {
+    for (const origin of ['https://bsl.hashpass.tech', 'https://cbweek2026.hashpass.tech']) {
+      const headers = new Headers(getCorsHeaders(requestFor(origin)));
+      expect(headers.get('Access-Control-Allow-Origin')).toBeNull();
+    }
   });
 
   it('supports multiple configured origins without reflecting an untrusted origin', () => {

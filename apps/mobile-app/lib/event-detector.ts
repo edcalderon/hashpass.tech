@@ -58,21 +58,8 @@ const TENANT_HOSTNAME_ALIASES: Record<string, string> = {
   localhost: MAIN_EVENT_TENANT_ID,
   "127.0.0.1": MAIN_EVENT_TENANT_ID,
   "0.0.0.0": MAIN_EVENT_TENANT_ID,
-  "bsl.hashpass.tech": "bsl",
-  "bsl.hashpass.co": "bsl",
-  "bsl-dev.hashpass.tech": "bsl",
-  "bsl-dev.hashpass.co": "bsl",
-  "bsl2025.hashpass.tech": "bsl2025",
-  "bsl2025.hashpass.co": "bsl2025",
-  "blockchainsummit.hashpass.lat": "bsl2025",
-  "blockchainsummit-dev.hashpass.lat": "bsl2025",
-  "peru2026.hashpass.tech": "peru2026",
-  "chile2026.hashpass.tech": "chile2026",
-  "colombia2026.hashpass.tech": "colombia2026",
   "hash.poker": "hash-poker",
   "www.hash.poker": "hash-poker",
-  "cbweek-dev.hashpass.tech": "cbweek2026",
-  "cbweek2026.hashpass.tech": "cbweek2026",
 };
 
 const getEventTourHubId = (eventId: string): string | null => {

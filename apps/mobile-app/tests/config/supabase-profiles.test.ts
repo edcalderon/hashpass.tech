@@ -13,8 +13,8 @@ jest.mock('expo/virtual/env', () => ({
 
 describe('getSupabaseServerEnv API-host profile selection', () => {
   it.each([
-    ['https://api.hashpass.tech/api/auth/otp/verify', 'https://cbweek-dev.hashpass.tech', 'core-production', 'production'],
-    ['https://api-dev.hashpass.tech/api/auth/otp/verify', 'https://cbweek2026.hashpass.tech', 'core-development', 'development'],
+    ['https://api.hashpass.tech/api/auth/otp/verify', 'https://hashpass.tech', 'core-production', 'production'],
+    ['https://api-dev.hashpass.tech/api/auth/otp/verify', 'https://dev.hashpass.tech', 'core-development', 'development'],
   ] as const)('keeps server config on the API-host profile (%s)', (url, origin, profileId, environment) => {
     const config = getSupabaseServerEnv(new Request(url, { headers: { origin } }));
     expect(config.profileId).toBe(profileId);
@@ -56,15 +56,15 @@ describe('resolveSupabaseProfile for the Companion sites', () => {
 });
 
 describe('resolvePublicSupabaseConfig', () => {
-  it('uses a recognized BSL hostname over the ambient build profile', () => {
+  it('does not route retired BSL hostnames to a separate profile', () => {
     const previousProfile = process.env.EXPO_PUBLIC_SUPABASE_PROFILE;
 
     try {
       process.env.EXPO_PUBLIC_SUPABASE_PROFILE = 'core-production';
 
       expect(resolveSupabaseProfile({ hostname: 'bsl.hashpass.tech' }).id).toBe('core-production');
-      expect(resolveSupabaseProfile({ hostname: 'bsl-dev.hashpass.tech' }).id).toBe('bsl-development');
-      expect(resolveSupabaseProfile({ hostname: 'cbweek-dev.hashpass.tech' }).id).toBe('bsl-development');
+      expect(resolveSupabaseProfile({ hostname: 'bsl-dev.hashpass.tech' }).id).toBe('core-production');
+      expect(resolveSupabaseProfile({ hostname: 'cbweek-dev.hashpass.tech' }).id).toBe('core-production');
       expect(resolveSupabaseProfile({
         hostname: 'bsl.hashpass.tech',
         profileId: 'core-production',
@@ -78,13 +78,13 @@ describe('resolvePublicSupabaseConfig', () => {
     }
   });
 
-  it('routes CBWeek production to core despite the development build profile', () => {
+  it('routes core production to core despite the development build profile', () => {
     const previousProfile = process.env.EXPO_PUBLIC_SUPABASE_PROFILE;
 
     try {
       process.env.EXPO_PUBLIC_SUPABASE_PROFILE = 'bsl-development';
-      expect(resolveSupabaseProfile({ hostname: 'cbweek2026.hashpass.tech' }).id).toBe('core-production');
-      expect(resolveSupabaseProfile({ hostname: 'cbweek-dev.hashpass.tech' }).id).toBe('bsl-development');
+      expect(resolveSupabaseProfile({ hostname: 'hashpass.tech' }).id).toBe('core-production');
+      expect(resolveSupabaseProfile({ hostname: 'dev.hashpass.tech' }).id).toBe('core-development');
     } finally {
       if (previousProfile === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_PROFILE;
       else process.env.EXPO_PUBLIC_SUPABASE_PROFILE = previousProfile;

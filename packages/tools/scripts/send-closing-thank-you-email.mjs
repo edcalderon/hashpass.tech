@@ -171,7 +171,7 @@ async function getEventStatistics() {
 
 // Generate closing thank you email (bilingual: Spanish first, then English)
 function generateClosingEmail(stats) {
-  const appUrl = 'https://bsl2025.hashpass.tech';
+  const appUrl = 'https://hashpass.tech';
   
   const emailContent = `
 <!DOCTYPE html>
@@ -405,7 +405,7 @@ async function sendClosingEmail(email, userName, stats, isTest = false) {
       : `¡Gracias por ser parte de BSL 2025! / Thank you for being part of BSL 2025!`;
     const htmlContent = generateClosingEmail(stats);
     
-    const appUrl = 'https://bsl2025.hashpass.tech';
+    const appUrl = 'https://hashpass.tech';
     
     const textContent = `${isTest ? '[TEST] ' : ''}¡Gracias por ser parte de BSL 2025! / Thank you for being part of BSL 2025!
 

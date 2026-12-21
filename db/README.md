@@ -115,8 +115,7 @@ pnpm run db:migrate -- --profile core-production --groups non-custodial-wallet
 ```
 
 Required database URL env vars:
-- `BSL_SUPABASE_DB_URL_DEV` for `bsl-dev.hashpass.tech`
-- `SUPABASE_DB_URL_PROD` for `hashpass.tech` and `bsl.hashpass.tech` (one production database)
+- `SUPABASE_DB_URL_PROD` for core production (all event and tenant data)
 - `SUPABASE_DB_URL_DEV` for local/develop core
 
 The URL must be a PostgreSQL connection string with enough privileges to create

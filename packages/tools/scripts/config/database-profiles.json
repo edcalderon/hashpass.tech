@@ -45,17 +45,6 @@
         "SUPABASE_DB_URL",
         "DATABASE_URL"
       ]
-    },
-    "bsl-development": {
-      "tenant": "bsl",
-      "environment": "development",
-      "databaseUrlEnv": [
-        "BSL_SUPABASE_DB_URL_DEV",
-        "SUPABASE_DB_URL_BSL_DEV",
-        "DATABASE_URL_BSL_DEV",
-        "DEV_BSL_DB_URL",
-        "SUPABASE_DB_URL_DEV"
-      ]
     }
   },
   "defaultGroups": [
@@ -78,16 +67,8 @@
     "speaker-directory-status"
   ],
   "profileGroups": {
-    "bsl-development": [
-      "demo-event-bootstrap",
-      "event-search-aliases",
-      "business-invite-campaigns",
-      "event-scoped-speakers",
-      "bsl-speaker-identity-claims",
-      "meeting-chat-api-security",
-      "cbweek-official-speakers"
-    ],
     "core-development": [
+      "demo-event-bootstrap",
       "hashpass-auth-qr",
       "event-ingestion",
       "event-search-aliases",
@@ -99,6 +80,8 @@
       "meeting-chat-api-security",
       "event-public-flags",
       "admin-notifications",
+      "event-scoped-speakers",
+      "bsl-speaker-identity-claims",
       "cbweek-official-speakers"
     ],
     "core-production": [

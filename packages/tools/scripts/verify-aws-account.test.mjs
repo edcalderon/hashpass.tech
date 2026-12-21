@@ -149,7 +149,7 @@ test('release-triggered AWS jobs verify identity after role assumption and befor
   assert.ok(infraDeployJob);
   assert.match(
     infraDeployJob,
-    /environment:\s*\$\{\{ github\.ref_name == 'main' && 'production' \|\| 'bsl-development' \}\}/,
+    /environment:\s*\$\{\{ github\.ref_name == 'main' && 'production' \|\| 'development' \}\}/,
   );
   assert.doesNotMatch(infraDeployJob.split('steps:')[0], /EXPECTED_AWS_ACCOUNT_ID/);
 

@@ -208,7 +208,7 @@ describe('admin notification migration plan', () => {
     expect(config.defaultGroups).not.toContain('admin-notifications');
     expect(config.profileGroups['core-development']).toContain('admin-notifications');
     expect(config.profileGroups['core-production']).toContain('admin-notifications');
-    expect(config.profileGroups['bsl-development']).not.toContain('admin-notifications');
+    expect(config.profiles).not.toHaveProperty('bsl-development');
   });
 });
 
@@ -228,7 +228,7 @@ describe('event-scoped speaker administration migrations', () => {
         .filter(([, groups]) => groups.includes('event-scoped-speakers'))
         .map(([profile]) => profile)
         .sort(),
-    ).toEqual(['bsl-development', 'core-production']);
+    ).toEqual(['core-development', 'core-production']);
   });
 
   it('only reconciles agenda rows owned by the active programme source', () => {
@@ -695,8 +695,6 @@ describe('encrypted meeting chat realtime contract', () => {
       const groups = config.profileGroups[profileName];
       expect(groups.indexOf('meeting-chat-api-security')).toBeGreaterThan(groups.indexOf('chat-key-backup'));
     }
-    expect(config.profileGroups['bsl-development']).toContain('meeting-chat-api-security');
-    expect(config.profileGroups['bsl-development']).not.toContain('chat-key-backup');
 
     expect(migration).toMatch(/FOREACH v_function IN ARRAY ARRAY\[/i);
     expect(migration).toMatch(/IF to_regprocedure\(v_function\) IS NOT NULL THEN/i);
@@ -776,7 +774,7 @@ describe('canonical BSL 2026 event catalog migration contract', () => {
     expect(config.groups['event-catalog']).toContain(
       'db/migrations/V020__seed_canonical_bsl_2026_event_catalog.sql',
     );
-    expect(config.profiles['bsl-development'].databaseUrlEnv).toContain('SUPABASE_DB_URL_DEV');
+    expect(config.profiles['core-development'].databaseUrlEnv).toContain('SUPABASE_DB_URL_DEV');
   });
 
   it('ships the agenda type constraint migration through the default tenant migration command', () => {
@@ -793,10 +791,10 @@ describe('canonical BSL 2026 event catalog migration contract', () => {
 });
 
 describe('development demo migration plan', () => {
-  it('runs the CLF demo bootstrap only for the BSL development profile', () => {
+  it('runs demo event bootstrap only for core development', () => {
     const config = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
 
-    expect(config.profileGroups['bsl-development']).toContain('demo-event-bootstrap');
+    expect(config.profileGroups['core-development']).toContain('demo-event-bootstrap');
     expect(config.profileGroups['core-production'] || []).not.toContain('demo-event-bootstrap');
     expect(config.groups['demo-event-bootstrap']).toEqual([
       'db/migrations/V076__add_event_demo_mode_flag.sql',

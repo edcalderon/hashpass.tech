@@ -1,15 +1,3 @@
-aws_region       = "us-east-2"
-route53_zone_name = "hashpass.tech"
-github_repository = "hashpass-tech/hashpass.tech"
-
-event_sites = {
-  cbweek = {
-    hostname           = "cbweek2026.hashpass.tech"
-    github_environment = "production"
-  }
-}
-
-tags = {
-  Environment = "production"
-  Project     = "hashpass"
-}
+# Retired event-site stack; only the private archive bucket is retained.
+expected_account_id = "<target-account-id>"
+aws_region          = "us-east-2"
