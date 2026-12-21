@@ -4,13 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Git ref to build and upload
+        description: Required exact release tag to build (vX.Y.Z); dispatch from main or the same release tag
         required: true
         type: string
       submit:
-        description: Upload the signed IPA to internal TestFlight; ignored in screenshot-only mode
-        required: false
-        default: true
+        description: Explicitly choose true to upload the IPA or false for build-only; use false with screenshot-only
+        required: true
         type: boolean
       screenshots_only:
         description: Replace App Store screenshots without building or uploading an app binary
@@ -30,7 +29,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-release-inputs:
+    name: Validate iOS release inputs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate workflow ref and release tag format
+        env:
+          WORKFLOW_REF: ${{ github.ref }}
+          RELEASE_TAG: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$WORKFLOW_REF" != "refs/heads/main" && ! "$WORKFLOW_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Dispatch this production workflow from main or an exact vX.Y.Z release tag." >&2
+            exit 1
+          fi
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "The ref input must be an exact vX.Y.Z release tag; branch names and commit SHAs are not accepted." >&2
+            exit 1
+          fi
+          if [[ "$WORKFLOW_REF" == refs/tags/* && "${WORKFLOW_REF#refs/tags/}" != "$RELEASE_TAG" ]]; then
+            echo "When dispatched from a release tag, the workflow tag and ref input must match." >&2
+            exit 1
+          fi
+
   testflight:
+    needs: validate-release-inputs
     # Screenshot replacement only uses Fastlane/Deliver, so it can run on a
     # Linux runner without waiting for scarce macOS build capacity. IPA builds
     # and TestFlight uploads still require the macOS toolchain.
@@ -57,6 +80,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+
+      - name: Verify checked-out commit and mobile version match the release tag
+        env:
+          RELEASE_TAG: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          tag_commit="$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")"
+          checked_out_commit="$(git rev-parse HEAD)"
+          if [[ "$checked_out_commit" != "$tag_commit" ]]; then
+            echo "Checked-out commit does not match release tag $RELEASE_TAG." >&2
+            exit 1
+          fi
+          mobile_version="$(jq -r '.version // empty' apps/mobile-app/package.json)"
+          expected_version="${RELEASE_TAG#v}"
+          if [[ "$mobile_version" != "$expected_version" ]]; then
+            echo "Release tag $RELEASE_TAG does not match mobile app version $mobile_version." >&2
+            exit 1
+          fi
+          echo "Validated $RELEASE_TAG at $checked_out_commit for mobile app version $mobile_version."
 
       - name: Set up pnpm
         if: ${{ !inputs.screenshots_only }}
