@@ -1,6 +1,12 @@
+// `output: 'export'` makes `next dev` answer any slug missing from
+// generateStaticParams() (e.g. /pt/) with a 500 instead of honoring
+// `dynamicParams = false`. The exported site simply 404s there, so export only
+// applies to `next build`, which is what produces the deployed site.
+const isDevServer = process.env.NODE_ENV === 'development';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'export',
+  ...(isDevServer ? {} : { output: 'export' }),
   trailingSlash: true,
   images: {
     unoptimized: true,
