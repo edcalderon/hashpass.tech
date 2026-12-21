@@ -6,4 +6,4 @@ The app screens were rendered from the responsive Expo app in Chromium at 402 ×
 
 The attendee demo account currently contains expired 2026 passes. The pass screenshot preserves the visible `EXPIRED` state and does not show a QR code.
 
-To upload only these screenshots, dispatch `.github/workflows/mobile-ios-screenshots.yml`. It replaces screenshots for the locales included in this folder; it does not upload a build, edit other App Store metadata, or submit the app for review. Apple’s current accepted display sizes are listed in the [App Store Connect screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications).
+To upload only these screenshots, dispatch `.github/workflows/mobile-ios-release.yml` with `screenshots_only` enabled. It replaces screenshots for the locales included in this folder; it does not upload a build, edit other App Store metadata, or submit the app for review. Apple’s current accepted display sizes are listed in the [App Store Connect screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications).
