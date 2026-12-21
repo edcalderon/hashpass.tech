@@ -31,7 +31,10 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-26
+    # Screenshot replacement only uses Fastlane/Deliver, so it can run on a
+    # Linux runner without waiting for scarce macOS build capacity. IPA builds
+    # and TestFlight uploads still require the macOS toolchain.
+    runs-on: ${{ inputs.screenshots_only && 'ubuntu-latest' || 'macos-26' }}
     environment: production
     timeout-minutes: 60
     env:
@@ -73,6 +76,12 @@ jobs:
       - name: Install JavaScript dependencies
         if: ${{ !inputs.screenshots_only }}
         run: pnpm install --frozen-lockfile
+
+      - name: Set up Ruby for screenshot upload
+        if: ${{ inputs.screenshots_only }}
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
 
       - name: Install Fastlane dependencies
         working-directory: apps/mobile-app
