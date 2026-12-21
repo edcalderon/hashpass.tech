@@ -1,20 +1,22 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
-  ArrowRight, CalendarDays, Check, ChevronDown, Compass, Copy,
+  ArrowRight, CalendarDays, Check, Compass, Copy,
   ExternalLink, Globe2, LayoutDashboard, MapPin, Menu, Plus,
-  Search, Share2, Sparkles, Users, X,
+  Search, Share2, Sparkles, Users,
 } from 'lucide-react';
+import { SignInModal } from '../components/SignInModal';
+import { useSession } from '../components/SessionProvider';
+import { supabaseClient } from '../../lib/supabase-client';
+import type { PublishedEvent } from './types/EventsExperience.types';
 import styles from './events.module.css';
 
 type View = 'discover' | 'calendar' | 'host' | 'profile';
 
-// href values are each tour stop's real organizer site (same
-// `blockchainsummit.la/<eventId>/` pattern the shared BSL event config in
-// packages/config/src/events.ts already derives `website` from) -- never a
-// fabricated/placeholder route, since no event-detail page exists yet for
-// these cards to link to internally.
+// These showcase cards point to each organizer's canonical event site. New
+// organizer events use the public event view on this page instead.
 const upcomingEvents = [
   { month: 'MAY', day: '13', title: 'Blockchain Summit Latam · Perú', meta: 'Lima, Peru · May 13–15', tone: 'sunset', href: 'https://blockchainsummit.la/peru2026/' },
   { month: 'AUG', day: '05', title: 'Blockchain Summit Latam · Chile', meta: 'Santiago, Chile · Aug 5–7', tone: 'violet', href: 'https://blockchainsummit.la/chile2026/' },
@@ -27,19 +29,89 @@ const benefits = [
   ['A community that compounds', 'Every event strengthens your organizer profile and your attendees’ public calendars.'],
 ] as const;
 
+function formatPublicEventDate(value: string | null, timezone: string): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'full',
+      timeStyle: 'short',
+      timeZone: timezone || 'UTC',
+    }).format(date);
+  } catch {
+    return date.toLocaleString();
+  }
+}
+
 export function EventsExperience() {
+  const router = useRouter();
+  const { user } = useSession();
   const [view, setView] = useState<View>('discover');
-  const [onboarding, setOnboarding] = useState(false);
-  const [step, setStep] = useState(1);
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [hostIntent, setHostIntent] = useState(false);
   const [copied, setCopied] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+  const [publicEventSlug, setPublicEventSlug] = useState<string | null>(null);
+  const [publicEvent, setPublicEvent] = useState<PublishedEvent | null>(null);
+  const [publicEventState, setPublicEventState] = useState<'none' | 'loading' | 'ready' | 'missing' | 'error'>('none');
 
   const title = useMemo(() => ({
     discover: 'Find your next room.', calendar: 'Your calendar, made social.',
     host: 'Events you’re building.', profile: 'Your public presence.',
   }[view]), [view]);
 
-  const openOnboarding = () => { setStep(1); setOnboarding(true); };
+  const openOnboarding = () => {
+    if (user) {
+      router.push('/panel?createEvent=1');
+      return;
+    }
+    setHostIntent(true);
+    setSignInOpen(true);
+  };
+
+  useEffect(() => {
+    if (!user || !hostIntent) return;
+    setHostIntent(false);
+    setSignInOpen(false);
+    router.push('/panel?createEvent=1');
+  }, [hostIntent, router, user]);
+
+  useEffect(() => {
+    const slug = new URLSearchParams(window.location.search).get('event');
+    if (!slug) return;
+    setPublicEventSlug(slug);
+    setPublicEventState('loading');
+    let active = true;
+    async function loadPublicEvent() {
+      try {
+        const { data, error } = await supabaseClient()
+          .from('events')
+          .select('name, slug, starts_at, ends_at, timezone, venue_name, city, country, description')
+          .eq('slug', slug)
+          .eq('status', 'published')
+          .maybeSingle();
+        if (error) throw error;
+        if (!active) return;
+        setPublicEvent((data || null) as PublishedEvent | null);
+        setPublicEventState(data ? 'ready' : 'missing');
+      } catch {
+        if (active) setPublicEventState('error');
+      }
+    }
+    void loadPublicEvent();
+    return () => { active = false; };
+  }, []);
+
+  const leavePublicEvent = () => {
+    setPublicEventSlug(null);
+    setPublicEvent(null);
+    setPublicEventState('none');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('event');
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+  };
+
   const copyProfile = async () => {
     await navigator.clipboard?.writeText('https://hashpass.tech/events/@yourname');
     setCopied(true); window.setTimeout(() => setCopied(false), 1800);
@@ -48,35 +120,90 @@ export function EventsExperience() {
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
-        <button className={styles.brand} onClick={() => setView('discover')} aria-label="HASHPASS Events home">
+        <button className={styles.brand} onClick={() => { leavePublicEvent(); setView('discover'); }} aria-label="HASHPASS Events home">
           <span className={styles.brandMark}>H</span><span>hashpass</span><b>events</b>
         </button>
         <nav className={`${styles.nav} ${mobileNav ? styles.navOpen : ''}`} aria-label="Main navigation">
-          <NavButton icon={<Compass />} label="Discover" active={view === 'discover'} onClick={() => setView('discover')} />
-          <NavButton icon={<CalendarDays />} label="Calendar" active={view === 'calendar'} onClick={() => setView('calendar')} />
-          <NavButton icon={<LayoutDashboard />} label="Host" active={view === 'host'} onClick={() => setView('host')} />
+          <NavButton icon={<Compass />} label="Discover" active={view === 'discover'} onClick={() => { leavePublicEvent(); setView('discover'); }} />
+          <NavButton icon={<CalendarDays />} label="Calendar" active={view === 'calendar'} onClick={() => { leavePublicEvent(); setView('calendar'); }} />
+          <NavButton icon={<LayoutDashboard />} label="Host" active={view === 'host'} onClick={() => { leavePublicEvent(); setView('host'); }} />
         </nav>
         <div className={styles.headerActions}>
           <button className={styles.hostButton} onClick={openOnboarding}><Plus /> Create event</button>
-          <button className={styles.avatar} onClick={() => setView('profile')} aria-label="Open your profile">YC</button>
+          <button className={styles.avatar} onClick={() => { leavePublicEvent(); setView('profile'); }} aria-label="Open your profile">YC</button>
           <button className={styles.menuButton} onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu /></button>
         </div>
       </header>
 
       <main>
-        {view === 'discover' && <Discover title={title} onCreate={openOnboarding} onCalendar={() => setView('calendar')} />}
-        {view === 'calendar' && <CalendarView title={title} />}
-        {view === 'host' && <HostView title={title} onCreate={openOnboarding} />}
-        {view === 'profile' && <ProfileView title={title} copied={copied} onCopy={copyProfile} />}
+        {publicEventSlug ? (
+          <PublicEventView state={publicEventState} event={publicEvent} onClose={() => { leavePublicEvent(); setView('discover'); }} />
+        ) : (
+          <>
+            {view === 'discover' && <Discover title={title} onCreate={openOnboarding} onCalendar={() => setView('calendar')} />}
+            {view === 'calendar' && <CalendarView title={title} />}
+            {view === 'host' && <HostView title={title} onCreate={openOnboarding} />}
+            {view === 'profile' && <ProfileView title={title} copied={copied} onCopy={copyProfile} />}
+          </>
+        )}
       </main>
 
-      {onboarding && <Onboarding step={step} onStep={setStep} onClose={() => setOnboarding(false)} />}
+      <SignInModal
+        open={signInOpen}
+        onClose={() => {
+          setSignInOpen(false);
+          setHostIntent(false);
+        }}
+      />
     </div>
   );
 }
 
 function NavButton({ icon, label, active, onClick }: { icon: React.ReactNode; label: string; active: boolean; onClick: () => void }) {
   return <button className={active ? styles.navActive : ''} onClick={onClick}>{icon}{label}</button>;
+}
+
+function PublicEventView({ state, event, onClose }: { state: 'loading' | 'ready' | 'missing' | 'error' | 'none'; event: PublishedEvent | null; onClose: () => void }) {
+  const starts = formatPublicEventDate(event?.starts_at || null, event?.timezone || 'UTC');
+  const ends = formatPublicEventDate(event?.ends_at || null, event?.timezone || 'UTC');
+  const location = [event?.venue_name, event?.city, event?.country].filter(Boolean).join(' · ');
+  const message = state === 'loading'
+    ? 'Loading event…'
+    : state === 'missing'
+      ? 'This event is not available.'
+      : state === 'error'
+        ? 'Could not load this event. Please try again.'
+        : null;
+
+  return (
+    <>
+      <section className={styles.hero}>
+        <div className={styles.orbOne} /><div className={styles.orbTwo} />
+        <div className={styles.heroInner}>
+          <span className={styles.eyebrow}><Sparkles /> Public event</span>
+          <h1>{event?.name || (state === 'loading' ? 'Loading event…' : 'Event details')}</h1>
+          {message && <p role={state === 'error' ? 'alert' : undefined}>{message}</p>}
+          {starts && <p><CalendarDays aria-hidden /> {starts}{ends ? ` — ${ends}` : ''} · {event?.timezone}</p>}
+          {location && <p><MapPin aria-hidden /> {location}</p>}
+          <div className={styles.heroLinks}><button onClick={onClose}><ArrowRight /> Explore events</button></div>
+        </div>
+      </section>
+      {event && (
+        <section className={styles.content}>
+          <article className={styles.publicEventCard}>
+            <span className={styles.kicker}>EVENT DETAILS</span>
+            <h2>{event.name}</h2>
+            <div className={styles.publicEventMeta}>
+              {starts && <p><CalendarDays aria-hidden /> <span>{starts}{ends ? ` — ${ends}` : ''}</span></p>}
+              {location && <p><MapPin aria-hidden /> <span>{location}</span></p>}
+              <p><Globe2 aria-hidden /> <span>{event.timezone}</span></p>
+            </div>
+            {event.description && <div className={styles.publicEventDescription}>{event.description}</div>}
+          </article>
+        </section>
+      )}
+    </>
+  );
 }
 
 function Discover({ title, onCreate, onCalendar }: { title: string; onCreate: () => void; onCalendar: () => void }) {
@@ -159,25 +286,4 @@ function ProfileView({ title, copied, onCopy }: { title: string; copied: boolean
 
 function PageIntro({ eyebrow, title, body, action }: { eyebrow: string; title: string; body: string; action?: React.ReactNode }) {
   return <div className={styles.pageIntro}><div><span className={styles.kicker}>{eyebrow}</span><h1>{title}</h1><p>{body}</p></div>{action}</div>;
-}
-
-function Onboarding({ step, onStep, onClose }: { step: number; onStep: (step: number) => void; onClose: () => void }) {
-  const complete = step === 4;
-  return <div className={styles.backdrop} role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
-    <div className={styles.modal}>
-      <button className={styles.close} onClick={onClose} aria-label="Close"><X/></button>
-      <div className={styles.modalAside}><div className={styles.brandMark}>H</div><p>ORGANIZER SETUP</p><h2>{complete ? 'Here’s a preview of the setup.' : 'A thoughtful event starts with a few details.'}</h2><ol>{['Your organization','Event basics','Public page'].map((label,i)=><li className={step > i+1 ? styles.done : step === i+1 ? styles.current : ''} key={label}><span>{step > i+1 ? <Check/> : i+1}</span>{label}</li>)}</ol></div>
-      {/* This closing step is a preview of the organizer onboarding flow --
-          nothing entered above is collected or persisted. Copy here must
-          never claim a real draft/workspace was created until this is
-          wired to an actual event-creation backend. */}
-      <div className={styles.modalMain}>{complete ? <div className={styles.success}><div><Check/></div><span className={styles.kicker}>PREVIEW</span><h2 id="onboarding-title">That’s a preview of event setup.</h2><p>Nothing you entered was saved — full event creation is coming soon. We’ll let you know when it’s ready.</p><button className={styles.primary} onClick={onClose}>Back to Discover <ArrowRight/></button></div> : <>
-        <div className={styles.stepCount}>STEP {step} OF 3</div><h2 id="onboarding-title">{step === 1 ? 'Tell us about the organizer.' : step === 2 ? 'What are you planning?' : 'Shape your public page.'}</h2><p className={styles.modalLead}>{step === 1 ? 'This becomes the public identity behind your events.' : step === 2 ? 'You can change every detail before publishing.' : 'Choose the link guests will remember.'}</p>
-        {step === 1 && <div className={styles.form}><label>Organization name<input autoFocus placeholder="e.g. Your community"/></label><label>Your role<select defaultValue=""><option value="" disabled>Select your role</option><option>Founder</option><option>Event manager</option><option>Community lead</option></select><ChevronDown/></label><label>Organization type<div className={styles.choiceRow}>{['Community','Company','Independent'].map((x,i)=><button className={i===0 ? styles.choiceActive : ''} key={x}>{x}</button>)}</div></label></div>}
-        {step === 2 && <div className={styles.form}><label>Event name<input autoFocus placeholder="Give your event a clear name"/></label><div className={styles.formRow}><label>Date<input type="date"/></label><label>Start time<input type="time"/></label></div><label>Location<input placeholder="Venue, city, or online"/></label></div>}
-        {step === 3 && <div className={styles.form}><label>Event URL<div className={styles.urlField}><span>hashpass.tech/events/</span><input autoFocus placeholder="your-event"/></div></label><label>Who can RSVP?<div className={styles.choiceRow}>{['Everyone','Approval','Invite only'].map((x,i)=><button className={i===0 ? styles.choiceActive : ''} key={x}>{x}</button>)}</div></label><label className={styles.checkbox}><input type="checkbox" defaultChecked/><span><b>Show attendee list</b><small>Guests can discover who else is going.</small></span></label></div>}
-        <div className={styles.modalFooter}>{step > 1 ? <button className={styles.secondary} onClick={() => onStep(step-1)}>Back</button> : <span/>}<button className={styles.primary} onClick={() => onStep(step+1)}>{step === 3 ? 'Create draft' : 'Continue'} <ArrowRight/></button></div>
-      </>}</div>
-    </div>
-  </div>;
 }
