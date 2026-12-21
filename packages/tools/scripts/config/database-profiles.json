@@ -333,7 +333,8 @@
       "db/migrations/V081__qr_link_custom_slugs.sql",
       "db/migrations/V084__repair_legacy_email_auth_identities.sql",
       "db/migrations/V159__attending_artwork_shares.sql",
-      "db/migrations/V189__allow_canonical_cbweek_artwork_urls.sql"
+      "db/migrations/V189__allow_canonical_cbweek_artwork_urls.sql",
+      "db/migrations/V190__move_event_artwork_urls_to_core_app.sql"
     ],
     "marketing-campaigns": [
       "db/migrations/V132__marketing_campaigns.sql",

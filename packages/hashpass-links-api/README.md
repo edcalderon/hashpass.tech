@@ -153,11 +153,10 @@ their own `NEXT_PUBLIC_LINKS_API_BASE_URL` / `EXPO_PUBLIC_LINKS_API_BASE_URL`
 | `PATCH` | `/api/v1/qr-links/:id` | bearer token, owner-only | Edits a QR link's fields, or transitions its status (`active`/`paused`/`archived`) |
 | `GET` | `/api/v1/qr-links/:id/analytics` | bearer token, owner-only | Scan counts and device/bot breakdown over the trailing 30 days |
 
-Published event artwork returns tenant-branded `shareUrl` and `imageUrl` values
-at `https://<event>.hashpass.tech/attending/<event>/a/:token`. The tenant
-CloudFront route forwards those opaque paths to this service's `/a/:token`
-Open Graph page and `/a/:token/image` first-party image proxy. Custom community events
-continue to use the API's `/a/:token` URLs.
+Published event artwork returns `shareUrl` and `imageUrl` values on the public
+Links API origin, using `/a/:token` for the Open Graph page and
+`/a/:token/image` for the first-party image proxy. This keeps shared artwork
+links independent of tenant host routing.
 
 Security properties, in one place since they're spread across a few files:
 opaque/random/single-use/short-lived challenge IDs and codes

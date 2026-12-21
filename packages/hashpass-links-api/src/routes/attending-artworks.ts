@@ -16,7 +16,7 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{40,64}$/;
 const EVENT_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const PUBLIC_ARTWORK_URL_PATTERN = /^https:\/\/(?:[a-z0-9][a-z0-9-]{0,62}\.hashpass\.tech(?:\/attending\/[a-z0-9][a-z0-9-]{0,79})?|hashpass\.club\/attendings)\/?$/;
+const PUBLIC_ARTWORK_URL_PATTERN = /^https:\/\/(?:(?:[a-z0-9][a-z0-9-]{0,62}\.)?hashpass\.tech(?:\/attending\/[a-z0-9][a-z0-9-]{0,79})?|hashpass\.club\/attendings)\/?$/;
 
 function mailerEnvironmentValue(name: string, suffix: '' | '_UPDATES' = '', env: NodeJS.ProcessEnv = process.env): string | undefined {
   return env[`NODEMAILER_${name}${suffix}`];
@@ -70,10 +70,8 @@ function absoluteUrl(request: Request, path: string): string {
   return new URL(path, publicOrigin).toString();
 }
 
-function eventArtworkShareUrl(request: Request, eventSlug: string, eventUrl: string, token: string): string {
-  if (eventSlug === 'community') return absoluteUrl(request, `/a/${token}`);
-  const origin = new URL(eventUrl).origin;
-  return new URL(`/attending/${eventSlug}/a/${token}`, origin).toString();
+function eventArtworkShareUrl(request: Request, token: string): string {
+  return absoluteUrl(request, `/a/${token}`);
 }
 
 function eventArtworkImageUrl(request: Request, token: string): string {
@@ -335,7 +333,7 @@ export async function createAttendingArtwork(request: Request): Promise<Response
     return apiError('Could not publish the artwork. Please try again.', 500);
   }
 
-  const shareUrl = eventArtworkShareUrl(request, row.event_slug, row.event_url, token);
+  const shareUrl = eventArtworkShareUrl(request, token);
   const imageUrl = eventArtworkImageUrl(request, token);
   let emailStatus: AttendingArtworkEmailStatus = 'not_requested';
   if (email) {
@@ -358,7 +356,7 @@ export async function getAttendingArtworkShare(request: Request, token: string):
   const share = await findShare(token);
   if (!share) return apiError('Artwork link not found or expired', 404);
 
-  const shareUrl = eventArtworkShareUrl(request, share.event_slug, share.event_url, token);
+  const shareUrl = eventArtworkShareUrl(request, token);
   const imageUrl = eventArtworkImageUrl(request, token);
   const customEventArtwork = share.event_slug === 'community';
   const title = `${share.attendee_name} · ${share.event_name} | HASHPASS`;
