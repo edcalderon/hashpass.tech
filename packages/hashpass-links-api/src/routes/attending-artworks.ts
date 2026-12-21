@@ -314,7 +314,6 @@ export async function createAttendingArtwork(request: Request): Promise<Response
     return apiError('Could not publish the artwork. Please try again.', 500);
   }
 
-  const expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
   const row = {
     token_hash: tokenHash,
     object_path: objectPath,
@@ -324,14 +323,22 @@ export async function createAttendingArtwork(request: Request): Promise<Response
     caption: body.caption.trim(),
     event_url: body.eventUrl,
     locale: validLocale(body.locale),
-    expires_at: expiresAt,
   };
-  const { error: insertError } = await db.from('attending_artwork_shares').insert(row);
-  if (insertError) {
-    logArtworkPublishFailure('database_insert', insertError);
+  const { data: insertedShare, error: insertError } = await db
+    .from('attending_artwork_shares')
+    .insert(row)
+    .select('expires_at')
+    .single();
+  if (insertError || typeof insertedShare?.expires_at !== 'string') {
+    if (insertError) {
+      logArtworkPublishFailure('database_insert', insertError);
+    } else {
+      logArtworkPublishFailure('database_insert', new Error('Database did not return the share expiry'));
+    }
     await db.storage.from(BUCKET).remove([objectPath]);
     return apiError('Could not publish the artwork. Please try again.', 500);
   }
+  const expiresAt = insertedShare.expires_at;
 
   const shareUrl = eventArtworkShareUrl(request, token);
   const imageUrl = eventArtworkImageUrl(request, token);

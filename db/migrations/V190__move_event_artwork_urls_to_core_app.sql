@@ -1,14 +1,16 @@
 BEGIN;
 
+ALTER TABLE public.attending_artwork_shares
+  DROP CONSTRAINT IF EXISTS attending_artwork_shares_event_url_check;
+
 UPDATE public.attending_artwork_shares
 SET event_url = CASE
   WHEN event_slug IN ('cbweek', 'cbweek2026') THEN 'https://hashpass.tech/attending/cbweek'
   ELSE 'https://hashpass.tech/attending/' || event_slug
-END
-WHERE event_slug IN ('bsl', 'bsl2025', 'peru2026', 'chile2026', 'colombia2026', 'cbweek', 'cbweek2026');
-
-ALTER TABLE public.attending_artwork_shares
-  DROP CONSTRAINT IF EXISTS attending_artwork_shares_event_url_check;
+END,
+    expires_at = LEAST(expires_at, created_at + interval '90 days')
+WHERE event_slug IN ('bsl', 'bsl2025', 'peru2026', 'chile2026', 'colombia2026', 'cbweek', 'cbweek2026')
+   OR expires_at > created_at + interval '90 days';
 
 ALTER TABLE public.attending_artwork_shares
   ADD CONSTRAINT attending_artwork_shares_event_url_check CHECK (

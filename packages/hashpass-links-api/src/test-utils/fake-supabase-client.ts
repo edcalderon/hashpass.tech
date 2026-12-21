@@ -130,9 +130,19 @@ class FakeQueryBuilder implements PromiseLike<{ data: unknown; error: { message:
 
   private execute(): { data: unknown; error: { message: string; code?: string } | null } {
     if (this.mode === 'insert') {
+      const artworkShareDefaults = this.tableName === 'attending_artwork_shares'
+        ? (() => {
+          const createdAt = new Date();
+          return {
+            created_at: createdAt.toISOString(),
+            expires_at: new Date(createdAt.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString(),
+          };
+        })()
+        : {};
       const row: Row = {
         id: randomUUID(),
         ...(TABLE_INSERT_DEFAULTS[this.tableName] ?? {}),
+        ...artworkShareDefaults,
         ...this.payload,
       };
       if (this.tableName === 'qr_links' && [...this.table.values()].some((existing) => existing.public_slug === row.public_slug)) {
