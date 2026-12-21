@@ -8,10 +8,19 @@ on:
         required: true
         type: string
       submit:
-        description: Upload the signed IPA to internal TestFlight
+        description: Upload the signed IPA to internal TestFlight; ignored in screenshot-only mode
         required: false
         default: true
         type: boolean
+      screenshots_only:
+        description: Replace App Store screenshots without building or uploading an app binary
+        required: false
+        default: false
+        type: boolean
+      app_version:
+        description: Optional App Store version; must match the current editable version; blank uses current editable version
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -47,6 +56,7 @@ jobs:
           ref: ${{ inputs.ref }}
 
       - name: Set up pnpm
+        if: ${{ !inputs.screenshots_only }}
         uses: pnpm/action-setup@v4
         with:
           version: 9.15.5
@@ -54,12 +64,14 @@ jobs:
       # setup-node resolves pnpm's store while enabling its cache, so pnpm must
       # be on PATH before this action runs on a clean hosted macOS runner.
       - name: Set up Node
+        if: ${{ !inputs.screenshots_only }}
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install JavaScript dependencies
+        if: ${{ !inputs.screenshots_only }}
         run: pnpm install --frozen-lockfile
 
       - name: Install Fastlane dependencies
@@ -67,6 +79,7 @@ jobs:
         run: bundle install
 
       - name: Verify iOS public runtime configuration
+        if: ${{ !inputs.screenshots_only }}
         run: |
           set -euo pipefail
           for name in EAS_PROJECT_ID EXPO_OWNER EXPO_PUBLIC_SUPABASE_PROFILE EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_LINKS_API_BASE_URL EXPO_PUBLIC_SITE_URL EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID; do
@@ -84,6 +97,7 @@ jobs:
       # alone is insufficient on a clean macOS runner because dotenv resolution
       # can otherwise fall back to an empty runtime configuration.
       - name: Write mobile app env
+        if: ${{ !inputs.screenshots_only }}
         run: |
           set -euo pipefail
           umask 077
@@ -100,17 +114,29 @@ jobs:
           [ -n "${EXPO_PUBLIC_SENTRY_DSN:-}" ]           && printf 'EXPO_PUBLIC_SENTRY_DSN=%s\n'           "$EXPO_PUBLIC_SENTRY_DSN"           >> "$env_file"
           echo "Wrote $(grep -c '.' "$env_file" || true) public runtime setting(s) to $env_file"
 
-      - name: Verify iOS release credentials are configured
+      - name: Verify App Store Connect credentials are configured
         env:
           APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          for name in APP_STORE_CONNECT_API_KEY_P8 APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID; do
+            if [ -z "${!name}" ]; then
+              echo "Missing required GitHub Actions secret: $name" >&2
+              exit 1
+            fi
+          done
+
+      - name: Verify iOS signing credentials are configured
+        if: ${{ !inputs.screenshots_only }}
+        env:
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_GIT_SSH_PRIVATE_KEY: ${{ secrets.MATCH_GIT_SSH_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          for name in APP_STORE_CONNECT_API_KEY_P8 APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID MATCH_GIT_URL MATCH_PASSWORD MATCH_GIT_SSH_PRIVATE_KEY; do
+          for name in MATCH_GIT_URL MATCH_PASSWORD MATCH_GIT_SSH_PRIVATE_KEY; do
             if [ -z "${!name}" ]; then
               echo "Missing required GitHub Actions secret: $name" >&2
               exit 1
@@ -125,6 +151,7 @@ jobs:
       # Match reads the signing repository over a read-only deploy key. HTTPS
       # basic auth was rejected (HTTP 400) when the credential was malformed.
       - name: Configure read-only Match repository access
+        if: ${{ !inputs.screenshots_only }}
         env:
           MATCH_GIT_SSH_PRIVATE_KEY: ${{ secrets.MATCH_GIT_SSH_PRIVATE_KEY }}
         run: |
@@ -138,6 +165,7 @@ jobs:
           echo "GIT_SSH_COMMAND=ssh -i $key_path -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
 
       - name: Build and upload to TestFlight
+        if: ${{ !inputs.screenshots_only }}
         env:
           APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
@@ -156,11 +184,31 @@ jobs:
             pnpm --dir apps/mobile-app run ios:build
           fi
 
+      - name: Replace App Store screenshots
+        if: ${{ inputs.screenshots_only }}
+        working-directory: apps/mobile-app
+        env:
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_VERSION: ${{ inputs.app_version }}
+        run: bundle exec fastlane ios screenshots
+
       - name: Upload signed IPA artifact
-        if: ${{ inputs.submit == false }}
+        if: ${{ inputs.submit == false && !inputs.screenshots_only }}
         uses: actions/upload-artifact@v4
         with:
           name: HASHPASS-ios-${{ github.run_number }}
           path: apps/mobile-app/build/ios/HASHPASS.ipa
           if-no-files-found: error
           retention-days: 7
+
+      - name: Record screenshot upload scope
+        if: ${{ inputs.screenshots_only }}
+        run: |
+          {
+            echo '## App Store screenshots uploaded'
+            echo '- Replaced screenshots for locales present in the checked-out screenshot set.'
+            echo '- No app binary or other metadata was uploaded.'
+            echo '- The workflow did not submit the app for review.'
+          } >> "$GITHUB_STEP_SUMMARY"

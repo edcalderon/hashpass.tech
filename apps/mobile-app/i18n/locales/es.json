@@ -1268,6 +1268,7 @@
     "version": "HASHPASS v{version}"
   },
   "nav": {
+    "agents": "Agentes",
     "contacts": "Contactos",
     "account": "Cuenta",
     "explore": "Explorar",
@@ -1288,6 +1289,7 @@
     "backToLanding": "Volver al inicio",
     "closeMenu": "Cerrar menú de navegación",
     "tour": {
+      "agents": "Agentes: Consulta las herramientas disponibles en tu espacio de trabajo.",
       "contacts": "Contactos: Define tus intereses, intercambia tarjetas y amplía tu red.",
       "explore": "Explorar: consulta eventos, mira tus pases y accede a enlaces rápidos de ponentes, agenda y networking. Toca para continuar.",
       "wallet": "Billetera: consulta tu saldo, tus activos y tus pases para eventos. Toca para continuar.",

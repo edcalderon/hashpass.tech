@@ -98,12 +98,7 @@ async function main() {
     budgetName,
   ]).Budget;
 
-  const allowed = new Set([
-    "hashpass-dev-site",
-    "hashpass-production-site",
-    "hashpass-cbweek2026-develop-site",
-    "bsl-hashpass-dev",
-  ]);
+  const allowed = new Set(["hashpass-dev-site", "hashpass-production-site"]);
   const configuredPipelines = (
     process.env.AWS_MANUAL_BUILD_PIPELINES || [...allowed].join(",")
   )
@@ -141,9 +136,15 @@ async function main() {
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
-  main().catch(() => {
+  main().catch((error) => {
+    const safeAwsFailure =
+      /^AWS (?:sts get-caller-identity|ce get-cost-and-usage|budgets describe-budget|codepipeline get-pipeline) failed; check the read-only role and account configuration\.$/;
     console.error(
-      "AWS cost and build-trigger guard could not complete. Check the read-only role and account configuration.",
+      error &&
+        typeof error.message === "string" &&
+        safeAwsFailure.test(error.message)
+        ? error.message
+        : "AWS cost and build-trigger guard could not complete. Check the read-only role and account configuration.",
     );
     process.exitCode = 1;
   });

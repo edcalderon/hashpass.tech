@@ -951,6 +951,7 @@
     "version": "HASHPASS v{version}"
   },
   "nav": {
+    "agents": "Agents",
     "account": "Compte",
     "explore": "Explorer",
     "wallet": "Portefeuille",
@@ -970,6 +971,7 @@
     "backToLanding": "Retour à l'accueil",
     "closeMenu": "Fermer le menu de navigation",
     "tour": {
+      "agents": "Agents : consultez les outils disponibles dans votre espace de travail.",
       "explore": "Explorer : parcourez les événements, consultez vos passes et accédez rapidement aux intervenants, au programme et au réseautage. Touchez pour continuer.",
       "wallet": "Portefeuille : consultez votre solde, vos actifs et vos passes d'événement. Touchez pour continuer.",
       "notifications": "Notifications : consultez vos demandes de rendez-vous, mises à jour et alertes importantes. Le badge indique le nombre de notifications non lues. Touchez pour continuer.",

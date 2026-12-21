@@ -53,7 +53,7 @@ describe('iOS signing bootstrap', () => {
     const workflow = fs.readFileSync(releaseWorkflowPath, 'utf8');
 
     expect(workflow).toContain('name: Upload signed IPA artifact');
-    expect(workflow).toContain("if: ${{ inputs.submit == false }}");
+    expect(workflow).toContain("if: ${{ inputs.submit == false && !inputs.screenshots_only }}");
     expect(workflow).toContain('apps/mobile-app/build/ios/HASHPASS.ipa');
   });
 });

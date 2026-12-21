@@ -241,12 +241,16 @@ function Catalog({ mode = "light" }: { mode?: ColorMode }) {
             { id: "all", label: "All" },
             { id: "messages", label: "Messages", count: 3 },
             { id: "updates", label: "Updates", count: 1 },
-            { id: "archive", label: "Long translated notification category" },
+            { id: "archive", label: "Archive" },
+            { id: "events", label: "Events" },
+            { id: "passes", label: "Passes" },
+            { id: "settings", label: "Settings" },
+            { id: "speakers", label: "Long translated speaker settings" },
           ]}
         />
       </View>
       <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>
-        Compact tabs retain label size and 44px touch targets, with horizontal scrolling on narrow screens.
+        Compact tabs retain label size and 44px touch targets. Swipe on mobile or scroll horizontally on web to reveal the remaining sections.
       </Text>
       <View style={{ gap: uiTokens.space.sm }}>
         <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: "700" }}>

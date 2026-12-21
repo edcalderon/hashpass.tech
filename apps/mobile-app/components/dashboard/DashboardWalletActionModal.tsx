@@ -53,7 +53,8 @@ export default function DashboardWalletActionModal({
   const palette = uiPalette(mode);
   const pin = usePin(dbUserId);
   const { lock } = pin;
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
+  const compact = width < 480 || height < 700;
   const insets = useSafeAreaInsets();
   const [authorized, setAuthorized] = useState(false);
   const [enrollment, setEnrollment] = useState<WalletEnrollmentState>({
@@ -192,7 +193,7 @@ export default function DashboardWalletActionModal({
           ]}
         >
           <ScrollView
-            contentContainerStyle={styles.content}
+            contentContainerStyle={[styles.content, compact && styles.contentCompact]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
@@ -247,8 +248,14 @@ export default function DashboardWalletActionModal({
                 {t("overview.signIn", "Sign in to use your wallet.")}
               </Text>
             ) : !authorized ? (
-              <View style={styles.pinSection}>
-                <Text style={[styles.body, { color: palette.muted }]}>
+              <View style={[styles.pinSection, compact && styles.pinSectionCompact]}>
+                <Text
+                  style={[
+                    styles.body,
+                    compact && styles.compactBody,
+                    { color: palette.muted },
+                  ]}
+                >
                   {t(
                     "overview.pinModalHint",
                     "Your wallet stays protected while this dashboard remains open.",
@@ -395,6 +402,7 @@ const styles = StyleSheet.create({
   },
   dialog: { maxWidth: 560, width: "100%" },
   content: { gap: uiTokens.space.xl, padding: uiTokens.space.xl },
+  contentCompact: { gap: uiTokens.space.md, padding: uiTokens.space.md },
   header: {
     alignItems: "center",
     flexDirection: "row",
@@ -414,12 +422,17 @@ const styles = StyleSheet.create({
     lineHeight: uiTokens.type.label + uiTokens.space.sm,
   },
   pinSection: { gap: uiTokens.space.lg },
+  pinSectionCompact: { gap: uiTokens.space.md },
   statusBlock: { alignItems: "center", gap: uiTokens.space.lg },
   receiveSection: { alignItems: "stretch", gap: uiTokens.space.lg },
   body: {
     fontSize: uiTokens.type.body,
     lineHeight: uiTokens.type.body + uiTokens.space.md,
     textAlign: "center",
+  },
+  compactBody: {
+    fontSize: uiTokens.type.label,
+    lineHeight: uiTokens.type.label + uiTokens.space.sm,
   },
   comingSoon: {
     fontSize: uiTokens.type.heading,

@@ -10,13 +10,14 @@ const mockPost = jest.fn();
 const mockSupabaseFrom = jest.fn();
 const mockAlert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 const mockAdminUser = { id: 'admin-user' };
+let mockIsDark = false;
 let mockAdminRouteParams: { tab?: string; eventId?: string } = {};
 let mockAdminAccess: { globalRole: string | null; eventRoles: any[] } = { globalRole: 'super_admin', eventRoles: [] };
 let mountedRenderer: ReturnType<typeof create> | null = null;
 
 jest.mock('../../hooks/useTheme', () => ({
   useTheme: () => ({
-    isDark: false,
+    isDark: mockIsDark,
     colors: {
       primary: '#2563eb',
       background: { default: '#f8fafc', paper: '#ffffff' },
@@ -58,6 +59,16 @@ const triggerPress = (node: any) => {
   handler();
 };
 
+const hasExactText = (renderer: ReturnType<typeof create>, expected: string) =>
+  renderer.root.findAll((node: any) => {
+    if (node.type !== 'Text') return false;
+    const content = node.children
+      .filter((child: unknown) => typeof child === 'string' || typeof child === 'number')
+      .map(String)
+      .join('');
+    return content === expected;
+  }).length > 0;
+
 const flush = async () => {
   await act(async () => {
     await Promise.resolve();
@@ -78,6 +89,7 @@ describe('AdminPanel pass codes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIsDark = false;
     mockAdminRouteParams = { eventId: 'chile2026' };
     mockAdminAccess = { globalRole: 'super_admin', eventRoles: [] };
     const query: any = {
@@ -118,7 +130,7 @@ describe('AdminPanel pass codes', () => {
   };
 
   const openPassCodes = async (renderer: ReturnType<typeof create>) => {
-    const tabLabel = renderer.root.findByProps({ children: 'Pass Codes' });
+    const tabLabel = renderer.root.findByProps({ children: 'Codes' });
     await act(async () => {
       triggerPress(tabLabel.parent);
       await Promise.resolve();
@@ -126,34 +138,202 @@ describe('AdminPanel pass codes', () => {
     await flush();
   };
 
-  it('keeps admin actions in a single horizontally scrollable tab row', async () => {
+  const makePass = (index: number) => ({
+    id: `pass-${index}`,
+    user_id: `user-${index}`,
+    user_name: `Attendee ${index}`,
+    user_email: `attendee-${index}@example.com`,
+    pass_number: `PASS-${String(index).padStart(4, '0')}`,
+    pass_type: 'general',
+    status: 'active',
+    used_meeting_requests: 0,
+    max_meeting_requests: 20,
+    used_boost_amount: 0,
+    max_boost_amount: 300,
+    created_at: '2026-12-01T12:00:00.000Z',
+  });
+
+  const loadPassRegistry = (passes: ReturnType<typeof makePass>[]) => {
+    mockGet.mockImplementation((path: string) => {
+      if (path.startsWith('/admin/passes?')) {
+        return Promise.resolve({ success: true, data: { data: passes, nextCursor: null } });
+      }
+      if (path.startsWith('/admin/users?')) {
+        return Promise.resolve({ success: true, data: { data: [], nextCursor: null } });
+      }
+      return Promise.resolve({ success: true, data: { data: [] } });
+    });
+  };
+
+  it('keeps admin sections in one horizontally scrollable shared tab row', async () => {
     const renderer = await renderPanel();
 
     const tabScroller = renderer.root
       .findAllByType(ScrollView)
-      .find((node: any) => node.props.horizontal === true && typeof node.props.onLayout === 'function');
+      .find((node: any) => node.props.accessibilityHint?.includes('Swipe horizontally'));
 
     expect(tabScroller).toBeTruthy();
-    expect(tabScroller?.props.showsHorizontalScrollIndicator).toBe(false);
+    expect(tabScroller?.props.horizontal).toBe(true);
     expect(tabScroller?.props.contentContainerStyle).toBeDefined();
+    expect(tabScroller?.props.nestedScrollEnabled).toBe(true);
+    expect(tabScroller?.props.directionalLockEnabled).toBe(true);
+    expect(tabScroller?.props.accessibilityHint).toContain('Swipe horizontally');
+    expect(renderer.root.findByProps({ children: 'Codes' })).toBeTruthy();
+    expect(renderer.root.findByProps({ children: 'Claims' })).toBeTruthy();
+    expect(renderer.root.findAllByProps({ accessibilityRole: 'tab' }).length).toBeGreaterThan(5);
+  });
 
-    act(() => {
-      tabScroller?.props.onLayout({ nativeEvent: { layout: { width: 320 } } });
-      tabScroller?.props.onContentSizeChange(960, 42);
-    });
-    const moreButton = renderer.root.findByProps({ accessibilityLabel: 'Show more admin sections' });
-    expect(moreButton).toBeTruthy();
+  it('keeps pass sections hidden from moderators and renders admin tabs in dark mode', async () => {
+    mockAdminAccess = {
+      globalRole: null,
+      eventRoles: [{ eventId: 'chile2026', role: 'moderator' }],
+    };
+    mockAdminRouteParams = { tab: 'meetings', eventId: 'chile2026' };
+    const moderator = await renderPanel();
 
-    act(() => {
-      triggerPress(moreButton);
-    });
-    const backButton = renderer.root.findByProps({ accessibilityLabel: 'Scroll admin sections back to the beginning' });
-    expect(backButton).toBeTruthy();
+    expect(moderator.root.findByProps({ children: 'Meetings' })).toBeTruthy();
+    expect(moderator.root.findAllByProps({ children: 'Passes' })).toHaveLength(0);
+    expect(moderator.root.findAllByProps({ children: 'Codes' })).toHaveLength(0);
+    expect(moderator.root.findAllByProps({ children: 'Claims' })).toHaveLength(0);
 
-    act(() => {
-      triggerPress(backButton);
+    act(() => moderator.unmount());
+    mountedRenderer = null;
+    mockAdminAccess = { globalRole: 'super_admin', eventRoles: [] };
+    mockAdminRouteParams = { eventId: 'chile2026' };
+    mockIsDark = true;
+    const darkAdmin = await renderPanel();
+    expect(darkAdmin.root.findByProps({ accessibilityLabel: 'Admin sections' })).toBeTruthy();
+  });
+
+  it('renders a pass registry card with compact attendee and usage details', async () => {
+    loadPassRegistry([makePass(1)]);
+    const renderer = await renderPanel();
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ children: 'Cards' }).parent);
+      await Promise.resolve();
     });
-    expect(renderer.root.findByProps({ accessibilityLabel: 'Show more admin sections' })).toBeTruthy();
+    await flush();
+
+    expect(renderer.root.findByProps({ children: 'PASS-0001' })).toBeTruthy();
+    expect(renderer.root.findByProps({ children: 'Attendee 1' })).toBeTruthy();
+    expect(renderer.root.findByProps({ children: 'attendee-1@example.com' })).toBeTruthy();
+    expect(hasExactText(renderer, 'Requests 0/20')).toBe(true);
+    expect(hasExactText(renderer, 'Boost 0/300')).toBe(true);
+    expect(hasExactText(renderer, '1 matching pass')).toBe(true);
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Manage pass PASS-0001 for Attendee 1' }));
+      await Promise.resolve();
+    });
+    expect(hasExactText(renderer, 'Pass details')).toBe(true);
+  });
+
+  it('filters registry passes by search, tier, and status, and refreshes the list', async () => {
+    loadPassRegistry([
+      makePass(1),
+      { ...makePass(2), pass_type: 'business', status: 'suspended' },
+    ]);
+    const renderer = await renderPanel();
+    expect(hasExactText(renderer, '2 matching passes')).toBe(true);
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ children: 'Cards' }).parent);
+    });
+
+    const search = renderer.root.findByProps({
+      accessibilityLabel: 'Search passes by number, owner, email or tier',
+    });
+    await act(async () => {
+      search.props.onChangeText('PASS-0002');
+    });
+    expect(hasExactText(renderer, '1 matching pass')).toBe(true);
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Clear search' }));
+    });
+    expect(hasExactText(renderer, '2 matching passes')).toBe(true);
+
+    expect(renderer.root.findAllByProps({ accessibilityLabel: 'Pass registry filters' })).toHaveLength(0);
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Show pass filters' }));
+    });
+    expect(renderer.root.findByProps({ accessibilityLabel: 'Pass registry filters' })).toBeTruthy();
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ children: 'Business' }).parent);
+    });
+    expect(hasExactText(renderer, '1 matching pass')).toBe(true);
+    expect(renderer.root.findByProps({ accessibilityLabel: 'Manage pass PASS-0002 for Attendee 2' })).toBeTruthy();
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ children: 'Suspended' }).parent);
+    });
+    expect(hasExactText(renderer, '1 matching pass')).toBe(true);
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Hide pass filters' }));
+    });
+    expect(renderer.root.findAllByProps({ accessibilityLabel: 'Pass registry filters' })).toHaveLength(0);
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Refresh pass registry' }));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(mockGet.mock.calls.filter(([path]) => String(path).startsWith('/admin/passes?')).length).toBeGreaterThan(1);
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Create a new pass' }));
+    });
+    expect(hasExactText(renderer, 'Create New Pass')).toBe(true);
+  });
+
+  it('returns the table to page one when a column filter narrows the results', async () => {
+    loadPassRegistry(Array.from({ length: 25 }, (_, index) => makePass(index + 1)));
+    const renderer = await renderPanel();
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ children: 'Table' }).parent);
+      await Promise.resolve();
+    });
+    await flush();
+    expect(hasExactText(renderer, 'Page 1 of 2')).toBe(true);
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Next pass page' }));
+    });
+    expect(hasExactText(renderer, 'Page 2 of 2')).toBe(true);
+    expect(hasExactText(renderer, 'PASS-0021')).toBe(true);
+    expect(renderer.root.findAllByProps({ children: 'PASS-0001' })).toHaveLength(0);
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Previous pass page' }));
+    });
+    expect(hasExactText(renderer, 'Page 1 of 2')).toBe(true);
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Next pass page' }));
+    });
+    expect(hasExactText(renderer, 'Page 2 of 2')).toBe(true);
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Show column filters' }));
+    });
+    const passFilter = renderer.root.findByProps({ placeholder: 'Filter pass' });
+    await act(async () => {
+      passFilter.props.onChangeText('PASS-0001');
+    });
+    await flush();
+
+    expect(hasExactText(renderer, '1 matching pass')).toBe(true);
+    expect(renderer.root.findByProps({ children: 'PASS-0001' })).toBeTruthy();
+    expect(renderer.root.findAllByProps({ accessibilityLabel: 'Next pass page' })).toHaveLength(0);
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ children: 'Owner' }).parent);
+    });
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ children: 'PASS-0001' }).parent.parent);
+    });
+    expect(hasExactText(renderer, 'Pass details')).toBe(true);
   });
 
   it('lists campaign metadata without a raw code value', async () => {
@@ -450,7 +630,8 @@ describe('AdminPanel pass codes', () => {
 
     expect(mockGet).toHaveBeenCalledWith('/admin/pass-ticket-claims?status=open', { skipEventSegment: true });
     expect(renderer.root.findAllByProps({ children: 'BSL On Tour · Blockchain Summit Latam Colombia 2026' }).length).toBeGreaterThan(0);
-    expect(renderer.root.findAllByProps({ children: 'Ticket Claims · 2' }).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({ children: 'Claims' }).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({ children: 2 }).length).toBeGreaterThan(0);
     expect(renderer.root.findAllByProps({ children: 'Typed code only (no QR)' }).length).toBeGreaterThan(0);
     expect(renderer.root.findAllByProps({ children: 'Original QR attached' }).length).toBeGreaterThan(0);
     expect(renderer.root.findAllByProps({ children: 'Approve' }).length).toBeGreaterThan(0);
@@ -502,7 +683,7 @@ describe('AdminPanel pass codes', () => {
       { skipEventSegment: true },
     );
     expect(renderer.root.findAllByProps({ children: 'Original ticket claims' })).toHaveLength(1);
-    expect(renderer.root.findAllByProps({ children: 'Ticket Claims' }).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({ children: 'Claims' }).length).toBeGreaterThan(0);
   });
 
   it('opens Colombia claim notifications for an event admin granted at the BSL hub', async () => {
@@ -519,7 +700,7 @@ describe('AdminPanel pass codes', () => {
       '/admin/pass-ticket-claims?status=open&eventId=colombia2026',
       { skipEventSegment: true },
     );
-    expect(renderer.root.findAllByProps({ children: 'Ticket Claims' }).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({ children: 'Claims' }).length).toBeGreaterThan(0);
   });
 
   it('uses the searchable event selector for event-admin event selection', async () => {
@@ -593,7 +774,7 @@ describe('AdminPanel pass codes', () => {
       : { success: true, data: { data: [] } });
     const renderer = await renderPanel();
     await act(async () => {
-      triggerPress(renderer.root.findByProps({ children: 'Ticket Claims' }).parent);
+      triggerPress(renderer.root.findByProps({ children: 'Claims' }).parent);
       await Promise.resolve();
     });
     await flush();

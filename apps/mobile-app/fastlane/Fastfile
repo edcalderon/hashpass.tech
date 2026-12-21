@@ -224,10 +224,71 @@ def build_ios_ipa
   )
 end
 
+def validate_requested_app_store_version!(api_key:, requested_version:)
+  return if requested_version.nil?
+
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: api_key)
+  app = Spaceship::ConnectAPI::App.find(APP_STORE_BUNDLE_ID)
+  UI.user_error!("Could not find App Store Connect app #{APP_STORE_BUNDLE_ID}") unless app
+
+  editable_version = app.get_edit_app_store_version(
+    platform: Spaceship::ConnectAPI::Platform.map('ios'),
+  )
+  unless editable_version
+    UI.user_error!(
+      "No editable iOS App Store version is available for #{APP_STORE_BUNDLE_ID}; " +
+      'no screenshots were changed.',
+    )
+  end
+
+  current_version = editable_version.version_string.to_s.strip
+  return if current_version == requested_version
+
+  UI.user_error!(
+    "Requested App Store version #{requested_version} does not match the current editable " +
+    "version #{current_version}; no screenshots were changed.",
+  )
+end
+
 platform :ios do
   desc 'Build a signed iOS IPA without uploading it.'
   lane :build do |_options|
     build_ios_ipa
+  end
+
+  desc 'Replace App Store screenshots without uploading a binary or submitting for review.'
+  lane :screenshots do |options|
+    screenshots_path = File.expand_path(
+      options[:screenshots_path] || File.join(IOS_APP_ROOT, 'assets', 'store', 'app-store'),
+    )
+    screenshot_files = Dir.glob(File.join(screenshots_path, '**', '*.{png,jpg,jpeg}'))
+    if screenshot_files.size < 9
+      UI.user_error!("Expected 9 App Store screenshots in #{screenshots_path}, found #{screenshot_files.size}")
+    end
+
+    requested_version = (options[:app_version] || env_value('APP_STORE_VERSION'))&.to_s&.strip
+    requested_version = nil if requested_version&.empty?
+    api_key = app_store_connect_api_key_from_env
+    validate_requested_app_store_version!(api_key: api_key, requested_version: requested_version)
+
+    upload_options = {
+      api_key: api_key,
+      app_identifier: APP_STORE_BUNDLE_ID,
+      platform: 'ios',
+      screenshots_path: screenshots_path,
+      skip_binary_upload: true,
+      skip_metadata: true,
+      skip_app_version_update: true,
+      skip_screenshots: false,
+      overwrite_screenshots: true,
+      submit_for_review: false,
+      run_precheck_before_submit: false,
+      force: true,
+    }
+
+    upload_options[:app_version] = requested_version if requested_version
+
+    deliver(**upload_options)
   end
 
   desc 'Build a signed iOS IPA and upload it to internal TestFlight.'

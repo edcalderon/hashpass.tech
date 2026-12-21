@@ -1,13 +1,20 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { Text } from 'react-native';
+import { ScrollView, Text } from 'react-native';
+import { uiTokens } from '@hashpass/ui/tokens';
 
 const mockLock = jest.fn();
 const mockLoad = jest.fn();
 const mockToast = jest.fn();
 const mockClipboard = jest.fn(async (_value: string) => undefined);
 let mockDbUserId: string | null = 'user-1';
+let mockWindowDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
 
+jest.mock('react-native', () => {
+  const actual = jest.requireActual('react-native');
+  Object.defineProperty(actual, 'useWindowDimensions', { configurable: true, value: () => mockWindowDimensions });
+  return actual;
+});
 jest.mock('expo-clipboard', () => ({ setStringAsync: (value: string) => mockClipboard(value) }));
 jest.mock('@hashpass/ui/primitives', () => {
   const runtime = require('react');
@@ -54,6 +61,13 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 import DashboardWalletActionModal from '../../components/dashboard/DashboardWalletActionModal';
 
 const copy = (view: ReactTestRenderer) => view.root.findAllByType(Text).map((node) => String(node.props.children)).join('|');
+const styleObject = (style: unknown) => {
+  const entries = Array.isArray(style) ? style.flat(Infinity) : [style];
+  return Object.assign(
+    {},
+    ...entries.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object'),
+  );
+};
 const enrolledWallet = {
   network: 'testnet',
   ethereum: { address: 'eth-public-address' },
@@ -68,11 +82,15 @@ beforeEach(() => {
   mockToast.mockReset();
   mockClipboard.mockReset().mockResolvedValue(undefined);
   mockDbUserId = 'user-1';
+  mockWindowDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
 });
 
 it('requires a PIN for signing actions and clearly states that send and swap are unavailable', async () => {
   let view!: ReactTestRenderer;
   await act(async () => { view = create(<DashboardWalletActionModal action="send" onClose={jest.fn()} />); });
+  const hint = view.root.findAllByType(Text).find(node => node.props.children === 'Your wallet stays protected while this dashboard remains open.')!;
+  expect(styleObject(hint.props.style).fontSize).toBe(uiTokens.type.label);
+  expect(styleObject(view.root.findByType(ScrollView).props.contentContainerStyle).gap).toBe(uiTokens.space.md);
   expect(view.root.findByProps({ accessibilityLabel: 'PIN-wallet:sign-light' })).toBeTruthy();
   await act(async () => { view.root.findByProps({ accessibilityLabel: 'Complete PIN' }).props.onPress(); });
   expect(copy(view)).toContain('Not available yet');
@@ -126,5 +144,18 @@ it('explains a wallet that is enrolled or still provisioning', async () => {
   await act(async () => { view = create(<DashboardWalletActionModal action="receive" onClose={jest.fn()} />); });
   await act(async () => { view.root.findByProps({ accessibilityLabel: 'Complete PIN' }).props.onPress(); await Promise.resolve(); });
   expect(copy(view)).toContain('Wallet setup is incomplete. Keep the original device and its stored wallet. Do not create a replacement wallet.');
+  act(() => view.unmount());
+});
+
+it('uses the expanded wallet action layout on larger screens', async () => {
+  mockWindowDimensions = { width: 900, height: 1100, scale: 1, fontScale: 1 };
+  let view!: ReactTestRenderer;
+  await act(async () => { view = create(<DashboardWalletActionModal action="send" onClose={jest.fn()} />); });
+
+  const hint = view.root.findAllByType(Text).find(node => node.props.children === 'Your wallet stays protected while this dashboard remains open.')!;
+  expect(styleObject(hint.props.style).fontSize).toBe(uiTokens.type.body);
+  expect(styleObject(view.root.findByType(ScrollView).props.contentContainerStyle).gap).toBe(uiTokens.space.xl);
+  expect(view.root.findByProps({ accessibilityLabel: 'PIN-wallet:sign-light' })).toBeTruthy();
+  expect(copy(view)).toContain('Confirm with your PIN to continue');
   act(() => view.unmount());
 });
