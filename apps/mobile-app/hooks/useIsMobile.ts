@@ -2,14 +2,16 @@ import { useState, useEffect } from 'react';
 import { Dimensions, Platform } from 'react-native';
 
 export const useIsMobile = (breakpoint = 768): boolean => {
-  // On native, always treat as mobile (no window resize events).
+  // iPhone uses the mobile navigation at every orientation. iPad uses the
+  // tablet layout so the persistent drawer can replace the phone dock.
+  const nativeIsMobile = Platform.OS !== 'ios' || !Platform.isPad;
   const [isMobile, setIsMobile] = useState<boolean>(
-    Platform.OS !== 'web' ? true : Dimensions.get('window').width < breakpoint,
+    Platform.OS !== 'web' ? nativeIsMobile : Dimensions.get('window').width < breakpoint,
   );
 
   useEffect(() => {
     if (Platform.OS !== 'web') {
-      setIsMobile(true);
+      setIsMobile(nativeIsMobile);
       return;
     }
 
@@ -22,7 +24,7 @@ export const useIsMobile = (breakpoint = 768): boolean => {
     return () => {
       window.removeEventListener('resize', checkIfMobile);
     };
-  }, [breakpoint]);
+  }, [breakpoint, nativeIsMobile]);
 
   return isMobile;
 };

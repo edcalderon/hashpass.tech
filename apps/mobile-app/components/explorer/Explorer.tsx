@@ -1169,9 +1169,11 @@ export default function Explorer({
           { label },
         )}
       >
-        <View style={[styles.discoveryCounterWatermark, { pointerEvents: "none" }]}>
-          <Icon name={iconName} color={colors.primary} size={40} />
-        </View>
+        {viewportWidth >= 520 && (
+          <View style={[styles.discoveryCounterWatermark, { pointerEvents: "none" }]}>
+            <Icon name={iconName} color={colors.primary} size={40} />
+          </View>
+        )}
         <View style={styles.discoveryCounterTopRow}>
           <View style={styles.discoveryCounterValueRow}>
             {typeof value === "number" || typeof value === "string" ? (
@@ -1186,7 +1188,9 @@ export default function Explorer({
             </HoverText>
           </View>
         </View>
-        <View style={styles.discoveryCounterDetailSlot}>{detail}</View>
+        {viewportWidth >= 520 && detail && (
+          <View style={styles.discoveryCounterDetailSlot}>{detail}</View>
+        )}
       </TouchableOpacity>
     );
 
@@ -2372,16 +2376,16 @@ const getStyles = (
     discoveryCounters: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 6,
+      gap: viewportWidth < 520 ? 8 : 6,
       paddingHorizontal: DASHBOARD_PAGE_SIDE_PADDING,
       paddingTop: 14,
     },
     discoveryCounterCard: {
       flexGrow: 1,
       flexBasis: "22%",
-      minWidth: 78,
-      paddingVertical: 7,
-      paddingHorizontal: 8,
+      minWidth: viewportWidth < 520 ? 62 : 78,
+      paddingVertical: viewportWidth < 520 ? 9 : 7,
+      paddingHorizontal: viewportWidth < 520 ? 6 : 8,
       borderRadius: uiTokens.radius.input,
       borderWidth: 1,
       borderColor: colors.divider,
@@ -2399,9 +2403,9 @@ const getStyles = (
     discoveryCounterValueRow: {
       flex: 1,
       minWidth: 0,
-      flexDirection: "row",
-      alignItems: "baseline",
-      gap: 4,
+      flexDirection: viewportWidth < 520 ? "column" : "row",
+      alignItems: viewportWidth < 520 ? "flex-start" : "baseline",
+      gap: viewportWidth < 520 ? 2 : 4,
     },
     // Big decorative stat icon, pinned behind the text in the card's back
     // corner -- see renderCard's comment for why this replaced the old
@@ -2424,10 +2428,10 @@ const getStyles = (
     discoveryCounterLabel: {
       flexShrink: 1,
       color: colors.text.secondary,
-      fontSize: 10,
+      fontSize: viewportWidth < 520 ? 11 : 10,
       fontWeight: "700",
-      textTransform: "uppercase",
-      letterSpacing: 0.2,
+      textTransform: viewportWidth < 520 ? "none" : "uppercase",
+      letterSpacing: viewportWidth < 520 ? 0 : 0.2,
     },
     discoveryCounterDetailSlot: {
       marginTop: 1,
@@ -2447,7 +2451,7 @@ const getStyles = (
       backgroundColor: isDark ? "rgba(255,255,255,.12)" : "#E5E7EB",
     },
     counterSkeletonLabel: {
-      width: 54,
+      width: viewportWidth < 520 ? 40 : 54,
       height: 11,
       marginTop: 10,
       borderRadius: uiTokens.radius.small,
