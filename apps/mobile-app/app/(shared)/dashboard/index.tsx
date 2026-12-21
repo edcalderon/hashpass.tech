@@ -545,7 +545,7 @@ export default function DashboardHomeScreen() {
             <Text style={[styles.assetBody, { color: palette.muted }]}>
               {t(
                 "dashboard.assets.balanceDetails",
-                "Open Wallet & Contacts for asset details and wallet controls.",
+                "Open Wallet for asset details and wallet controls.",
               )}
             </Text>
           </View>

@@ -26,4 +26,9 @@ describe('useIsMobile on Apple devices', () => {
     setNativePlatform('ios', true);
     expect(renderHook(() => useIsMobile()).result.current).toBe(false);
   });
+
+  it('keeps Android devices on the native mobile layout', () => {
+    setNativePlatform('android');
+    expect(renderHook(() => useIsMobile()).result.current).toBe(true);
+  });
 });

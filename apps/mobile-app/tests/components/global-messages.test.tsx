@@ -49,7 +49,7 @@ it.each([
   act(() => view.unmount());
 });
 
-it('shows pending replies with the active theme and opens Wallet → Contacts → Messages', () => {
+it('shows pending replies with the active theme and opens Contacts → Messages', () => {
   mockTheme = { isDark: true };
   let view!: ReturnType<typeof create>;
   act(() => { view = create(<GlobalMessages />); });
@@ -60,8 +60,8 @@ it('shows pending replies with the active theme and opens Wallet → Contacts �
   }));
   act(() => props?.onPress());
   expect(mockPush).toHaveBeenCalledWith({
-    pathname: '/(shared)/dashboard/wallet',
-    params: { section: 'contacts', tab: 'messages' },
+    pathname: '/(shared)/dashboard/contacts',
+    params: { tab: 'messages' },
   });
   expect(view.toJSON()).not.toBeNull();
   act(() => view.unmount());

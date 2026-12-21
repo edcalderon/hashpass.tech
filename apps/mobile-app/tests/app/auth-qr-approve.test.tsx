@@ -164,7 +164,7 @@ describe('AuthQrApproveScreen', () => {
     await triggerPress(cancelButton);
 
     expect(mockBack).not.toHaveBeenCalled();
-    expect(mockReplace).toHaveBeenCalledWith('/(shared)/dashboard');
+    expect(mockReplace).toHaveBeenCalledWith('/(shared)/dashboard/events');
   });
 
   it('shows a checking state while auth is still loading, not Approve/Deny', async () => {

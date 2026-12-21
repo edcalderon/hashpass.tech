@@ -75,7 +75,10 @@ import { isDevAuthBypassEnabled } from "../../../lib/auth/dev-bypass";
 import { resolveAvatarUrl } from "../../../lib/auth/avatar";
 import ProfileAvatar from "../../../components/ProfileAvatar";
 import { supabase } from "../../../lib/supabase";
-import { navigateDashboardBrandToLanding } from "../../../lib/dashboard-navigation";
+import {
+  isDashboardDockVisible,
+  navigateDashboardBrandToLanding,
+} from "../../../lib/dashboard-navigation";
 import { openTargetedDashboardDrawer } from "../../../lib/dashboard-drawer";
 import { parseAuthQrScan } from "../../../lib/auth-qr";
 import { getAvailableEvents } from "../../../lib/event-detector";
@@ -616,25 +619,25 @@ export function CustomDrawerContent({
 
   const baseMenuItems = [
     {
-      id: "nav.dashboard",
-      message: "Dashboard",
-      icon: "grid-outline",
-      route: "./index" as const,
-      tone: "#00A9E0",
-    },
-    {
-      id: "nav.events",
-      message: "Events",
-      icon: "calendar-outline",
+      id: "nav.explore",
+      message: "Explore",
+      icon: "compass-outline",
       route: "./events" as const,
       tone: "#00A9E0",
     },
     {
       id: "nav.wallet",
-      message: "Wallet & Contacts",
+      message: "Wallet",
       icon: "wallet-outline",
-      route: "./wallet" as const,
+      route: "./index" as const,
       tone: "#3B82F6",
+    },
+    {
+      id: "nav.contacts",
+      message: "Contacts",
+      icon: "people-outline",
+      route: "./contacts" as const,
+      tone: "#8B5CF6",
     },
     {
       id: "nav.agents",
@@ -676,18 +679,14 @@ export function CustomDrawerContent({
 
   const getLabel = (id: (typeof menuItems)[number]["id"]) => {
     switch (id) {
-      case "nav.dashboard":
-        return t({ id: "nav.dashboard", message: "Dashboard" });
-      case "nav.events":
-        return t({ id: "nav.events", message: "Events" });
       case "nav.explore":
-        return t({ id: "nav.events", message: "Events" });
-      case "nav.agents":
-        return t({ id: "nav.agents", message: "Agents" });
+        return t({ id: "nav.explore", message: "Explore" });
+      case "nav.wallet":
+        return t({ id: "nav.wallet", message: "Wallet" });
       case "nav.contacts":
         return t({ id: "nav.contacts", message: "Contacts" });
-      case "nav.wallet":
-        return t({ id: "nav.walletContacts", message: "Wallet & Contacts" });
+      case "nav.agents":
+        return t({ id: "nav.agents", message: "Agents" });
       case "nav.notifications":
         return t({ id: "nav.notifications", message: "Notifications" });
       case "nav.profile":
@@ -1054,8 +1053,8 @@ export function CustomDrawerContent({
           });
           const stepOrder = index + 2; // Start from 2 (after menu button)
           const stepNames: Record<string, string> = {
-            "./index": "sidebarDashboard",
-            "./events": "sidebarEvents",
+            "./index": "sidebarWallet",
+            "./events": "sidebarExplore",
             "./agents": "sidebarAgents",
             "./explore": "sidebarExplore",
             "./contacts": "sidebarContacts",
@@ -1066,12 +1065,12 @@ export function CustomDrawerContent({
           };
           const stepTexts: Record<string, string> = {
             "./index": t({
-              id: "nav.tour.dashboard",
-              message: "Dashboard: Review your wallet, event passes, and tools.",
+              id: "nav.tour.wallet",
+              message: "Wallet: Review your balance, assets, and event passes. Tap to continue.",
             }),
             "./events": t({
-              id: "nav.tour.events",
-              message: "Events: Browse events and view event passes.",
+              id: "nav.tour.explore",
+              message: "Explore: Browse events and view event passes.",
             }),
             "./agents": t({
               id: "nav.tour.agents",
@@ -1368,6 +1367,12 @@ function AuthenticatedDashboardLayout() {
   const { width: viewportWidth } = useWindowDimensions();
   const { user, isLoggedIn, isLoading: authLoading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const mobileDockActive = isDashboardDockVisible(
+    pathname,
+    isMobile,
+    isLoggedIn,
+  );
   const styles = useMemo(
     () => getStyles(isDark, colors, isMobile, insets),
     [colors, insets, isDark, isMobile],
@@ -1881,7 +1886,7 @@ function AuthenticatedDashboardLayout() {
             ]}
           >
             <TouchableOpacity
-              onPress={() => headerRouter.replace("/(shared)/dashboard" as any)}
+              onPress={() => headerRouter.replace("/(shared)/dashboard/events" as any)}
               style={[
                 styles.headerLogoButton,
                 Platform.OS === "web" ? { pointerEvents: "auto" } : undefined,
@@ -1910,23 +1915,28 @@ function AuthenticatedDashboardLayout() {
                 <MiniNotificationDropdown />
               </CopilotView>
             </CopilotStep>
-            <CopilotStep
-              text="Tap the QR code scanner to scan QR codes for event check-ins, networking, or accessing event features."
-              order={11}
-              name="qrScannerButton"
-            >
-              <CopilotTouchableOpacity
-                onPress={() => setQrScannerVisible(true)}
-                style={styles.headerIconButton}
-                activeOpacity={0.8}
+            {!mobileDockActive && (
+              <CopilotStep
+                text="Tap the QR code scanner to scan QR codes for event check-ins, networking, or accessing event features."
+                order={11}
+                name="qrScannerButton"
               >
-                <Ionicons
-                  name="qr-code-outline"
-                  size={26}
-                  color={isDark ? "#FFFFFF" : "#000000"}
-                />
-              </CopilotTouchableOpacity>
-            </CopilotStep>
+                <CopilotTouchableOpacity
+                  onPress={() => setQrScannerVisible(true)}
+                  style={styles.headerIconButton}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open QR scanner"
+                  testID="dashboard-header-qr-button"
+                >
+                  <Ionicons
+                    name="qr-code-outline"
+                    size={26}
+                    color={isDark ? "#FFFFFF" : "#000000"}
+                  />
+                </CopilotTouchableOpacity>
+              </CopilotStep>
+            )}
           </View>
         </RNAnimated.View>
 
@@ -2020,7 +2030,7 @@ function AuthenticatedDashboardLayout() {
       headerRightContainerStyle: styles.nativeHeaderRightContainer,
       headerTitle: () => (
         <TouchableOpacity
-          onPress={() => router.replace("/(shared)/dashboard" as any)}
+          onPress={() => router.replace("/(shared)/dashboard/events" as any)}
           style={styles.headerLogoButton}
           activeOpacity={0.8}
           accessibilityRole="button"
@@ -2072,25 +2082,28 @@ function AuthenticatedDashboardLayout() {
               <MiniNotificationDropdown />
             </CopilotView>
           </CopilotStep>
-          <CopilotStep
-            text="Tap the QR code scanner to scan QR codes for event check-ins, networking, or accessing event features."
-            order={11}
-            name="qrScannerButton"
-          >
-            <CopilotTouchableOpacity
-              onPress={() => setAndroidQrScannerVisible(true)}
-              style={styles.headerIconButton}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Open QR scanner"
+          {!mobileDockActive && (
+            <CopilotStep
+              text="Tap the QR code scanner to scan QR codes for event check-ins, networking, or accessing event features."
+              order={11}
+              name="qrScannerButton"
             >
-              <Ionicons
-                name="qr-code-outline"
-                size={26}
-                color={isDark ? "#FFFFFF" : "#000000"}
-              />
-            </CopilotTouchableOpacity>
-          </CopilotStep>
+              <CopilotTouchableOpacity
+                onPress={() => setAndroidQrScannerVisible(true)}
+                style={styles.headerIconButton}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Open QR scanner"
+                testID="dashboard-native-header-qr-button"
+              >
+                <Ionicons
+                  name="qr-code-outline"
+                  size={26}
+                  color={isDark ? "#FFFFFF" : "#000000"}
+                />
+              </CopilotTouchableOpacity>
+            </CopilotStep>
+          )}
         </View>
       ),
     };

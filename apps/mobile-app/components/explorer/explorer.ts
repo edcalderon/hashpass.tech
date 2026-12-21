@@ -240,12 +240,6 @@ export const getExplorerHeroSlides = (
     title: "Built with the people moving the ecosystem forward.",
     subtitle: "Sponsors and community partners make every stop possible.",
     backgroundColor: "#18212D",
-    media: {
-      type: "video",
-      url: "https://hashpass-production-event-media-952191196420-us-east-2.s3.us-east-2.amazonaws.com/events/hashpass-partners/branding/hashpass-partners-cover-v1.mp4",
-    },
-    fallbackImage:
-      "https://hashpass-production-event-media-952191196420-us-east-2.s3.us-east-2.amazonaws.com/events/hashpass-partners/branding/hashpass-partners-cover-v1.jpg",
   };
 
   // Partners lead the global Explorer, then each event family remains intact

@@ -8,6 +8,7 @@ let mockLoggedIn = true;
 let mockPathname = '/(shared)/dashboard/events';
 let mockBottomInset = 20;
 let mockParsedScan: { challengeId: string } | null = { challengeId: 'challenge-1' };
+const previousDockFlag = process.env.EXPO_PUBLIC_MOBILE_DASHBOARD_DOCK_ENABLED;
 
 jest.mock('expo-router', () => ({ usePathname: () => mockPathname, useRouter: () => mockRouter }));
 jest.mock('@hashpass/ui/primitives', () => {
@@ -41,16 +42,25 @@ beforeEach(() => {
   mockLoggedIn = true;
   mockPathname = '/(shared)/dashboard/events';
   mockBottomInset = 20;
+  process.env.EXPO_PUBLIC_MOBILE_DASHBOARD_DOCK_ENABLED = 'true';
   mockParsedScan = { challengeId: 'challenge-1' };
   mockScanner.current = undefined;
+});
+
+afterAll(() => {
+  if (previousDockFlag === undefined) delete process.env.EXPO_PUBLIC_MOBILE_DASHBOARD_DOCK_ENABLED;
+  else process.env.EXPO_PUBLIC_MOBILE_DASHBOARD_DOCK_ENABLED = previousDockFlag;
 });
 
 it('shows the mobile dock with route state and primary navigation', () => {
   let view!: ReturnType<typeof create>;
   act(() => { view = create(<DashboardDock />); });
-  expect(view.root.findByProps({ accessibilityLabel: 'Events' }).props.accessibilityState.selected).toBe(true);
-  view.root.findByProps({ accessibilityLabel: 'Events' }).props.style({ pressed: true });
-  view.root.findByProps({ accessibilityLabel: 'Events' }).props.style({ pressed: false });
+  const dock = view.root.findByProps({ accessibilityLabel: 'Primary navigation' });
+  expect(dock.props.accessibilityRole).toBe('toolbar');
+  expect(dock.props.style[1]).toEqual(expect.objectContaining({ height: 104, paddingBottom: 20 }));
+  expect(view.root.findByProps({ accessibilityLabel: 'Explore' }).props.accessibilityState.selected).toBe(true);
+  view.root.findByProps({ accessibilityLabel: 'Explore' }).props.style({ pressed: true });
+  view.root.findByProps({ accessibilityLabel: 'Explore' }).props.style({ pressed: false });
   act(() => { view.root.findByProps({ accessibilityLabel: 'Wallet' }).props.onPress(); });
   expect(mockRouter.navigate).toHaveBeenCalledWith('/(shared)/dashboard');
   act(() => { view.root.findByProps({ accessibilityLabel: 'Agents' }).props.onPress(); });
@@ -65,7 +75,7 @@ it('routes the event and profile tabs and handles a zero bottom inset', () => {
   act(() => { view = create(<DashboardDock />); });
 
   expect(view.root.findByProps({ accessibilityLabel: 'Profile' }).props.accessibilityState.selected).toBe(true);
-  act(() => view.root.findByProps({ accessibilityLabel: 'Events' }).props.onPress());
+  act(() => view.root.findByProps({ accessibilityLabel: 'Explore' }).props.onPress());
   act(() => view.root.findByProps({ accessibilityLabel: 'Profile' }).props.onPress());
   expect(mockRouter.navigate).toHaveBeenNthCalledWith(1, '/(shared)/dashboard/events');
   expect(mockRouter.navigate).toHaveBeenNthCalledWith(2, '/(shared)/dashboard/profile');
@@ -116,5 +126,13 @@ it('does not render for desktop or signed-out users and ignores unsupported QR v
   await act(async () => { result = await mockScanner.current.onRawScan('not-an-auth-qr'); });
   expect(result).toBe(false);
   expect(mockRouter.push).not.toHaveBeenCalled();
+  act(() => view.unmount());
+});
+
+it('stays hidden when the opt-in mobile dock flag is off', () => {
+  process.env.EXPO_PUBLIC_MOBILE_DASHBOARD_DOCK_ENABLED = 'false';
+  let view!: ReturnType<typeof create>;
+  act(() => { view = create(<DashboardDock />); });
+  expect(view.toJSON()).toBeNull();
   act(() => view.unmount());
 });

@@ -22,6 +22,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import Animated, { SlideInRight, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeSafeIcon } from "../../lib/vector-icons";
 import {
@@ -34,7 +35,6 @@ import {
 import {
   DASHBOARD_PAGE_MAX_WIDTH,
   DASHBOARD_PAGE_SIDE_PADDING,
-  DASHBOARD_PAGE_TOP_GAP,
 } from "../../hooks/useDashboardPageLayout";
 import { useAutoAdvanceProgress } from "../../lib/hooks/useAutoAdvanceProgress";
 import { SliderProgressBar } from "../banner/SliderProgressBar";
@@ -91,6 +91,7 @@ import {
 } from "../../lib/event-banners";
 import { getEventBannerCtaLayout } from "../../lib/banner-cta";
 import EventHeroBackground from "./EventHeroBackground";
+import ExplorerGeometricHeroBackdrop from "./ExplorerGeometricHeroBackdrop";
 import {useEventVideoCampaign} from "../../hooks/useEventVideoCampaign";
 import {campaignFilmsAt} from "../../lib/event-video-campaign";
 import type {EventVideoCampaignFilm} from "../../types/event-video-campaign";
@@ -193,7 +194,13 @@ export default function Explorer({
   const { t: translate } = useTranslation();
   const { width: viewportWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const styles = getStyles(isDark, colors, viewportWidth, isLoggedIn, insets.bottom);
+  const styles = getStyles(
+    isDark,
+    colors,
+    viewportWidth,
+    isLoggedIn,
+    insets.bottom,
+  );
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
@@ -222,8 +229,6 @@ export default function Explorer({
   >({});
   const railScrollRef = useRef<ScrollView>(null);
   const railScrollOffsetRef = useRef(0);
-  const filterChipScrollRef = useRef<ScrollView>(null);
-  const filterChipScrollOffsetRef = useRef(0);
 
   useEffect(() => {
     let mounted = true;
@@ -580,30 +585,8 @@ export default function Explorer({
     });
   };
 
-  const handleFilterChipScroll = (
-    event: NativeSyntheticEvent<NativeScrollEvent>,
-  ) => {
-    filterChipScrollOffsetRef.current = event.nativeEvent.contentOffset.x;
-  };
-
-  const handleFilterChipWheel = (event: any) => {
-    const wheel = event?.nativeEvent || event;
-    const delta = wheel?.deltaY || wheel?.deltaX || 0;
-    if (!delta) return;
-
-    event?.preventDefault?.();
-    filterChipScrollOffsetRef.current = Math.max(
-      0,
-      filterChipScrollOffsetRef.current + delta,
-    );
-    filterChipScrollRef.current?.scrollTo({
-      x: filterChipScrollOffsetRef.current,
-      animated: false,
-    });
-  };
-
   // RN's ScrollView type has no `onWheel` prop (native never fires wheel
-  // events), so this -- like handleRailWheel/handleFilterChipWheel above --
+  // events), so this -- like handleRailWheel above --
   // is only ever invoked on web, via the `{...({ onWheel } as any)}` spread
   // at the call site rather than a typed prop.
   const handleQuickAccessWheel = (event: any) => {
@@ -704,6 +687,13 @@ export default function Explorer({
               onSegmentPress={selectedHeroSlider.goTo}
               containerStyle={styles.heroProgress}
               accessibilityLabel={translate("explore.rework.eventBannerSlides", "Event banner slides")}
+            getSegmentAccessibilityLabel={(index: number) =>
+              translate(
+                "explore.rework.showEventBanner",
+                "Show banner {number}",
+                { number: index + 1 },
+              )
+            }
             />
           </View>
         );
@@ -858,26 +848,30 @@ export default function Explorer({
         onPressIn={defaultHeroSlider.pause}
         onPressOut={defaultHeroSlider.resume}
       >
-        <EventHeroBackground
-          fallbackImage={globalHeroSlide.fallbackImage}
-          focalPosition={
-            globalHeroSlide.eventId === "hash-poker" ? "center top" : undefined
-          }
-          videoSource={
-            globalHeroSlide.media?.type === "video"
-              ? globalHeroSlide.media.url
-              : undefined
-          }
-          loadingLogo={
-            globalEvent?.branding?.logo || globalHeroSlide.fallbackImage
-          }
-          loadingLabel={translate(
-            "explore.rework.loadingEventFilm",
-            "Loading event film",
-          )}
-          mediaStyle={styles.heroBackgroundMedia}
-          textureStyle={styles.heroTexture}
-        />
+        {globalHeroSlide.id === "hashpass-partners-discovery" ? (
+          <ExplorerGeometricHeroBackdrop />
+        ) : (
+          <EventHeroBackground
+            fallbackImage={globalHeroSlide.fallbackImage}
+            focalPosition={
+              globalHeroSlide.eventId === "hash-poker" ? "center top" : undefined
+            }
+            videoSource={
+              globalHeroSlide.media?.type === "video"
+                ? globalHeroSlide.media.url
+                : undefined
+            }
+            loadingLogo={
+              globalEvent?.branding?.logo || globalHeroSlide.fallbackImage
+            }
+            loadingLabel={translate(
+              "explore.rework.loadingEventFilm",
+              "Loading event film",
+            )}
+            mediaStyle={styles.heroBackgroundMedia}
+            textureStyle={styles.heroTexture}
+          />
+        )}
         <View style={styles.heroScrim} />
         <View style={styles.heroContent}>
           <View style={styles.heroEyebrow}>
@@ -951,84 +945,35 @@ export default function Explorer({
           )}
           onClear={() => setQuery("")}
         />
-        <TouchableOpacity
+        <IconButton
+          testID="explorer-filter"
+          mode={isDark ? "dark" : "light"}
+          accentColor={colors.primary}
           style={styles.filterButton}
+          label={translate("explore.rework.openFilters", "Open filters")}
           onPress={() => setFilterSheetOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={translate(
-            "explore.rework.openFilters",
-            "Open filters",
-          )}
+          accessibilityState={{ expanded: filterSheetOpen, selected: activeFilterCount > 0 }}
         >
           <NativeSafeIcon name="filter" color={colors.primary} size={22} />
           {activeFilterCount > 0 && (
             <Text style={styles.filterBadge}>{activeFilterCount}</Text>
           )}
-        </TouchableOpacity>
-      </View>
-      <View style={styles.toolbarFilterRow}>
-        <ScrollView
-          ref={filterChipScrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterChipScroll}
-          contentContainerStyle={styles.chipRow}
-          onScroll={handleFilterChipScroll}
-          scrollEventThrottle={16}
-          {...({ onWheel: handleFilterChipWheel } as any)}
-        >
-          {[
-            {
-              label: translate("explore.rework.all", "All events"),
-              active: filterStatus === "All" && !query,
-              onPress: clearFilters,
-            },
-            {
-              label: translate("explore.rework.upcoming", "Upcoming"),
-              active: filterStatus === "Upcoming",
-              onPress: () => {
-                setFilterStatus("Upcoming");
-              },
-            },
-            {
-              label: translate("explore.rework.cities", "Cities"),
-              active: false,
-              onPress: () => setFilterSheetOpen(true),
-            },
-            {
-              label: translate("explore.rework.series", "Series"),
-              active: false,
-              onPress: () => setFilterSheetOpen(true),
-            },
-          ].map((chip) => (
-            <TouchableOpacity
-              key={chip.label}
-              style={[styles.chip, chip.active && styles.chipActive]}
-              onPress={chip.onPress}
-              accessibilityRole="button"
-            >
-              <Text
-                style={[styles.chipText, chip.active && styles.chipTextActive]}
-              >
-                {chip.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-        <IconButton
-          testID="explorer-reload"
-          mode={isDark ? "dark" : "light"}
-          accentColor={colors.primary}
-          revealLabel
-          size={30}
-          onPress={handleReload}
-          disabled={isReloading}
-          loading={isReloading}
-          label={translate("explore.rework.reload", "Reload")}
-          loadingLabel={translate("explore.rework.reloading", "Reloading…")}
-        >
-          <Icon name="refresh" color={colors.primary} size={15} />
         </IconButton>
+        {!isLoggedIn && (
+          <IconButton
+            testID="explorer-reload"
+            mode={isDark ? "dark" : "light"}
+            accentColor={colors.primary}
+            style={styles.reloadButton}
+            onPress={handleReload}
+            disabled={isReloading}
+            loading={isReloading}
+            label={translate("explore.rework.reload", "Reload")}
+            loadingLabel={translate("explore.rework.reloading", "Reloading…")}
+          >
+            <Icon name="refresh" color={colors.primary} size={18} />
+          </IconButton>
+        )}
       </View>
     </View>
   );
@@ -1096,31 +1041,20 @@ export default function Explorer({
             </TouchableOpacity>
           ))}
         </View>
-        <TouchableOpacity
-          style={styles.sortMeta}
-          onPress={() => setFilterSheetOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={translate(
-            "explore.rework.openFiltersAndSorting",
-            "Open event filters and sorting",
-          )}
-        >
-          <Icon name="unfold-more" color={colors.text.secondary} size={18} />
-          <Text style={styles.sortMetaText}>
-            {translate("explore.rework.sortedBy", "Sorted by {sort}", {
-              sort:
-                sortBy === "name"
-                  ? translate("explore.rework.name", "Name A–Z")
-                  : translate("explore.rework.date", "Date"),
-            })}
-          </Text>
-        </TouchableOpacity>
       </View>
     </View>
   );
 
   const renderDiscoveryCounters = () => {
     const counterCount = isLoggedIn ? 4 : 1;
+    const columns = counterCount === 1 ? 1 : 4;
+    const counterCellStyle = (index: number) => ({
+      flexBasis: `${100 / (counterCount === 1 ? 1 : columns)}%` as const,
+      borderRightWidth:
+        counterCount > 1 && (index + 1) % columns !== 0 ? 1 : 0,
+      borderBottomWidth:
+        counterCount > columns && index < counterCount - columns ? 1 : 0,
+    });
     if (isRefreshingEvents) {
       return (
         <View
@@ -1131,9 +1065,15 @@ export default function Explorer({
           )}
         >
           {Array.from({ length: counterCount }, (_, index) => (
-            <View key={index} style={styles.discoveryCounterCard}>
+            <View
+              key={index}
+              style={[styles.discoveryCounterCard, counterCellStyle(index)]}
+            >
               <View style={styles.counterSkeletonValue} />
               <View style={styles.counterSkeletonLabel} />
+              {isLoggedIn && viewportWidth >= 520 && (
+                <View style={styles.discoveryCounterDetailSkeleton} />
+              )}
             </View>
           ))}
         </View>
@@ -1142,24 +1082,16 @@ export default function Explorer({
 
     const renderCard = (
       key: string,
-      iconName: string,
+      index: number,
       value: React.ReactNode,
       valueStyle: any,
       label: string,
       detail: React.ReactNode,
       tooltip: string,
     ) => (
-      // The per-card info button used to be a small 18px badge sharing the
-      // top row with the value+label text, which is what was squeezing
-      // "2 you're attending" / "1 with your pass" down to a sliver of width
-      // on these already-narrow (~78px) cards. The stat icon now renders as
-      // a big, low-opacity watermark pinned to a back corner (decorative
-      // only, pointerEvents="none") so it no longer competes for layout
-      // width -- the whole card is tappable for the tooltip instead of just
-      // the old badge.
       <TouchableOpacity
         key={key}
-        style={styles.discoveryCounterCard}
+        style={[styles.discoveryCounterCard, counterCellStyle(index)]}
         activeOpacity={0.7}
         onPress={() => Alert.alert(label, tooltip)}
         accessibilityRole="button"
@@ -1169,11 +1101,6 @@ export default function Explorer({
           { label },
         )}
       >
-        {viewportWidth >= 520 && (
-          <View style={[styles.discoveryCounterWatermark, { pointerEvents: "none" }]}>
-            <Icon name={iconName} color={colors.primary} size={40} />
-          </View>
-        )}
         <View style={styles.discoveryCounterTopRow}>
           <View style={styles.discoveryCounterValueRow}>
             {typeof value === "number" || typeof value === "string" ? (
@@ -1204,7 +1131,7 @@ export default function Explorer({
       >
         {renderCard(
           "events",
-          "event",
+          0,
           discoverySummary.totalEvents,
           styles.discoveryCounterValue,
           translate("explore.rework.events", "Events"),
@@ -1236,7 +1163,7 @@ export default function Explorer({
           <>
             {renderCard(
               "upcoming",
-              "schedule",
+              1,
               discoverySummary.upcomingEvents,
               [styles.discoveryCounterValue, styles.discoveryCounterUpcoming],
               translate("explore.rework.upcoming", "Upcoming"),
@@ -1265,7 +1192,7 @@ export default function Explorer({
             )}
             {renderCard(
               "requests",
-              "people",
+              2,
               isRefreshingPasses ? (
                 <View style={styles.discoveryCounterValueSkeleton} />
               ) : (
@@ -1293,7 +1220,7 @@ export default function Explorer({
             )}
             {renderCard(
               "past",
-              "history",
+              3,
               discoverySummary.pastEvents,
               styles.discoveryCounterValue,
               translate("explore.rework.past", "Past"),
@@ -1719,10 +1646,23 @@ export default function Explorer({
         {renderDiscoveryCounters()}
         {isLoggedIn && (
           <View style={styles.passesSection}>
-            <View style={styles.passesHeader}>
+            <View style={styles.passesHeader} testID="explorer-pass-header">
               <Text style={styles.sectionTitle}>
                 {translate("explore.rework.yourPasses", "Your Passes")}
               </Text>
+              <IconButton
+                testID="explorer-reload"
+                mode={isDark ? "dark" : "light"}
+                accentColor={colors.primary}
+                style={styles.passReloadButton}
+                onPress={handleReload}
+                disabled={isReloading}
+                loading={isReloading}
+                label={translate("explore.rework.reload", "Reload")}
+                loadingLabel={translate("explore.rework.reloading", "Reloading…")}
+              >
+                <Icon name="refresh" color={colors.primary} size={18} />
+              </IconButton>
             </View>
             <PassesDisplay
               mode="dashboard"
@@ -1833,36 +1773,55 @@ export default function Explorer({
       <Modal
         visible={filterSheetOpen}
         transparent
-        animationType="slide"
+        animationType="fade"
+        presentationStyle="overFullScreen"
+        statusBarTranslucent
         onRequestClose={() => setFilterSheetOpen(false)}
       >
-        <View style={styles.sheetBackdrop}>
-          {/* Fills the whole backdrop so a tap anywhere outside the sheet,
-              including beside it on wide screens, closes it. */}
+        <View style={[styles.sheetBackdrop, {
+          paddingTop: Math.max(insets.top, 12),
+          paddingBottom: Math.max(insets.bottom, 12),
+        }]}>
+          {/* Keep the outside area tappable to close the right-side drawer. */}
           <TouchableOpacity
             activeOpacity={1}
             style={styles.sheetDismiss}
             onPress={() => setFilterSheetOpen(false)}
-            accessibilityLabel={translate(
-              "explore.rework.closeFilters",
-              "Close filters",
-            )}
+            accessibilityLabel={translate("explore.rework.closeFilters", "Close filters")}
           />
-          <View style={styles.filterSheet}>
+          <Animated.View
+            entering={SlideInRight.duration(240).reduceMotion(ReduceMotion.System)}
+            style={styles.filterDrawer}
+          >
             <ScrollView
+              style={styles.filterDrawerScroll}
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.filterSheetContent}
+              contentContainerStyle={styles.filterDrawerContent}
             >
-              <View style={styles.sheetHandle} />
               <View style={styles.sheetHeader}>
                 <Text style={styles.sheetTitle}>
                   {translate("explore.rework.filters", "Filters")}
                 </Text>
-                <TouchableOpacity onPress={clearFilters}>
-                  <Text style={styles.resetText}>
-                    {translate("explore.rework.reset", "Reset")}
-                  </Text>
-                </TouchableOpacity>
+                <View style={styles.sheetHeaderActions}>
+                  <TouchableOpacity
+                    onPress={clearFilters}
+                    accessibilityRole="button"
+                    accessibilityLabel={translate("explore.rework.reset", "Reset")}
+                  >
+                    <Text style={styles.resetText}>
+                      {translate("explore.rework.reset", "Reset")}
+                    </Text>
+                  </TouchableOpacity>
+                  <IconButton
+                    mode={isDark ? "dark" : "light"}
+                    accentColor={colors.primary}
+                    style={styles.sheetCloseButton}
+                    label={translate("explore.rework.closeFilters", "Close filters")}
+                    onPress={() => setFilterSheetOpen(false)}
+                  >
+                    <NativeSafeIcon name="close" color={colors.text.secondary} size={20} />
+                  </IconButton>
+                </View>
               </View>
 
               <View style={styles.sheetModeRow}>
@@ -2210,7 +2169,7 @@ export default function Explorer({
                 </Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
     </View>
@@ -2231,7 +2190,7 @@ const getStyles = (
       width: "100%",
       maxWidth: DASHBOARD_PAGE_MAX_WIDTH,
       alignSelf: "center",
-      paddingTop: viewportWidth >= 768 ? DASHBOARD_PAGE_TOP_GAP : 0,
+      paddingTop: 0,
       paddingBottom: isLoggedIn && viewportWidth < 768 ? bottomInset + 104 : 48,
     },
     hero: {
@@ -2323,7 +2282,7 @@ const getStyles = (
       borderBottomWidth: 1,
       borderBottomColor: colors.divider,
     },
-    toolbarRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+    toolbarRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     filterButton: {
       width: 46,
       height: 46,
@@ -2333,6 +2292,20 @@ const getStyles = (
       borderWidth: 1,
       borderColor: colors.divider,
       backgroundColor: uiPalette(isDark ? "dark" : "light").accentSoft,
+    },
+    reloadButton: {
+      width: 46,
+      height: 46,
+      borderRadius: uiTokens.radius.circle,
+      borderColor: colors.divider,
+      backgroundColor: colors.background.paper,
+    },
+    passReloadButton: {
+      width: 42,
+      height: 42,
+      borderRadius: uiTokens.radius.circle,
+      borderColor: colors.divider,
+      backgroundColor: colors.background.paper,
     },
     filterBadge: {
       position: "absolute",
@@ -2348,51 +2321,23 @@ const getStyles = (
       fontWeight: "800",
       lineHeight: 18,
     },
-    toolbarFilterRow: {
-      alignItems: "center",
-      flexDirection: "row",
-      gap: 6,
-      paddingTop: 4,
-    },
-    filterChipScroll: {
-      flex: 1,
-    },
-    chipRow: { gap: 6, paddingVertical: 3, paddingRight: 4 },
-    chip: {
-      height: 30,
-      justifyContent: "center",
-      paddingHorizontal: 10,
-      borderRadius: uiTokens.radius.pill,
-      borderWidth: 1,
-      borderColor: colors.divider,
-      backgroundColor: "transparent",
-    },
-    chipActive: {
-      borderColor: colors.primary,
-      backgroundColor: colors.primary,
-    },
-    chipText: { color: colors.text.secondary, fontSize: 11, fontWeight: "700" },
-    chipTextActive: { color: "#fff" },
     discoveryCounters: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: viewportWidth < 520 ? 8 : 6,
-      paddingHorizontal: DASHBOARD_PAGE_SIDE_PADDING,
-      paddingTop: 14,
-    },
-    discoveryCounterCard: {
-      flexGrow: 1,
-      flexBasis: "22%",
-      minWidth: viewportWidth < 520 ? 62 : 78,
-      paddingVertical: viewportWidth < 520 ? 9 : 7,
-      paddingHorizontal: viewportWidth < 520 ? 6 : 8,
-      borderRadius: uiTokens.radius.input,
+      marginHorizontal: DASHBOARD_PAGE_SIDE_PADDING,
+      marginTop: 14,
+      borderRadius: uiTokens.radius.card,
       borderWidth: 1,
       borderColor: colors.divider,
       backgroundColor: colors.background.paper,
-      justifyContent: "flex-start",
-      position: "relative",
       overflow: "hidden",
+    },
+    discoveryCounterCard: {
+      minWidth: 0,
+      paddingVertical: viewportWidth < 520 ? 12 : 14,
+      paddingHorizontal: viewportWidth < 520 ? 5 : 16,
+      borderColor: colors.divider,
+      justifyContent: "flex-start",
     },
     discoveryCounterTopRow: {
       flexDirection: "row",
@@ -2403,23 +2348,14 @@ const getStyles = (
     discoveryCounterValueRow: {
       flex: 1,
       minWidth: 0,
-      flexDirection: viewportWidth < 520 ? "column" : "row",
-      alignItems: viewportWidth < 520 ? "flex-start" : "baseline",
-      gap: viewportWidth < 520 ? 2 : 4,
-    },
-    // Big decorative stat icon, pinned behind the text in the card's back
-    // corner -- see renderCard's comment for why this replaced the old
-    // in-flow icon badge. pointerEvents="none" so it never steals the tap
-    // that opens the tooltip.
-    discoveryCounterWatermark: {
-      position: "absolute",
-      right: -8,
-      bottom: -10,
-      opacity: isDark ? 0.16 : 0.1,
+      flexDirection: viewportWidth < 360 ? "column" : "row",
+      alignItems: viewportWidth < 360 ? "flex-start" : "baseline",
+      justifyContent: viewportWidth < 520 ? "center" : "flex-start",
+      gap: viewportWidth < 520 ? 3 : 6,
     },
     discoveryCounterValue: {
       color: colors.text.primary,
-      fontSize: 16,
+      fontSize: viewportWidth < 520 ? 14 : 16,
       fontWeight: "800",
       flexShrink: 0,
     },
@@ -2428,10 +2364,10 @@ const getStyles = (
     discoveryCounterLabel: {
       flexShrink: 1,
       color: colors.text.secondary,
-      fontSize: viewportWidth < 520 ? 11 : 10,
+      fontSize: viewportWidth < 520 ? 9 : 11,
       fontWeight: "700",
-      textTransform: viewportWidth < 520 ? "none" : "uppercase",
-      letterSpacing: viewportWidth < 520 ? 0 : 0.2,
+      textTransform: "uppercase",
+      letterSpacing: 0.2,
     },
     discoveryCounterDetailSlot: {
       marginTop: 1,
@@ -2440,9 +2376,9 @@ const getStyles = (
     },
     discoveryCounterDetail: {
       color: colors.text.secondary,
-      fontSize: 10,
+      fontSize: 11,
       fontWeight: "600",
-      lineHeight: 12,
+      lineHeight: 14,
     },
     counterSkeletonValue: {
       width: 28,
@@ -2493,17 +2429,6 @@ const getStyles = (
       fontSize: 13,
       lineHeight: 19,
       marginTop: 5,
-    },
-    sortMeta: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 5,
-      justifyContent: "flex-end",
-    },
-    sortMetaText: {
-      color: colors.text.secondary,
-      fontSize: 12,
-      fontWeight: "500",
     },
     modeSwitcher: {
       flexDirection: "row",
@@ -2854,45 +2779,53 @@ const getStyles = (
     },
     sheetBackdrop: {
       flex: 1,
-      justifyContent: "flex-end",
+      alignItems: "flex-end",
+      justifyContent: "flex-start",
       backgroundColor: "rgba(4,6,12,.55)",
     },
     sheetDismiss: { ...StyleSheet.absoluteFillObject },
-    filterSheet: {
-      width: "100%",
-      maxWidth: 640,
-      alignSelf: "center",
-      maxHeight: "92%",
+    filterDrawer: {
+      flex: 1,
+      width:
+        viewportWidth > 0 && viewportWidth < 360
+          ? "100%"
+          : Math.min(480, (viewportWidth || 390) * 0.92),
       borderTopLeftRadius: 28,
-      borderTopRightRadius: 28,
+      borderBottomLeftRadius: 28,
+      borderTopRightRadius: 0,
+      borderBottomRightRadius: 0,
+      borderLeftWidth: 1,
+      borderLeftColor: colors.divider,
+      overflow: "hidden",
       backgroundColor: colors.background.paper,
+      shadowColor: uiPalette("dark").canvas,
+      shadowOpacity: 0.16,
+      shadowRadius: 24,
+      shadowOffset: { width: -8, height: 0 },
+      elevation: 18,
     },
-    filterSheetContent: {
+    filterDrawerScroll: { flex: 1 },
+    filterDrawerContent: {
       paddingHorizontal: 20,
-      paddingTop: 10,
-      paddingBottom: 18,
+      paddingTop: 22,
+      paddingBottom: 24,
     },
     sheetFooter: {
       paddingHorizontal: 20,
       paddingTop: 12,
-      paddingBottom: 22,
+      paddingBottom: Math.max(bottomInset, 16),
       borderTopWidth: 1,
       borderTopColor: colors.divider,
       backgroundColor: colors.background.paper,
-    },
-    sheetHandle: {
-      alignSelf: "center",
-      width: 42,
-      height: 5,
-      borderRadius: uiTokens.radius.small,
-      backgroundColor: colors.divider,
-      marginBottom: 14,
     },
     sheetHeader: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      minHeight: 44,
     },
+    sheetHeaderActions: { flexDirection: "row", alignItems: "center", gap: 12 },
+    sheetCloseButton: { width: 40, height: 40, borderRadius: uiTokens.radius.circle },
     sheetTitle: { color: colors.text.primary, fontSize: 18, fontWeight: "800" },
     resetText: { color: colors.primary, fontSize: 12, fontWeight: "800" },
     sheetLabel: {

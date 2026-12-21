@@ -596,16 +596,6 @@ const PassesWallet: React.FC<PassesWalletProps> = ({
     ),
   );
 
-  const goToOffset = useCallback(
-    (delta: number) => {
-      if (stableOrder.length < 2) return;
-      const nextIndex =
-        (activeIndex + delta + stableOrder.length) % stableOrder.length;
-      setFrontId(stableOrder[nextIndex].id);
-    },
-    [activeIndex, stableOrder],
-  );
-
   const visibleDeck = deck.slice(0, MAX_VISIBLE_STACK);
   const stackDepth = Math.max(0, visibleDeck.length - 1);
   // The peeking cards extend the deck to the right, so they have to come out
@@ -1313,52 +1303,36 @@ const PassesWallet: React.FC<PassesWalletProps> = ({
 
           {deck.length > 1 && (
             <View
+              accessibilityRole="tablist"
+              accessibilityLabel={t("wallet.passPagination", "Your passes")}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 10,
+                gap: 8,
                 marginTop: 14,
               }}
             >
-              <TouchableOpacity
-                onPress={() => goToOffset(-1)}
-                hitSlop={8}
-                style={{ padding: 4 }}
-              >
-                <MaterialIcons
-                  name="chevron-left"
-                  size={22}
-                  color={colors.text.secondary}
-                />
-              </TouchableOpacity>
-
               {stableOrder.map((pass, index) => (
                 <Pressable
                   key={pass.id}
                   onPress={() => setFrontId(pass.id)}
                   hitSlop={6}
+                  accessibilityRole="tab"
+                  accessibilityLabel={t("wallet.passPosition", "Pass {current} of {total}", {
+                    current: index + 1,
+                    total: stableOrder.length,
+                  })}
+                  accessibilityState={{ selected: index === activeIndex }}
                   style={{
                     width: index === activeIndex ? 18 : 6,
                     height: 6,
                     borderRadius: 3,
                     backgroundColor:
-                      index === activeIndex ? pass.accentColor : colors.divider,
+                      index === activeIndex ? colors.primary : colors.divider,
                   }}
                 />
               ))}
-
-              <TouchableOpacity
-                onPress={() => goToOffset(1)}
-                hitSlop={8}
-                style={{ padding: 4 }}
-              >
-                <MaterialIcons
-                  name="chevron-right"
-                  size={22}
-                  color={colors.text.secondary}
-                />
-              </TouchableOpacity>
             </View>
           )}
 

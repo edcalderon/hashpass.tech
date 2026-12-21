@@ -238,6 +238,7 @@ jest.mock('react-native-reanimated', () => {
       springify: () => stub,
       damping: () => stub,
       easing: () => stub,
+      reduceMotion: () => stub,
       build: () => undefined,
     };
     return stub;
@@ -305,6 +306,8 @@ jest.mock('react-native-reanimated', () => {
     FadeOut: chainableEntranceExit(),
     FadeInDown: chainableEntranceExit(),
     FadeInUp: chainableEntranceExit(),
+    SlideInRight: chainableEntranceExit(),
+    ReduceMotion: { System: 'system', Always: 'always', Never: 'never' },
   };
 });
 

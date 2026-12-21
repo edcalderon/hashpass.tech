@@ -30,11 +30,9 @@ describe("Android layout event crash guards", () => {
       'onScroll={(event) => handleScroll(event, "horizontal")}',
     );
     expect(explorerSource).not.toContain("setShowBackToTop");
-    expect(explorerSource).toContain(
-      "const handleFilterChipWheel = (event: any) => {",
-    );
-    expect(explorerSource).toContain("ref={filterChipScrollRef}");
-    expect(explorerSource).toContain("onWheel: handleFilterChipWheel");
+    expect(explorerSource).not.toContain("handleFilterChipWheel");
+    expect(explorerSource).not.toContain("toolbarFilterRow");
+    expect(explorerSource).not.toContain("ref={filterChipScrollRef}");
     expect(explorerSource).toContain("height: 30,");
 
     // Legacy dashboard rows still share the hook, which owns the Android
@@ -76,22 +74,36 @@ describe("Android layout event crash guards", () => {
     );
   });
 
+  it("uses the dock QR scanner instead of duplicating it in native mobile headers", () => {
+    const dashboardSource = readSource(
+      "../../app/(shared)/dashboard/_layout.tsx",
+    );
+    const dockSource = readSource("../../components/dashboard/DashboardDock.tsx");
+
+    expect(dashboardSource.match(/\{!mobileDockActive && \(/g)).toHaveLength(2);
+    expect(dashboardSource).toContain('testID="dashboard-native-header-qr-button"');
+    expect(dashboardSource).toContain('testID="dashboard-header-qr-button"');
+    expect(dockSource).toContain('label={t("dashboard.scanQr", "Scan QR")}');
+    expect(dockSource).toContain("height: 84 + (insets.bottom || 0)");
+    expect(dockSource).toContain('accessibilityRole="toolbar"');
+  });
+
   it("routes native post-auth dashboard navigation through the shared route group", () => {
     const authSource = readSource("../../app/(shared)/auth.tsx");
     const homeSource = readSource("../../app/home.tsx");
 
     expect(authSource).toContain(
-      'const DASHBOARD_HOME_PUBLIC_PATH = "/dashboard";',
+      'const DASHBOARD_HOME_PUBLIC_PATH = "/dashboard/events";',
     );
     expect(authSource).toContain(
-      'const DASHBOARD_HOME_ROUTER_PATH = "/(shared)/dashboard";',
+      'const DASHBOARD_HOME_ROUTER_PATH = "/(shared)/dashboard/events";',
     );
     expect(authSource).toContain("router.replace(routerRedirectPath as any);");
     expect(authSource).toContain(
       "return <Redirect href={routerRedirectPath as any} />;",
     );
     expect(homeSource).toContain(
-      'router.replace("/(shared)/dashboard" as any);',
+      'router.replace("/(shared)/dashboard/events" as any);',
     );
   });
 

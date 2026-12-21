@@ -89,8 +89,8 @@ type BusyAction = "magic-link" | "otp-send" | "otp-verify" | "oauth" | null;
 type OtpDeliveryMethod = "email" | "sms";
 type ActiveSubmitField = "email" | "phone" | "otp" | null;
 
-const DASHBOARD_HOME_PUBLIC_PATH = "/dashboard";
-const DASHBOARD_HOME_ROUTER_PATH = "/(shared)/dashboard";
+const DASHBOARD_HOME_PUBLIC_PATH = "/dashboard/events";
+const DASHBOARD_HOME_ROUTER_PATH = "/(shared)/dashboard/events";
 const OTP_CODE_LENGTH = 6;
 const MAGIC_LINK_RESEND_COOLDOWN_SECONDS = 45;
 const OTP_RESEND_COOLDOWN_SECONDS = 45;

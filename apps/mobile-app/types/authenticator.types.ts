@@ -18,4 +18,4 @@ export interface AuthenticatorFlowProps {
   onUnenrolled?: () => void;
 }
 
-export type WalletSection = 'contacts' | 'assets' | 'rewards' | 'passes';
+export type WalletSection = 'assets' | 'rewards' | 'passes';

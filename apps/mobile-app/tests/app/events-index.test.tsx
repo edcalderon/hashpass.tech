@@ -86,7 +86,7 @@ it('applies the iOS safe-area insets around the Explorer page', async () => {
 
   expect(page).toBeDefined();
 });
-it('keeps phone summary cards readable by removing secondary detail text', async () => {
+it('keeps the phone summary metrics in one row inside a shared card', async () => {
   mockLoggedIn = true;
   setViewport(390);
   await act(async () => { view = create(
@@ -105,6 +105,10 @@ it('keeps phone summary cards readable by removing secondary detail text', async
   const cards = summary.findAllByType(TouchableOpacity);
   expect(cards).toHaveLength(4);
   expect(cards.map(card => card.findAllByType(Text).length)).toEqual([2, 2, 2, 2]);
+  const wrapperStyles = Array.isArray(summary.props.style) ? summary.props.style : [summary.props.style];
+  expect(wrapperStyles.some((style: any) => style?.borderWidth === 1 && style?.overflow === 'hidden')).toBe(true);
+  expect(cards.map(card => card.props.style[1].flexBasis)).toEqual(['25%', '25%', '25%', '25%']);
+  expect(cards.map(card => card.props.style[1].borderBottomWidth)).toEqual([0, 0, 0, 0]);
 });
 it('keeps full summary details on tablet-sized Explorer layouts', async () => {
   mockLoggedIn = true;
@@ -125,6 +129,7 @@ it('keeps full summary details on tablet-sized Explorer layouts', async () => {
   const cards = summary.findAllByType(TouchableOpacity);
   expect(cards).toHaveLength(4);
   expect(cards.map(card => card.findAllByType(Text).length)).toEqual([3, 3, 3, 3]);
+  expect(cards.map(card => card.props.style[1].flexBasis)).toEqual(['25%', '25%', '25%', '25%']);
 });
 it('keeps bookmark and room actions independent from card selection', async () => {
   const onSelectEvent = jest.fn();
@@ -300,7 +305,13 @@ it('retries the shared database session from the single reload control', async (
 it('renders one reload control and no scroll-to-top button', async () => {
   mockLoggedIn = true;
   await act(async () => { view = create(<EventsScreen />); });
-  expect(view.root.findAll((n) => n.props.testID === 'explorer-reload' && n.props.accessibilityLabel === 'Reload')).toHaveLength(1);
+  const reload = view.root.findAll((n) => n.props.testID === 'explorer-reload' && n.props.accessibilityLabel === 'Reload');
+  expect(reload).toHaveLength(1);
+  expect(
+    view.root
+      .findByProps({ testID: 'explorer-pass-header' })
+      .findAll((n) => n.props.testID === 'explorer-reload' && n.props.accessibilityLabel === 'Reload'),
+  ).toHaveLength(1);
   expect(view.root.findAll((n) => n.props.testID === 'explorer-reload-passes' || n.props.testID === 'explorer-reload-events')).toHaveLength(0);
   expect(view.root.findAll((n) => n.props.accessibilityLabel === 'Scroll to top')).toHaveLength(0);
 });
@@ -468,4 +479,24 @@ it('keeps guests on the Events filter tab when they pick Passes', async () => {
   act(() => passes.props.onPress());
   const events = tabs().find((n) => n.findAllByType(Text).some((t: any) => t.props.children === 'Events'))!;
   expect(events.props.accessibilityState.selected).toBe(true);
+});
+it('keeps filter and reload on the search row for guests', async () => {
+  setViewport(390, 844);
+  await act(async () => { view = create(<EventsScreen />); });
+  const filterButton = view.root.findByProps({ testID: 'explorer-filter' });
+  const reloadButton = view.root.findByProps({ testID: 'explorer-reload' });
+  expect(filterButton.parent).toBe(reloadButton.parent);
+});
+it('opens a safe-area side drawer with a close action', async () => {
+  mockLoggedIn = true;
+  setViewport(390, 844);
+  Object.assign(mockInsets, { top: 59, bottom: 34, left: 0, right: 0 });
+  await act(async () => { view = create(<EventsScreen />); });
+
+  press('Open filters');
+  const modal = view.root.findAllByType(Modal).find(item => item.props.visible)!;
+  expect(modal.props.animationType).toBe('fade');
+  expect(modal.props.statusBarTranslucent).toBe(true);
+  expect(modal.findAll(node => node.props?.entering !== undefined).length).toBeGreaterThan(0);
+  expect(modal.findAll(node => node.props?.accessibilityLabel === 'Close filters')).toHaveLength(2);
 });

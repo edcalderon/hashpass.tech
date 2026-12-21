@@ -247,13 +247,13 @@ export default function HomeScreen() {
 
   const handleGoToAppPress = useCallback(() => {
     try {
-      router.replace("/(shared)/dashboard" as any);
+      router.replace("/(shared)/dashboard/events" as any);
     } catch (error) {
-      console.error("[Home] Failed to navigate to dashboard after auth:", error);
+      console.error("[Home] Failed to navigate to Explore after auth:", error);
       try {
-        router.push("/(shared)/dashboard" as any);
+        router.push("/(shared)/dashboard/events" as any);
       } catch (fallbackError) {
-        console.error("[Home] Fallback dashboard navigation also failed:", fallbackError);
+        console.error("[Home] Fallback Explore navigation also failed:", fallbackError);
       }
     }
   }, [router]);

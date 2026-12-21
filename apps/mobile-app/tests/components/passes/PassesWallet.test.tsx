@@ -676,38 +676,9 @@ describe('PassesWallet', () => {
       (passSystemService.getAllUserPasses as jest.Mock).mockResolvedValue(passes);
     });
 
-    it('cycles the front card forward and backward with the arrow buttons, wrapping around', async () => {
+    it('uses only theme-aware pagination dots to choose the front pass', async () => {
       const renderer = await renderWallet();
       expect(frontPassId(renderer)).toBe('pass-aaa');
-
-      const leftArrow = renderer.root.findByProps({ name: 'chevron-left' }).parent!;
-      const rightArrow = renderer.root.findByProps({ name: 'chevron-right' }).parent!;
-
-      act(() => {
-        triggerPress(rightArrow);
-      });
-      expect(frontPassId(renderer)).toBe('pass-bbb');
-
-      act(() => {
-        triggerPress(rightArrow);
-      });
-      expect(frontPassId(renderer)).toBe('pass-ccc');
-
-      act(() => {
-        triggerPress(rightArrow);
-      });
-      // Wraps back around past the end of the stable order.
-      expect(frontPassId(renderer)).toBe('pass-aaa');
-
-      act(() => {
-        triggerPress(leftArrow);
-      });
-      // Wraps the other direction from the start.
-      expect(frontPassId(renderer)).toBe('pass-ccc');
-    });
-
-    it('jumps straight to a pass when its pagination dot is tapped', async () => {
-      const renderer = await renderWallet();
 
       // Pagination dots are the only controls with this hit slop. The card
       // overlays use the same RN-web host type, so component-name lookups are
@@ -724,12 +695,16 @@ describe('PassesWallet', () => {
         ? directPressableDots
         : [0, 1, 2].map((index) => dotCandidates[index * Math.max(1, dotCandidates.length / 3)]);
       expect(dots).toHaveLength(3);
+      expect(dots[0].props.style.backgroundColor).toBe('#2563eb');
+      expect(dots[1].props.style.backgroundColor).toBe('#d1d5db');
+      expect(dots[0].props.accessibilityState.selected).toBe(true);
 
       act(() => {
         triggerPress(dots[2]);
       });
 
       expect(frontPassId(renderer)).toBe('pass-ccc');
+      expect(dots[2].props.accessibilityState.selected).toBe(true);
     });
 
     it('brings a card behind the front one forward when it is tapped directly', async () => {
