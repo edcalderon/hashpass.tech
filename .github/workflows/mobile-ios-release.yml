@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       submit:
-        description: Upload the signed IPA to internal TestFlight
+        description: Upload the signed IPA to internal TestFlight; ignored in screenshot-only mode
         required: false
         default: true
         type: boolean
@@ -195,7 +195,7 @@ jobs:
         run: bundle exec fastlane ios screenshots
 
       - name: Upload signed IPA artifact
-        if: ${{ inputs.submit == false && !inputs.screenshots_only }}
+        if: ${{ inputs.submit == false }}
         uses: actions/upload-artifact@v4
         with:
           name: HASHPASS-ios-${{ github.run_number }}

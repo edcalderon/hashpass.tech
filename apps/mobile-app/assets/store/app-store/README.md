@@ -1,6 +1,6 @@
 # App Store screenshots
 
-The `en-US` folder contains four composed screenshots for the iPhone 17 Pro (6.3-inch), iPhone 17 Pro Max (6.9-inch), and 13-inch iPad display classes. Each composition uses a screen from the current HASHPASS app with a geometric backdrop and feature caption. No mobile operating-system status bar is included.
+The `en-US` folder contains three composed screenshots for the iPhone 17 Pro (6.3-inch), iPhone 17 Pro Max (6.9-inch), and 13-inch iPad display classes. Each composition uses a screen from the current HASHPASS app with a geometric backdrop and feature caption. No mobile operating-system status bar is included.
 
 The app screens were rendered from the responsive Expo app in Chromium at 402 × 874 CSS pixels (3×) for iPhone and 1032 × 1376 CSS pixels (2×) for iPad. The 1320 × 2868 iPhone 17 Pro Max files are resampled versions of the matching 1206 × 2622 composition. These are web-rendered captures, not screenshots taken on physical Apple devices. No physical iPad was available.
 
