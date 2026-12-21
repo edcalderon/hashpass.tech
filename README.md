@@ -20,19 +20,20 @@
   HASHPASS is the active monorepo for the mobile product, the new <code>hashpass.club</code> web app, shared UI, docs, and deployment tooling.
 </p>
 
-## 📋 Latest Changes (v1.9.244)
+## 📋 Latest Changes (v1.9.245)
 
-### Features
-
-* refresh dashboard and wallet flows ([ace5164](https://github.com/hashpass-tech/hashpass.tech/commit/ace51642c51d4383b59ea76e1347e7c276885c67))
-### Release Highlights
-- refresh dashboard and wallet flows
+### Released
+- Version 1.9.245 release
 
 ### Release scope
-- Compared with: `v1.9.241` (the previous global release tag)
+- Compared with: `v1.9.244` (the previous global release tag)
 
 ### Affected products & packages
+- Club web
 - Mobile app
+- QR links API
+- Auth
+- Infrastructure
 - Documentation
 - Release tooling
 
