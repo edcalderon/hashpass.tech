@@ -1,3 +1,15 @@
+## [1.9.247](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.246...v1.9.247) (2026-12-21)
+### Released
+- Version 1.9.247 release
+
+### Release scope
+- Compared with: `v1.9.246` (the previous global release tag)
+
+### Affected products & packages
+- Mobile app
+- Documentation
+- Release tooling
+
 ## [1.9.246](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.245...v1.9.246) (2026-12-21)
 
 

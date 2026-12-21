@@ -494,11 +494,13 @@ remain in [`archive/amplify/README.md`](archive/amplify/README.md).
 | `dev.hashpass.tech` | `github-hosted-static-site-deploy.yml` → existing static origin | Matching push to `develop` |
 | `api.hashpass.tech`, `api-dev.hashpass.tech` | Expo Router API Lambdas in `us-east-1` | Corresponding core web deployment, with version-endpoint guard |
 | `lukas.hashpass.tech` | `release-tag-on-merge.yml` calls `lukas-landing-deploy.yml` → dedicated S3/CloudFront origin | Merged `develop` → `main` promotion, before the release tag (or manual recovery dispatch) |
+| iOS | `mobile-ios-release.yml` → App Store Connect/TestFlight | Manual uploads run from `main` or the matching release tag and check out an exact `vX.Y.Z` tag; automatic native-change dispatch passes the release tag |
 | Android | GitHub-hosted Fastlane → Play Store; OTA for eligible JS-only changes | Existing native-change-gated tag flow; manual dispatch only as documented in Mobile Android Release Workflow above |
 
 **Critical facts:**
 
 - Builds have no AWS credentials; separate deploy jobs assume scoped OIDC roles. Manual workflow dispatch defaults to build-only and requires `deploy=true` to publish.
+- iOS TestFlight workflow dispatch requires an exact release tag in `ref` and an explicit `submit` choice; a branch or SHA is rejected before any build or App Store Connect upload. Use `submit=false` for screenshot-only uploads.
 - The Lukas landing is a separate S3/CloudFront origin, but it has no separate release number: `packages/infra/terraform/stacks/hashpass-lukas-site/build.py` reads the root `package.json` version and `release-tag-on-merge.yml` blocks tag creation until `lukas-landing-deploy.yml` verifies that version before publishing and again through `recovery.json` at the live site.
 - The core deploy helper packages the Expo Router API, updates the configured Lambda, and verifies `https://api.hashpass.tech/api/config/versions` or `https://api-dev.hashpass.tech/api/config/versions`. A stale endpoint fails the deploy.
 - The core production-site workflow runs core database migrations on pushes to `develop` and `main`. Its production-only build and deploy jobs run only when the target resolver returns `production`; a `develop` run still migrates the development database and explicitly skips those site jobs.
