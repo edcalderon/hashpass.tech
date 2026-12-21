@@ -56,6 +56,10 @@ test('moves event artwork URLs to the core app in development and production dat
   assert.ok(migration.includes("WHEN event_slug IN ('cbweek', 'cbweek2026') THEN 'https://hashpass.tech/attending/cbweek'"));
   assert.ok(migration.includes("'https://hashpass.tech/attending/' || event_slug"));
   assert.ok(
+    migration.indexOf('DROP CONSTRAINT IF EXISTS attending_artwork_shares_check')
+      < migration.indexOf('UPDATE public.attending_artwork_shares'),
+  );
+  assert.ok(
     migration.indexOf('DROP CONSTRAINT IF EXISTS attending_artwork_shares_event_url_check')
       < migration.indexOf('UPDATE public.attending_artwork_shares'),
   );

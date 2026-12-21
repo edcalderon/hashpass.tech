@@ -1,5 +1,10 @@
 BEGIN;
 
+-- V159 created this cross-column CHECK inline on event_url. PostgreSQL stored
+-- it under the generated table-level name, so V189's named drop did not remove it.
+ALTER TABLE public.attending_artwork_shares
+  DROP CONSTRAINT IF EXISTS attending_artwork_shares_check;
+
 ALTER TABLE public.attending_artwork_shares
   DROP CONSTRAINT IF EXISTS attending_artwork_shares_event_url_check;
 
