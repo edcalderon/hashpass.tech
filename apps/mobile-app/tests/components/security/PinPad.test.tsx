@@ -4,6 +4,11 @@ import { Pressable } from 'react-native';
 
 import PinPad, { pinKeyAction } from '../../../components/security/PinPad';
 
+let mockWindowDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindowDimensions,
+}));
 jest.mock('../../../i18n/i18n', () => ({ useTranslation: () => ({ t: (_key: string, fallback: string, params?: Record<string, unknown>) =>
   Object.entries(params ?? {}).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), fallback) }) }));
 const mockHaptic = jest.fn();
@@ -14,7 +19,10 @@ const tap = async (view: ReactTestRenderer, ...labels: string[]) => { for (const
 const progress = (view: ReactTestRenderer) => view.root.findAll(node => String(node.props.accessibilityLabel ?? '').includes('digits entered'))[0]!.props.accessibilityLabel;
 
 describe('PinPad', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockWindowDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
+  });
 
   it('hands over exactly four digits and then forgets them', async () => {
     const onComplete = jest.fn();
@@ -59,6 +67,18 @@ describe('PinPad', () => {
     expect(progress(view)).toBe('0 of 4 digits entered');
     expect(view.root.findAll(node => node.props.accessibilityRole === 'alert')[0]!.props.children).toBe('Too many tries');
     expect(onComplete).not.toHaveBeenCalled();
+    act(() => view.unmount());
+  });
+
+  it('keeps the keypad in its spacious layout on a large display', async () => {
+    mockWindowDimensions = { width: 900, height: 1100, scale: 1, fontScale: 1 };
+    const onComplete = jest.fn();
+    let view!: ReactTestRenderer;
+    await act(async () => { view = create(<PinPad mode="light" title="Enter your PIN" onComplete={onComplete} />); });
+
+    expect(key(view, '1')).toBeTruthy();
+    expect(key(view, 'Delete last digit')).toBeTruthy();
+    expect(progress(view)).toBe('0 of 4 digits entered');
     act(() => view.unmount());
   });
 

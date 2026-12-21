@@ -195,7 +195,7 @@ jobs:
         run: bundle exec fastlane ios screenshots
 
       - name: Upload signed IPA artifact
-        if: ${{ inputs.submit == false }}
+        if: ${{ inputs.submit == false && !inputs.screenshots_only }}
         uses: actions/upload-artifact@v4
         with:
           name: HASHPASS-ios-${{ github.run_number }}

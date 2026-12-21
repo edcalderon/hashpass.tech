@@ -2369,7 +2369,10 @@ function PassManagementTab({
     return Object.fromEntries(Object.entries(columnWidths).map(([key, width]) => [key, Math.round(width * scale)])) as typeof columnWidths;
   }, [columnWidths, columnLayoutWidth]);
   const pageSize = 20;
-  useEffect(() => setPage(1), [searchQuery, passTypeFilter, passStatusFilter, passes.length]);
+  useEffect(
+    () => setPage(1),
+    [searchQuery, passTypeFilter, passStatusFilter, passes.length, columnFilters],
+  );
   const resizeResponders = useMemo(() => {
     // Some lightweight native test environments omit PanResponder entirely;
     // keep the table renderable there while preserving drag handles in-app.

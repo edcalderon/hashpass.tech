@@ -7,7 +7,12 @@ const mockLoad = jest.fn();
 const mockToast = jest.fn();
 const mockClipboard = jest.fn(async (_value: string) => undefined);
 let mockDbUserId: string | null = 'user-1';
+let mockWindowDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
 
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => mockWindowDimensions,
+}));
 jest.mock('expo-clipboard', () => ({ setStringAsync: (value: string) => mockClipboard(value) }));
 jest.mock('@hashpass/ui/primitives', () => {
   const runtime = require('react');
@@ -68,6 +73,7 @@ beforeEach(() => {
   mockToast.mockReset();
   mockClipboard.mockReset().mockResolvedValue(undefined);
   mockDbUserId = 'user-1';
+  mockWindowDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
 });
 
 it('requires a PIN for signing actions and clearly states that send and swap are unavailable', async () => {
@@ -126,5 +132,15 @@ it('explains a wallet that is enrolled or still provisioning', async () => {
   await act(async () => { view = create(<DashboardWalletActionModal action="receive" onClose={jest.fn()} />); });
   await act(async () => { view.root.findByProps({ accessibilityLabel: 'Complete PIN' }).props.onPress(); await Promise.resolve(); });
   expect(copy(view)).toContain('Wallet setup is incomplete. Keep the original device and its stored wallet. Do not create a replacement wallet.');
+  act(() => view.unmount());
+});
+
+it('uses the expanded wallet action layout on larger screens', async () => {
+  mockWindowDimensions = { width: 900, height: 1100, scale: 1, fontScale: 1 };
+  let view!: ReactTestRenderer;
+  await act(async () => { view = create(<DashboardWalletActionModal action="send" onClose={jest.fn()} />); });
+
+  expect(view.root.findByProps({ accessibilityLabel: 'PIN-wallet:sign-light' })).toBeTruthy();
+  expect(copy(view)).toContain('Confirm with your PIN to continue');
   act(() => view.unmount());
 });
