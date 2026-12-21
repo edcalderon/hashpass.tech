@@ -22,22 +22,49 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612210229, // Updated to current timestamp
+  buildNumber: 202612211837, // Updated to current timestamp
   releaseDate: '2026-12-21',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   features: [
-    // No new features
+    'add screenshot-only App Store upload mode'
   ],
   bugfixes: [
-    // No bugfixes
+    'refine iOS dashboard and wallet UI',
+    'correct Explore app store screenshots',
+    'guard screenshot-only App Store uploads',
+    'add iPhone and iPad frames to store screenshots',
+    'remove wallet screenshot from App Store set',
+    'refresh App Store review screenshots',
+    'stop checking retired site pipelines'
   ],
   breakingChanges: [],
-  notes: 'Version 1.9.245 release'
+  notes: 'add screenshot-only App Store upload mode; refine iOS dashboard and wallet UI; correct Explore app store screenshots; guard screenshot-only App Store uploads; add iPhone and iPad frames to store screenshots; remove wallet screenshot from App Store set; refresh App Store review screenshots; stop checking retired site pipelines'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.246': {
+    version: '1.9.246',
+    buildNumber: 202612211837,
+    releaseDate: '2026-12-21',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      'add screenshot-only App Store upload mode'
+    ],
+    bugfixes: [
+      'refine iOS dashboard and wallet UI',
+      'correct Explore app store screenshots',
+      'guard screenshot-only App Store uploads',
+      'add iPhone and iPad frames to store screenshots',
+      'remove wallet screenshot from App Store set',
+      'refresh App Store review screenshots',
+      'stop checking retired site pipelines'
+    ],
+    breakingChanges: [],
+    notes: 'add screenshot-only App Store upload mode; refine iOS dashboard and wallet UI; correct Explore app store screenshots; guard screenshot-only App Store uploads; add iPhone and iPad frames to store screenshots; remove wallet screenshot from App Store set; refresh App Store review screenshots; stop checking retired site pipelines'
+  },
   '1.9.245': {
     version: '1.9.245',
     buildNumber: 202612210229,
