@@ -55,7 +55,15 @@ import {
 } from "../../../lib/event-admin-access";
 import UnifiedSearchAndFilter from "../../../components/UnifiedSearchAndFilter";
 import { uiPalette, uiTokens } from "@hashpass/ui/tokens";
-import { ActionButton } from "@hashpass/ui/primitives";
+import {
+  ActionButton,
+  Badge,
+  FilterChip,
+  IconButton,
+  SearchField,
+  SegmentedTabs,
+  Surface,
+} from "@hashpass/ui/primitives";
 import EventAdminSelector from "../../../components/admin/EventAdminSelector";
 import {
   createAdminEventOptions,
@@ -203,12 +211,6 @@ export default function AdminPanel() {
   const requestedTab = Array.isArray(routeParams.tab) ? routeParams.tab[0] : routeParams.tab;
   const requestedEventId = Array.isArray(routeParams.eventId) ? routeParams.eventId[0] : routeParams.eventId;
   const [activeTab, setActiveTab] = useState<AdminPanelTabType>("passes");
-  const tabScrollRef = useRef<ScrollView>(null);
-  const tabScrollOffsetRef = useRef(0);
-  const tabContentWidthRef = useRef(0);
-  const tabViewportWidthRef = useRef(0);
-  const [tabsOverflow, setTabsOverflow] = useState(false);
-  const [tabsAtEnd, setTabsAtEnd] = useState(true);
   const [isUserAdmin, setIsUserAdmin] = useState(false);
   const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
   const [loading, setLoading] = useState(true);
@@ -321,39 +323,7 @@ export default function AdminPanel() {
   const [ticketReports, setTicketReports] = useState<ExternalTicketReportRequest[]>([]);
 
   const styles = getStyles(isDark, colors);
-  const updateTabScrollState = (offsetX = 0) => {
-    const maxOffset = Math.max(
-      tabContentWidthRef.current - tabViewportWidthRef.current,
-      0,
-    );
-    setTabsOverflow(maxOffset > 4);
-    setTabsAtEnd(maxOffset <= 4 || offsetX >= maxOffset - 4);
-  };
-  const scrollTabStripTo = (offsetX: number) => {
-    const maxOffset = Math.max(
-      tabContentWidthRef.current - tabViewportWidthRef.current,
-      0,
-    );
-    const nextOffset = Math.max(0, Math.min(offsetX, maxOffset));
-    tabScrollOffsetRef.current = nextOffset;
-    tabScrollRef.current?.scrollTo({ x: nextOffset, animated: true });
-    updateTabScrollState(nextOffset);
-  };
-  const handleTabStripWheel = (event: any) => {
-    if (Platform.OS !== "web") return;
 
-    const wheelEvent = event.nativeEvent || event;
-    const delta =
-      Math.abs(wheelEvent.deltaX || 0) > Math.abs(wheelEvent.deltaY || 0)
-        ? wheelEvent.deltaX
-        : wheelEvent.deltaY;
-
-    if (!delta || tabContentWidthRef.current <= tabViewportWidthRef.current)
-      return;
-    event.preventDefault?.();
-    wheelEvent.preventDefault?.();
-    scrollTabStripTo(tabScrollOffsetRef.current + delta);
-  };
 
   // Wait for auth to finish loading before checking admin access
   useEffect(() => {
@@ -1548,6 +1518,40 @@ export default function AdminPanel() {
     : ADMIN_EVENT_OPTIONS.filter((event: AdminEventOption) =>
         effectiveEventRoleForEvent(accessibleEvents, event.eventId),
       );
+  const pendingTicketClaimCount = ticketClaims.filter(
+    (claim) => claim.status === "pending" || claim.status === "validated",
+  ).length;
+  const adminTabs = [
+    ...(canManagePasses
+      ? [
+          { id: "passes" as const, label: "Passes" },
+          { id: "pass-settings" as const, label: "Settings" },
+          { id: "auth-allies" as const, label: "Allies" },
+          { id: "pass-codes" as const, label: "Codes" },
+        ]
+      : []),
+    { id: "qr-scanner" as const, label: "Scan" },
+    { id: "meetings" as const, label: "Meetings" },
+    { id: "emails" as const, label: "Emails" },
+    ...(isGlobalAdmin
+      ? [{ id: "notifications" as const, label: "Notices" }]
+      : []),
+    ...(canManagePasses
+      ? [
+          { id: "roles" as const, label: "Staff" },
+          { id: "speaker-roles" as const, label: "Speakers" },
+        ]
+      : []),
+    ...(canReviewTicketClaims
+      ? [
+          {
+            id: "ticket-claims" as const,
+            label: "Claims",
+            count: pendingTicketClaimCount || undefined,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <View style={styles.container}>
@@ -1570,254 +1574,17 @@ export default function AdminPanel() {
         ) : null}
       </View>
 
-      {/* Tabs stay on one row; scroll instead of wrapping actions into a second line. */}
+      {/* Shared tabs stay on one row and scroll within their own region. */}
       <View style={styles.tabsWrapper}>
-        <ScrollView
-          ref={tabScrollRef}
-          horizontal
-          style={styles.tabs}
-          contentContainerStyle={styles.tabsContent}
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          accessibilityHint="Swipe horizontally to reveal additional admin sections"
-          onLayout={({ nativeEvent }) => {
-            tabViewportWidthRef.current = nativeEvent.layout.width;
-            updateTabScrollState();
-          }}
-          onContentSizeChange={(width) => {
-            tabContentWidthRef.current = width;
-            updateTabScrollState();
-          }}
-          onScroll={({ nativeEvent }) => {
-            tabScrollOffsetRef.current = nativeEvent.contentOffset.x;
-            updateTabScrollState(nativeEvent.contentOffset.x);
-          }}
-          scrollEventThrottle={16}
-          {...({ onWheel: handleTabStripWheel } as any)}
-        >
-          {canManagePasses && (
-            <TouchableOpacity
-              style={[styles.tab, activeTab === "passes" && styles.tabActive]}
-              onPress={() => setActiveTab("passes")}
-            >
-              <MaterialIcons
-                name="card-membership"
-                size={20}
-                color={activeTab === "passes" ? "#fff" : colors.text.secondary}
-              />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.tabText,
-                  activeTab === "passes" && styles.tabTextActive,
-                ]}
-              >
-                Passes
-              </Text>
-            </TouchableOpacity>
-          )}
-          {canManagePasses && (
-            <TouchableOpacity
-              style={[styles.tab, activeTab === "pass-settings" && styles.tabActive]}
-              onPress={() => setActiveTab("pass-settings")}
-            >
-              <MaterialIcons
-                name="tune"
-                size={20}
-                color={activeTab === "pass-settings" ? "#fff" : colors.text.secondary}
-              />
-              <Text numberOfLines={1} style={[styles.tabText, activeTab === "pass-settings" && styles.tabTextActive]}>
-                Pass Settings
-              </Text>
-            </TouchableOpacity>
-          )}
-          {canManagePasses && (
-            <TouchableOpacity
-              style={[styles.tab, activeTab === "auth-allies" && styles.tabActive]}
-              onPress={() => setActiveTab("auth-allies")}
-            >
-              <MaterialIcons
-                name="group"
-                size={20}
-                color={activeTab === "auth-allies" ? "#fff" : colors.text.secondary}
-              />
-              <Text numberOfLines={1} style={[styles.tabText, activeTab === "auth-allies" && styles.tabTextActive]}>
-                Auth Allies
-              </Text>
-            </TouchableOpacity>
-          )}
-          {canManagePasses && (
-            <TouchableOpacity
-              style={[
-                styles.tab,
-                activeTab === "pass-codes" && styles.tabActive,
-              ]}
-              onPress={() => setActiveTab("pass-codes")}
-            >
-              <MaterialIcons
-                name="confirmation-number"
-                size={20}
-                color={
-                  activeTab === "pass-codes" ? "#fff" : colors.text.secondary
-                }
-              />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.tabText,
-                  activeTab === "pass-codes" && styles.tabTextActive,
-                ]}
-              >
-                Pass Codes
-              </Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            style={[styles.tab, activeTab === "qr-scanner" && styles.tabActive]}
-            onPress={() => setActiveTab("qr-scanner")}
-          >
-            <MaterialIcons
-              name="qr-code-scanner"
-              size={20}
-              color={
-                activeTab === "qr-scanner" ? "#fff" : colors.text.secondary
-              }
-            />
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.tabText,
-                activeTab === "qr-scanner" && styles.tabTextActive,
-              ]}
-            >
-              QR Scanner
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === "meetings" && styles.tabActive]}
-            onPress={() => setActiveTab("meetings")}
-          >
-            <MaterialIcons
-              name="people"
-              size={20}
-              color={activeTab === "meetings" ? "#fff" : colors.text.secondary}
-            />
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.tabText,
-                activeTab === "meetings" && styles.tabTextActive,
-              ]}
-            >
-              Meetings
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.tab, activeTab === "emails" && styles.tabActive]} onPress={() => setActiveTab("emails")}>
-            <MaterialIcons name="email" size={20} color={activeTab === "emails" ? "#fff" : colors.text.secondary} />
-            <Text numberOfLines={1} style={[styles.tabText, activeTab === "emails" && styles.tabTextActive]}>Emails</Text>
-          </TouchableOpacity>
-          {isGlobalAdmin && (
-            <TouchableOpacity style={[styles.tab, activeTab === "notifications" && styles.tabActive]} onPress={() => setActiveTab("notifications")}>
-              <MaterialIcons name="notifications" size={20} color={activeTab === "notifications" ? "#fff" : colors.text.secondary} />
-              <Text numberOfLines={1} style={[styles.tabText, activeTab === "notifications" && styles.tabTextActive]}>App notifications</Text>
-            </TouchableOpacity>
-          )}
-          {canManagePasses && (
-            <TouchableOpacity
-              style={[styles.tab, activeTab === "roles" && styles.tabActive]}
-              onPress={() => setActiveTab("roles")}
-            >
-              <MaterialIcons
-                name="admin-panel-settings"
-                size={20}
-                color={activeTab === "roles" ? "#fff" : colors.text.secondary}
-              />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.tabText,
-                  activeTab === "roles" && styles.tabTextActive,
-                ]}
-              >
-                Staff & Roles
-              </Text>
-            </TouchableOpacity>
-          )}
-          {canManagePasses && (
-            <TouchableOpacity
-              style={[
-                styles.tab,
-                activeTab === "speaker-roles" && styles.tabActive,
-              ]}
-              onPress={() => setActiveTab("speaker-roles")}
-            >
-              <MaterialIcons
-                name="record-voice-over"
-                size={20}
-                color={
-                  activeTab === "speaker-roles" ? "#fff" : colors.text.secondary
-                }
-              />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.tabText,
-                  activeTab === "speaker-roles" && styles.tabTextActive,
-                ]}
-              >
-                Speakers
-              </Text>
-            </TouchableOpacity>
-          )}
-          {canReviewTicketClaims && (
-            <TouchableOpacity
-              style={[styles.tab, activeTab === "ticket-claims" && styles.tabActive]}
-              onPress={() => setActiveTab("ticket-claims")}
-            >
-              <MaterialIcons
-                name="confirmation-number"
-                size={20}
-                color={activeTab === "ticket-claims" ? "#fff" : colors.text.secondary}
-              />
-              <Text
-                numberOfLines={1}
-                style={[styles.tabText, activeTab === "ticket-claims" && styles.tabTextActive]}
-              >
-                {ticketClaims.filter((claim) => claim.status === "pending" || claim.status === "validated").length > 0
-                  ? `Ticket Claims · ${ticketClaims.filter((claim) => claim.status === "pending" || claim.status === "validated").length}`
-                  : "Ticket Claims"}
-              </Text>
-            </TouchableOpacity>
-          )}
-        </ScrollView>
-        {tabsOverflow && (
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={styles.tabScrollHint}
-            accessibilityLabel={
-              tabsAtEnd
-                ? "Scroll admin sections back to the beginning"
-                : "Show more admin sections"
-            }
-            accessibilityHint={
-              tabsAtEnd
-                ? "Scrolls the tab row to the left"
-                : "Scrolls the tab row to the right"
-            }
-            onPress={() =>
-              scrollTabStripTo(tabsAtEnd ? 0 : tabContentWidthRef.current)
-            }
-          >
-            <MaterialIcons
-              name={tabsAtEnd ? "chevron-left" : "chevron-right"}
-              size={20}
-              color="#007AFF"
-            />
-            <Text style={styles.tabScrollHintText}>
-              {tabsAtEnd ? "Back" : "More"}
-            </Text>
-          </TouchableOpacity>
-        )}
+        <SegmentedTabs
+          mode={isDark ? "dark" : "light"}
+          tabs={adminTabs}
+          value={activeTab}
+          onChange={(tab) => setActiveTab(tab as AdminPanelTabType)}
+          scrollable
+          compact
+          accessibilityLabel="Admin sections"
+        />
       </View>
 
       {/* Content */}
@@ -1826,6 +1593,7 @@ export default function AdminPanel() {
           <PassManagementTab
             styles={styles}
             colors={colors}
+            mode={isDark ? "dark" : "light"}
             passes={filteredPasses}
             loading={passesLoading}
             searchQuery={searchQuery}
@@ -1836,8 +1604,6 @@ export default function AdminPanel() {
             onPassStatusFilterChange={setPassStatusFilter}
             onCreatePass={() => setShowCreatePassModal(true)}
             onPassPress={(pass: Pass) => { setSelectedPass(pass); setPassFeedback(null); setPendingPassAction(null); setPassEditMode(false); setPassDraft({ maxRequests: String(pass.max_meeting_requests), usedRequests: String(pass.used_meeting_requests), maxBoost: String(pass.max_boost_amount), usedBoost: String(pass.used_boost_amount) }); setShowPassDetailsModal(true); }}
-            onUpdateStatus={handleUpdatePassStatus}
-            onUpdateType={handleUpdatePassType}
             onRefresh={loadPasses}
           />
         )}
@@ -2581,17 +2347,18 @@ function PassManagementTab({
   onPassStatusFilterChange,
   onCreatePass,
   onPassPress,
-  onUpdateStatus,
-  onUpdateType,
   onRefresh,
+  mode,
 }: any) {
-  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
+  const { width: viewportWidth } = useWindowDimensions();
+  const [viewMode, setViewMode] = useState<"table" | "cards">(() =>
+    viewportWidth < 700 ? "cards" : "table",
+  );
   const [page, setPage] = useState(1);
   const [columnWidths, setColumnWidths] = useState({ pass: 190, owner: 220, tier: 90, usage: 120, created: 132, status: 90 });
   const [columnFilters, setColumnFilters] = useState({ pass: "", owner: "", tier: "", usage: "", created: "", status: "" });
   const [showColumnFilters, setShowColumnFilters] = useState(false);
   const [sort, setSort] = useState<{ key: "pass" | "owner" | "tier" | "usage" | "created" | "status"; direction: "asc" | "desc" }>({ key: "pass", direction: "asc" });
-  const { width: viewportWidth } = useWindowDimensions();
   const tableWidth = Math.max(920, viewportWidth - 40);
   // Keep row padding and the trailing details affordance inside the measured
   // scroll width instead of scaling data columns over the whole viewport.
@@ -2626,68 +2393,127 @@ function PassManagementTab({
   const visiblePasses = tablePasses.slice((page - 1) * pageSize, page * pageSize);
   const toggleSort = (key: typeof sort.key) => setSort((current) => current.key === key ? { key, direction: current.direction === "asc" ? "desc" : "asc" } : { key, direction: "asc" });
 
+  const activeFilters =
+    searchQuery.trim().length > 0 ||
+    passTypeFilter !== "all" ||
+    passStatusFilter !== "all" ||
+    Object.values(columnFilters).some((value) => value.length > 0);
+
   return (
     <View style={styles.tabContent}>
-      <View style={styles.passCard}>
-        <View style={styles.passCardHeader}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.passNumber}>Pass registry</Text>
-            <Text style={styles.passInfo}>Search, filter, revoke, and upgrade passes issued for this event.</Text>
+      <Surface mode={mode} style={styles.passRegistrySurface}>
+        <View style={styles.passRegistryHeader}>
+          <View style={styles.passRegistryHeadingCopy}>
+            <Text style={styles.passRegistryTitle}>Pass registry</Text>
+            <Text style={styles.passInfo}>Manage passes issued for this event.</Text>
           </View>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Reload passes" style={styles.actionButton} onPress={onRefresh} disabled={loading}>
-            <MaterialIcons name="refresh" size={16} color="#fff" />
-            <Text style={styles.actionButtonText}>Refresh</Text>
-          </TouchableOpacity>
+          <IconButton
+            mode={mode}
+            label="Refresh pass registry"
+            onPress={onRefresh}
+            disabled={loading}
+          >
+            <MaterialIcons name="refresh" size={20} color={uiPalette(mode).accent} />
+          </IconButton>
         </View>
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
-          {(["all", "general", "business", "vip"] as const).map((type) => (
-            <TouchableOpacity key={type} style={[styles.passTypeButton, passTypeFilter === type && styles.passTypeButtonActive]} onPress={() => onPassTypeFilterChange(type)}>
-              <Text style={[styles.passTypeButtonText, passTypeFilter === type && styles.passTypeButtonTextActive]}>{type === "all" ? "All tiers" : type.toUpperCase()}</Text>
-            </TouchableOpacity>
-          ))}
+
+        <View style={styles.passRegistryFilters}>
+          <View>
+            <Text style={styles.passRegistryFilterLabel}>Tier</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.passRegistryFilterRail}
+            >
+              {(["all", "general", "business", "vip"] as const).map((type) => (
+                <FilterChip
+                  key={type}
+                  mode={mode}
+                  label={type === "all" ? "All" : type[0].toUpperCase() + type.slice(1)}
+                  selected={passTypeFilter === type}
+                  onPress={() => onPassTypeFilterChange(type)}
+                />
+              ))}
+            </ScrollView>
+          </View>
+          <View>
+            <Text style={styles.passRegistryFilterLabel}>Status</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.passRegistryFilterRail}
+            >
+              {(["all", "active", "suspended", "used", "expired", "cancelled"] as const).map((status) => (
+                <FilterChip
+                  key={status}
+                  mode={mode}
+                  label={status === "all" ? "All" : status[0].toUpperCase() + status.slice(1)}
+                  selected={passStatusFilter === status}
+                  onPress={() => onPassStatusFilterChange(status)}
+                />
+              ))}
+            </ScrollView>
+          </View>
         </View>
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-          {(["all", "active", "suspended", "used", "expired", "cancelled"] as const).map((status) => (
-            <TouchableOpacity key={status} style={[styles.filterChip, passStatusFilter === status && styles.filterChipActive]} onPress={() => onPassStatusFilterChange(status)}>
-              <Text style={[styles.filterChipText, passStatusFilter === status && styles.filterChipTextActive]}>{status === "all" ? "All status" : status}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-      <View style={styles.searchContainer}>
-        <MaterialIcons name="search" size={20} color={colors.text.secondary} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search passes..."
-          placeholderTextColor={colors.text.secondary}
+      </Surface>
+
+      <View style={styles.passSearchActions}>
+        <SearchField
+          mode={mode}
           value={searchQuery}
           onChangeText={onSearchChange}
+          placeholder="Search passes"
+          accessibilityLabel="Search passes by number, owner, email or tier"
+          leadingIcon={<MaterialIcons name="search" size={20} color={uiPalette(mode).muted} />}
+          clearIcon={<MaterialIcons name="close" size={18} color={uiPalette(mode).muted} />}
+          onClear={() => onSearchChange("")}
+          containerStyle={styles.passSearchField}
+          returnKeyType="search"
+        />
+        <ActionButton
+          mode={mode}
+          label="Create pass"
+          accessibilityLabel="Create a new pass"
+          leadingIcon={<MaterialIcons name="add" size={20} color={uiPalette(mode).onAccent} />}
+          onPress={onCreatePass}
+          style={styles.passCreateAction}
         />
       </View>
 
-      <TouchableOpacity style={styles.createButton} onPress={onCreatePass}>
-        <MaterialIcons name="add" size={24} color="#fff" />
-        <Text style={styles.createButtonText}>Create New Pass</Text>
-      </TouchableOpacity>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-        <Text style={styles.passInfo}>{passes.length} matching pass{passes.length === 1 ? "" : "es"}</Text>
-        <View style={{ flexDirection: "row", gap: 4 }}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Toggle column search filters" onPress={() => setShowColumnFilters((value) => !value)} style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: showColumnFilters ? colors.primary : colors.background.paper }}>
-            <MaterialIcons name="search" size={16} color={showColumnFilters ? "#fff" : colors.text.secondary} />
-            <Text style={{ fontSize: 12, fontWeight: "700", color: showColumnFilters ? "#fff" : colors.text.secondary }}>{showColumnFilters ? "Hide filters" : "Search"}</Text>
-          </TouchableOpacity>
-          {(["table", "cards"] as const).map((mode) => (
-            <TouchableOpacity
-              key={mode}
-              accessibilityRole="button"
-              accessibilityLabel={`${mode} view`}
-              onPress={() => setViewMode(mode)}
-              style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: viewMode === mode ? colors.primary : colors.background.paper }}
-            >
-              <MaterialIcons name={mode === "table" ? "list" : "dashboard"} size={16} color={viewMode === mode ? "#fff" : colors.text.secondary} />
-              <Text style={{ fontSize: 12, fontWeight: "700", color: viewMode === mode ? "#fff" : colors.text.secondary }}>{mode === "table" ? "Table" : "Cards"}</Text>
-            </TouchableOpacity>
-          ))}
+      <View style={styles.passRegistryControls}>
+        <Text style={styles.passRegistryCount}>
+          {tablePasses.length} matching {tablePasses.length === 1 ? "pass" : "passes"}
+        </Text>
+        {viewMode === "table" && (
+          <IconButton
+            mode={mode}
+            label={showColumnFilters ? "Hide column filters" : "Show column filters"}
+            accessibilityState={{ selected: showColumnFilters }}
+            onPress={() => setShowColumnFilters((value) => !value)}
+          >
+            <MaterialIcons name="search" size={20} color={uiPalette(mode).accent} />
+          </IconButton>
+        )}
+        <View style={styles.passViewMode}>
+          <SegmentedTabs
+            mode={mode}
+            fullWidth
+            value={viewMode}
+            onChange={(nextMode) => {
+              setViewMode(nextMode);
+              if (nextMode === "cards") {
+                setColumnFilters({ pass: "", owner: "", tier: "", usage: "", created: "", status: "" });
+                setShowColumnFilters(false);
+              }
+            }}
+            accessibilityLabel="Pass registry view"
+            tabs={[
+              { id: "cards", label: "Cards" },
+              { id: "table", label: "Table" },
+            ]}
+          />
         </View>
       </View>
 
@@ -2752,90 +2578,72 @@ function PassManagementTab({
             </View>
           )}
           {viewMode === "cards" && visiblePasses.map((pass: Pass) => (
-            <View key={pass.id} style={styles.passCard}>
-              <View style={styles.passCardHeader}>
-                <TouchableOpacity onPress={() => onPassPress(pass)} accessibilityRole="button">
-                  <Text style={styles.passNumber}>{pass.pass_number}</Text>
-                </TouchableOpacity>
-                <View
-                  style={[
-                    styles.statusBadge,
-                    styles[`statusBadge${pass.status}` as keyof typeof styles],
-                  ]}
-                >
-                  <Text style={styles.statusBadgeText}>{pass.status}</Text>
+            <TouchableOpacity
+              key={pass.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Manage pass ${pass.pass_number} for ${pass.user_name || pass.username || pass.user_email || "user"}`}
+              onPress={() => onPassPress(pass)}
+              activeOpacity={0.78}
+            >
+              <Surface mode={mode} style={styles.passRegistryCardSurface}>
+                <View style={styles.passRegistryCardHeader}>
+                  <View style={styles.passRegistryHeadingCopy}>
+                    <Text numberOfLines={1} style={styles.passNumber}>{pass.pass_number}</Text>
+                    <Text numberOfLines={1} style={styles.passRegistryOwner}>
+                      {pass.user_name || pass.username || "Unnamed user"}
+                    </Text>
+                  </View>
+                  <MaterialIcons name="chevron-right" size={22} color={uiPalette(mode).muted} />
                 </View>
-              </View>
-              <Text style={styles.passInfo}>
-                Type: {pass.pass_type.toUpperCase()}
-              </Text>
-              <Text style={styles.passInfo}>User: {pass.user_id}</Text>
-              {(pass.user_name || pass.username || pass.user_email) && (
-                <Text style={styles.passInfo}>
-                  {[
-                    pass.user_name,
-                    pass.username ? `@${pass.username}` : null,
-                    pass.user_email,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                <Text numberOfLines={1} style={styles.passRegistryEmail}>
+                  {pass.user_email || pass.user_id}
                 </Text>
-              )}
-              <Text style={styles.passInfo}>
-                Requests: {pass.used_meeting_requests} /{" "}
-                {pass.max_meeting_requests}
-              </Text>
-              <Text style={styles.passInfo}>
-                Boost: {pass.used_boost_amount} / {pass.max_boost_amount}
-              </Text>
-              <View style={styles.passMetaGrid}>
-                <View style={styles.passMetaItem}>
-                  <Text style={styles.passMetaLabel}>Created</Text>
-                  <Text style={styles.passMetaValue}>{formatAdminDate(pass.created_at)}</Text>
+                <View style={styles.passRegistryBadges}>
+                  <Badge mode={mode} tone="accent" compact>{pass.pass_type.toUpperCase()}</Badge>
+                  <Badge mode={mode} tone="neutral" compact>{pass.status}</Badge>
                 </View>
-                <View style={styles.passMetaItem}>
-                  <Text style={styles.passMetaLabel}>Updated</Text>
-                  <Text style={styles.passMetaValue}>{formatAdminDate(pass.updated_at)}</Text>
+                <View style={styles.passRegistryUsage}>
+                  <Text style={styles.passRegistryUsageText}>
+                    Requests {pass.used_meeting_requests}/{pass.max_meeting_requests}
+                  </Text>
+                  <Text style={styles.passRegistryUsageText}>
+                    Boost {pass.used_boost_amount}/{pass.max_boost_amount}
+                  </Text>
                 </View>
-                <View style={styles.passMetaItem}>
-                  <Text style={styles.passMetaLabel}>Event</Text>
-                  <Text numberOfLines={1} style={styles.passMetaValue}>{pass.event_id}</Text>
+                <View style={styles.passRegistryFooter}>
+                  <Text style={styles.passRegistryDate}>Issued {formatAdminDate(pass.created_at)}</Text>
+                  <Text style={styles.passRegistryManage}>Manage pass</Text>
                 </View>
-              </View>
-              <View style={styles.passActions}>
-                {(["general", "business", "vip"] as PassType[]).filter((type) => type !== pass.pass_type).map((type) => (
-                  <TouchableOpacity key={type} style={[styles.actionButton, type === "vip" && styles.actionButtonWarning]} onPress={() => onUpdateType(pass.id, type)}>
-                    <Text style={styles.actionButtonText}>Upgrade {type.toUpperCase()}</Text>
-                  </TouchableOpacity>
-                ))}
-                {pass.status === "active" && (
-                  <TouchableOpacity
-                    style={styles.actionButton}
-                    onPress={() => onUpdateStatus(pass.id, "suspended")}
-                  >
-                    <Text style={styles.actionButtonText}>Suspend</Text>
-                  </TouchableOpacity>
-                )}
-                {pass.status === "suspended" && (
-                  <TouchableOpacity
-                    style={[styles.actionButton, styles.actionButtonSuccess]}
-                    onPress={() => onUpdateStatus(pass.id, "active")}
-                  >
-                    <Text style={styles.actionButtonText}>Activate</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
+              </Surface>
+            </TouchableOpacity>
           ))}
-          {!loading && passes.length > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, marginTop: 14 }}>
-              <TouchableOpacity disabled={page <= 1} onPress={() => setPage((value) => Math.max(1, value - 1))} style={{ padding: 8, opacity: page <= 1 ? 0.35 : 1 }}><MaterialIcons name="chevron-left" size={20} color={colors.text.primary} /></TouchableOpacity>
-              <Text style={{ fontSize: 12, color: colors.text.secondary }}>Page {page} of {pageCount}</Text>
-              <TouchableOpacity disabled={page >= pageCount} onPress={() => setPage((value) => Math.min(pageCount, value + 1))} style={{ padding: 8, opacity: page >= pageCount ? 0.35 : 1 }}><MaterialIcons name="chevron-right" size={20} color={colors.text.primary} /></TouchableOpacity>
+          {!loading && pageCount > 1 && (
+            <View style={styles.passPagination}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Previous pass page"
+                disabled={page <= 1}
+                onPress={() => setPage((value) => Math.max(1, value - 1))}
+                style={[styles.passPaginationButton, page <= 1 && styles.passPaginationDisabled]}
+              >
+                <MaterialIcons name="chevron-left" size={20} color={colors.text.primary} />
+              </TouchableOpacity>
+              <Text style={styles.passPaginationLabel}>Page {page} of {pageCount}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Next pass page"
+                disabled={page >= pageCount}
+                onPress={() => setPage((value) => Math.min(pageCount, value + 1))}
+                style={[styles.passPaginationButton, page >= pageCount && styles.passPaginationDisabled]}
+              >
+                <MaterialIcons name="chevron-right" size={20} color={colors.text.primary} />
+              </TouchableOpacity>
             </View>
           )}
-          {passes.length === 0 && (
-            <Text style={styles.emptyText}>No passes found</Text>
+          {tablePasses.length === 0 && (
+            <Text style={styles.emptyText}>
+              {activeFilters ? "No passes match these filters." : "No passes have been issued for this event yet."}
+            </Text>
           )}
         </View>
       )}
@@ -4124,69 +3932,151 @@ const getStyles = (isDark: boolean, colors: any) =>
       backgroundColor: colors.background.paper,
       borderBottomWidth: 1,
       borderBottomColor: colors.divider,
-      position: "relative",
-    },
-    tabs: {
-      flexGrow: 0,
-    },
-    tabsContent: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 6,
-      paddingLeft: 10,
-      // Keep the final action clear of the fixed More/Back control.
-      paddingRight: 96,
-      paddingVertical: 8,
-    },
-    tab: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-      minHeight: 42,
-      minWidth: 140,
-      paddingHorizontal: 8,
-      paddingVertical: 8,
-      borderRadius: 10,
-      gap: 6,
-    },
-    tabActive: {
-      backgroundColor: "#007AFF",
-    },
-    tabText: {
-      fontSize: 14,
-      color: colors.text.secondary,
-      fontWeight: "500",
-    },
-    tabTextActive: {
-      color: "#fff",
-      fontWeight: "600",
-    },
-    tabScrollHint: {
-      alignItems: "center",
-      backgroundColor: colors.background.paper,
-      borderLeftWidth: 1,
-      borderLeftColor: colors.divider,
-      bottom: 0,
-      flexDirection: "row",
-      gap: 2,
-      justifyContent: "center",
-      minWidth: 76,
-      paddingHorizontal: 8,
-      position: "absolute",
-      right: 0,
-      top: 0,
-    },
-    tabScrollHintText: {
-      color: "#007AFF",
-      fontSize: 12,
-      fontWeight: "600",
+      paddingVertical: uiTokens.space.xs,
     },
     content: {
       flex: 1,
     },
     tabContent: {
-      padding: 20,
+      padding: uiTokens.space.xl,
+    },
+    passRegistrySurface: {
+      borderRadius: uiTokens.radius.media,
+      gap: uiTokens.space.md,
+      padding: uiTokens.space.lg,
+    },
+    passRegistryHeader: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: uiTokens.space.md,
+      justifyContent: "space-between",
+    },
+    passRegistryHeadingCopy: {
+      flex: 1,
+      minWidth: 0,
+    },
+    passRegistryTitle: {
+      color: colors.text.primary,
+      fontSize: uiTokens.type.title,
+      fontWeight: "700",
+    },
+    passRegistryFilters: {
+      gap: uiTokens.space.md,
+    },
+    passRegistryFilterLabel: {
+      color: colors.text.secondary,
+      fontSize: uiTokens.type.caption,
+      fontWeight: "700",
+      marginBottom: uiTokens.space.xs,
+    },
+    passRegistryFilterRail: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: uiTokens.space.xs,
+      paddingRight: uiTokens.space.lg,
+    },
+    passSearchActions: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: uiTokens.space.sm,
+      marginTop: uiTokens.space.md,
+    },
+    passSearchField: {
+      flex: 1,
+      minWidth: 0,
+    },
+    passCreateAction: {
+      paddingHorizontal: uiTokens.space.md,
+    },
+    passRegistryControls: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: uiTokens.space.sm,
+      marginTop: uiTokens.space.md,
+    },
+    passRegistryCount: {
+      color: colors.text.secondary,
+      flex: 1,
+      fontSize: uiTokens.type.label,
+      fontWeight: "600",
+    },
+    passViewMode: {
+      width: "42%",
+    },
+    passRegistryCardSurface: {
+      borderRadius: uiTokens.radius.media,
+      gap: uiTokens.space.sm,
+      padding: uiTokens.space.lg,
+    },
+    passRegistryCardHeader: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: uiTokens.space.sm,
+      justifyContent: "space-between",
+    },
+    passRegistryOwner: {
+      color: colors.text.primary,
+      fontSize: uiTokens.type.label,
+      fontWeight: "600",
+      marginTop: uiTokens.space.xs,
+    },
+    passRegistryEmail: {
+      color: colors.text.secondary,
+      fontSize: uiTokens.type.caption,
+    },
+    passRegistryBadges: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: uiTokens.space.xs,
+    },
+    passRegistryUsage: {
+      borderTopColor: colors.divider,
+      borderTopWidth: uiTokens.control.borderWidth,
+      flexDirection: "row",
+      gap: uiTokens.space.md,
+      paddingTop: uiTokens.space.sm,
+    },
+    passRegistryUsageText: {
+      color: colors.text.secondary,
+      flex: 1,
+      fontSize: uiTokens.type.caption,
+      fontWeight: "600",
+    },
+    passRegistryFooter: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: uiTokens.space.sm,
+      justifyContent: "space-between",
+    },
+    passRegistryDate: {
+      color: colors.text.secondary,
+      flex: 1,
+      fontSize: uiTokens.type.caption,
+    },
+    passRegistryManage: {
+      color: uiPalette(isDark).accent,
+      fontSize: uiTokens.type.label,
+      fontWeight: "600",
+    },
+    passPagination: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: uiTokens.space.md,
+      justifyContent: "center",
+      marginTop: uiTokens.space.sm,
+    },
+    passPaginationButton: {
+      alignItems: "center",
+      height: uiTokens.control.compactHeight,
+      justifyContent: "center",
+      width: uiTokens.control.compactHeight,
+    },
+    passPaginationDisabled: {
+      opacity: 0.35,
+    },
+    passPaginationLabel: {
+      color: colors.text.secondary,
+      fontSize: uiTokens.type.caption,
     },
     searchContainer: {
       flexDirection: "row",

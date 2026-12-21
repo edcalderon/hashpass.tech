@@ -118,7 +118,7 @@ describe('AdminPanel pass codes', () => {
   };
 
   const openPassCodes = async (renderer: ReturnType<typeof create>) => {
-    const tabLabel = renderer.root.findByProps({ children: 'Pass Codes' });
+    const tabLabel = renderer.root.findByProps({ children: 'Codes' });
     await act(async () => {
       triggerPress(tabLabel.parent);
       await Promise.resolve();
@@ -126,34 +126,19 @@ describe('AdminPanel pass codes', () => {
     await flush();
   };
 
-  it('keeps admin actions in a single horizontally scrollable tab row', async () => {
+  it('keeps admin sections in one horizontally scrollable shared tab row', async () => {
     const renderer = await renderPanel();
 
     const tabScroller = renderer.root
       .findAllByType(ScrollView)
-      .find((node: any) => node.props.horizontal === true && typeof node.props.onLayout === 'function');
+      .find((node: any) => node.props.horizontal === true && node.props.showsHorizontalScrollIndicator === false);
 
     expect(tabScroller).toBeTruthy();
     expect(tabScroller?.props.showsHorizontalScrollIndicator).toBe(false);
     expect(tabScroller?.props.contentContainerStyle).toBeDefined();
-
-    act(() => {
-      tabScroller?.props.onLayout({ nativeEvent: { layout: { width: 320 } } });
-      tabScroller?.props.onContentSizeChange(960, 42);
-    });
-    const moreButton = renderer.root.findByProps({ accessibilityLabel: 'Show more admin sections' });
-    expect(moreButton).toBeTruthy();
-
-    act(() => {
-      triggerPress(moreButton);
-    });
-    const backButton = renderer.root.findByProps({ accessibilityLabel: 'Scroll admin sections back to the beginning' });
-    expect(backButton).toBeTruthy();
-
-    act(() => {
-      triggerPress(backButton);
-    });
-    expect(renderer.root.findByProps({ accessibilityLabel: 'Show more admin sections' })).toBeTruthy();
+    expect(renderer.root.findByProps({ children: 'Codes' })).toBeTruthy();
+    expect(renderer.root.findByProps({ children: 'Claims' })).toBeTruthy();
+    expect(renderer.root.findAllByProps({ accessibilityRole: 'tab' }).length).toBeGreaterThan(5);
   });
 
   it('lists campaign metadata without a raw code value', async () => {
@@ -450,7 +435,8 @@ describe('AdminPanel pass codes', () => {
 
     expect(mockGet).toHaveBeenCalledWith('/admin/pass-ticket-claims?status=open', { skipEventSegment: true });
     expect(renderer.root.findAllByProps({ children: 'BSL On Tour · Blockchain Summit Latam Colombia 2026' }).length).toBeGreaterThan(0);
-    expect(renderer.root.findAllByProps({ children: 'Ticket Claims · 2' }).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({ children: 'Claims' }).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({ children: 2 }).length).toBeGreaterThan(0);
     expect(renderer.root.findAllByProps({ children: 'Typed code only (no QR)' }).length).toBeGreaterThan(0);
     expect(renderer.root.findAllByProps({ children: 'Original QR attached' }).length).toBeGreaterThan(0);
     expect(renderer.root.findAllByProps({ children: 'Approve' }).length).toBeGreaterThan(0);
@@ -502,7 +488,7 @@ describe('AdminPanel pass codes', () => {
       { skipEventSegment: true },
     );
     expect(renderer.root.findAllByProps({ children: 'Original ticket claims' })).toHaveLength(1);
-    expect(renderer.root.findAllByProps({ children: 'Ticket Claims' }).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({ children: 'Claims' }).length).toBeGreaterThan(0);
   });
 
   it('opens Colombia claim notifications for an event admin granted at the BSL hub', async () => {
@@ -519,7 +505,7 @@ describe('AdminPanel pass codes', () => {
       '/admin/pass-ticket-claims?status=open&eventId=colombia2026',
       { skipEventSegment: true },
     );
-    expect(renderer.root.findAllByProps({ children: 'Ticket Claims' }).length).toBeGreaterThan(0);
+    expect(renderer.root.findAllByProps({ children: 'Claims' }).length).toBeGreaterThan(0);
   });
 
   it('uses the searchable event selector for event-admin event selection', async () => {
@@ -593,7 +579,7 @@ describe('AdminPanel pass codes', () => {
       : { success: true, data: { data: [] } });
     const renderer = await renderPanel();
     await act(async () => {
-      triggerPress(renderer.root.findByProps({ children: 'Ticket Claims' }).parent);
+      triggerPress(renderer.root.findByProps({ children: 'Claims' }).parent);
       await Promise.resolve();
     });
     await flush();

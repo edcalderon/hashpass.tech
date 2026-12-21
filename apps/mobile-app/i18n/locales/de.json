@@ -950,6 +950,7 @@
     "version": "HASHPASS v{version}"
   },
   "nav": {
+    "agents": "Agenten",
     "account": "Konto",
     "explore": "Erkunden",
     "wallet": "Brieftasche",
@@ -969,6 +970,7 @@
     "backToLanding": "Zur Startseite",
     "closeMenu": "Navigationsmenü schließen",
     "tour": {
+      "agents": "Agenten: Verfügbare Tools in Ihrem Arbeitsbereich anzeigen.",
       "explore": "Erkunden: Durchsuche Events, sieh dir deine Pässe an und öffne schnell Sprecher, Agenda und Networking. Tippe zum Fortfahren.",
       "wallet": "Wallet: Sieh dir dein Guthaben, deine Assets und Eventpässe an. Tippe zum Fortfahren.",
       "notifications": "Benachrichtigungen: Prüfe deine Meeting-Anfragen, Updates und wichtigen Hinweise. Das Abzeichen zeigt ungelesene Nachrichten. Tippe zum Fortfahren.",

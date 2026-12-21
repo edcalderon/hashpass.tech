@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { ActionButton } from '@hashpass/ui/primitives';
 import { uiPalette, uiTokens } from '@hashpass/ui/tokens';
 import type { ColorMode } from '@hashpass/ui/tokens';
@@ -31,7 +31,9 @@ const KEY_ROWS = [
 export default function PinPad({ mode, title, hint, error, busy = false, disabled = false, onComplete }: PinPadProps) {
   const { t } = useTranslation('pin');
   const palette = uiPalette(mode);
-  const styles = useMemo(() => makeStyles(mode), [mode]);
+  const { width, height } = useWindowDimensions();
+  const compact = width < 480 || height < 700;
+  const styles = useMemo(() => makeStyles(mode, compact), [mode, compact]);
   const [digits, setDigits] = useState('');
   const blocked = busy || disabled;
 
@@ -65,6 +67,13 @@ export default function PinPad({ mode, title, hint, error, busy = false, disable
     <ActionButton key={accessibilityLabel} mode={mode} variant="secondary" label={label}
       labelStyle={styles.keyLabel} accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={onPress}
+      skin={{
+        fill: palette.accentFill,
+        onFill: palette.onAccent,
+        soft: palette.raised,
+        border: palette.border,
+        accent: palette.accent,
+      }}
       style={styles.key} />
   );
 
@@ -97,20 +106,20 @@ export default function PinPad({ mode, title, hint, error, busy = false, disable
   );
 }
 
-const makeStyles = (mode: ColorMode) => {
+const makeStyles = (mode: ColorMode, compact: boolean) => {
   const p = uiPalette(mode);
   return StyleSheet.create({
-    root: { alignItems: 'center', gap: uiTokens.space.md, width: '100%', maxWidth: 360, alignSelf: 'center', minWidth: 0 },
+    root: { alignItems: 'center', gap: compact ? uiTokens.space.sm : uiTokens.space.md, width: '100%', maxWidth: 360, alignSelf: 'center', minWidth: 0 },
     title: { color: p.text, fontSize: uiTokens.type.title, fontWeight: '700', textAlign: 'center' },
     hint: { color: p.muted, fontSize: uiTokens.type.label, lineHeight: 22, textAlign: 'center' },
-    dots: { flexDirection: 'row', gap: uiTokens.space.md, paddingVertical: uiTokens.space.xs },
+    dots: { flexDirection: 'row', gap: compact ? uiTokens.space.sm : uiTokens.space.md, paddingVertical: uiTokens.space.xs },
     dot: { width: 16, height: 16, borderRadius: uiTokens.radius.circle, borderWidth: 2, borderColor: p.border },
-    status: { minHeight: 28, justifyContent: 'center', alignItems: 'center' },
+    status: { minHeight: compact ? uiTokens.space.md : 28, justifyContent: 'center', alignItems: 'center' },
     error: { color: p.danger, fontSize: uiTokens.type.label, textAlign: 'center' },
-    grid: { width: '100%', maxWidth: 320, alignSelf: 'center', gap: uiTokens.space.md, minWidth: 0 },
+    grid: { width: '100%', maxWidth: compact ? uiTokens.space.section * 4 : 320, alignSelf: 'center', gap: compact ? uiTokens.space.sm : uiTokens.space.md, minWidth: 0 },
     keyRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', minWidth: 0 },
-    key: { width: '30%', minWidth: 0, minHeight: 60, paddingHorizontal: 0, paddingVertical: uiTokens.space.sm, borderRadius: uiTokens.radius.pill },
-    keyPlaceholder: { width: '30%', minWidth: 0, minHeight: 60 },
+    key: { width: compact ? uiTokens.control.minHeight : '30%', minWidth: 0, minHeight: compact ? uiTokens.control.minHeight : 60, paddingHorizontal: 0, paddingVertical: compact ? 0 : uiTokens.space.sm, borderRadius: compact ? uiTokens.radius.circle : uiTokens.radius.pill },
+    keyPlaceholder: { width: compact ? uiTokens.control.minHeight : '30%', minWidth: 0, minHeight: compact ? uiTokens.control.minHeight : 60 },
     keyLabel: { fontSize: uiTokens.type.title, lineHeight: 30, fontWeight: '700' },
   });
 };

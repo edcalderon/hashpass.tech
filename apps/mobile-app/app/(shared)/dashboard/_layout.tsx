@@ -1070,11 +1070,12 @@ export function CustomDrawerContent({
             }),
             "./events": t({
               id: "nav.tour.explore",
-              message: "Explore: Browse events and view event passes.",
+              message:
+                "Explore: Browse events, view your passes, and access quick links to speakers, agenda, and networking. Tap to continue.",
             }),
             "./agents": t({
               id: "nav.tour.agents",
-              message: "Agents: View available agents and event tools.",
+              message: "Agents: View the tools available in your workspace.",
             }),
             "./contacts": t({
               id: "nav.tour.contacts",
@@ -1090,7 +1091,7 @@ export function CustomDrawerContent({
               t({
                 id: "nav.tour.wallet",
                 message:
-                  "Wallet: View and manage your digital passes and tickets for events. Tap to continue.",
+                  "Wallet: Review your balance, assets, and event passes. Tap to continue.",
               }),
             "./notifications":
               t({
