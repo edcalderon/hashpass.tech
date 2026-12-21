@@ -10,13 +10,14 @@ const mockPost = jest.fn();
 const mockSupabaseFrom = jest.fn();
 const mockAlert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 const mockAdminUser = { id: 'admin-user' };
+let mockIsDark = false;
 let mockAdminRouteParams: { tab?: string; eventId?: string } = {};
 let mockAdminAccess: { globalRole: string | null; eventRoles: any[] } = { globalRole: 'super_admin', eventRoles: [] };
 let mountedRenderer: ReturnType<typeof create> | null = null;
 
 jest.mock('../../hooks/useTheme', () => ({
   useTheme: () => ({
-    isDark: false,
+    isDark: mockIsDark,
     colors: {
       primary: '#2563eb',
       background: { default: '#f8fafc', paper: '#ffffff' },
@@ -88,6 +89,7 @@ describe('AdminPanel pass codes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIsDark = false;
     mockAdminRouteParams = { eventId: 'chile2026' };
     mockAdminAccess = { globalRole: 'super_admin', eventRoles: [] };
     const query: any = {
@@ -168,14 +170,39 @@ describe('AdminPanel pass codes', () => {
 
     const tabScroller = renderer.root
       .findAllByType(ScrollView)
-      .find((node: any) => node.props.horizontal === true && node.props.showsHorizontalScrollIndicator === false);
+      .find((node: any) => node.props.accessibilityHint?.includes('Swipe horizontally'));
 
     expect(tabScroller).toBeTruthy();
-    expect(tabScroller?.props.showsHorizontalScrollIndicator).toBe(false);
+    expect(tabScroller?.props.horizontal).toBe(true);
     expect(tabScroller?.props.contentContainerStyle).toBeDefined();
+    expect(tabScroller?.props.nestedScrollEnabled).toBe(true);
+    expect(tabScroller?.props.directionalLockEnabled).toBe(true);
+    expect(tabScroller?.props.accessibilityHint).toContain('Swipe horizontally');
     expect(renderer.root.findByProps({ children: 'Codes' })).toBeTruthy();
     expect(renderer.root.findByProps({ children: 'Claims' })).toBeTruthy();
     expect(renderer.root.findAllByProps({ accessibilityRole: 'tab' }).length).toBeGreaterThan(5);
+  });
+
+  it('keeps pass sections hidden from moderators and renders admin tabs in dark mode', async () => {
+    mockAdminAccess = {
+      globalRole: null,
+      eventRoles: [{ eventId: 'chile2026', role: 'moderator' }],
+    };
+    mockAdminRouteParams = { tab: 'meetings', eventId: 'chile2026' };
+    const moderator = await renderPanel();
+
+    expect(moderator.root.findByProps({ children: 'Meetings' })).toBeTruthy();
+    expect(moderator.root.findAllByProps({ children: 'Passes' })).toHaveLength(0);
+    expect(moderator.root.findAllByProps({ children: 'Codes' })).toHaveLength(0);
+    expect(moderator.root.findAllByProps({ children: 'Claims' })).toHaveLength(0);
+
+    act(() => moderator.unmount());
+    mountedRenderer = null;
+    mockAdminAccess = { globalRole: 'super_admin', eventRoles: [] };
+    mockAdminRouteParams = { eventId: 'chile2026' };
+    mockIsDark = true;
+    const darkAdmin = await renderPanel();
+    expect(darkAdmin.root.findByProps({ accessibilityLabel: 'Admin sections' })).toBeTruthy();
   });
 
   it('renders a pass registry card with compact attendee and usage details', async () => {
@@ -226,6 +253,12 @@ describe('AdminPanel pass codes', () => {
     });
     expect(hasExactText(renderer, '2 matching passes')).toBe(true);
 
+    expect(renderer.root.findAllByProps({ accessibilityLabel: 'Pass registry filters' })).toHaveLength(0);
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Show pass filters' }));
+    });
+    expect(renderer.root.findByProps({ accessibilityLabel: 'Pass registry filters' })).toBeTruthy();
+
     await act(async () => {
       triggerPress(renderer.root.findByProps({ children: 'Business' }).parent);
     });
@@ -236,6 +269,11 @@ describe('AdminPanel pass codes', () => {
       triggerPress(renderer.root.findByProps({ children: 'Suspended' }).parent);
     });
     expect(hasExactText(renderer, '1 matching pass')).toBe(true);
+
+    await act(async () => {
+      triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Hide pass filters' }));
+    });
+    expect(renderer.root.findAllByProps({ accessibilityLabel: 'Pass registry filters' })).toHaveLength(0);
 
     await act(async () => {
       triggerPress(renderer.root.findByProps({ accessibilityLabel: 'Refresh pass registry' }));

@@ -1,20 +1,31 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { Pressable } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
+import { uiTokens } from '@hashpass/ui/tokens';
 
 import PinPad, { pinKeyAction } from '../../../components/security/PinPad';
 
 let mockWindowDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
-jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
-  __esModule: true,
-  default: () => mockWindowDimensions,
-}));
+jest.mock('react-native', () => {
+  const actual = jest.requireActual('react-native');
+  Object.defineProperty(actual, 'useWindowDimensions', { configurable: true, value: () => mockWindowDimensions });
+  return actual;
+});
 jest.mock('../../../i18n/i18n', () => ({ useTranslation: () => ({ t: (_key: string, fallback: string, params?: Record<string, unknown>) =>
   Object.entries(params ?? {}).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), fallback) }) }));
 const mockHaptic = jest.fn();
 jest.mock('../../../lib/haptics', () => ({ hapticLight: () => mockHaptic() }));
 
 const key = (view: ReactTestRenderer, label: string) => view.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === label)!;
+const styleObject = (style: unknown) => {
+  const entries = Array.isArray(style) ? style.flat(Infinity) : [style];
+  return Object.assign(
+    {},
+    ...entries
+      .map(entry => typeof entry === 'number' ? StyleSheet.flatten(entry) : entry)
+      .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object'),
+  );
+};
 const tap = async (view: ReactTestRenderer, ...labels: string[]) => { for (const label of labels) await act(async () => { key(view, label).props.onPress(); }); };
 const progress = (view: ReactTestRenderer) => view.root.findAll(node => String(node.props.accessibilityLabel ?? '').includes('digits entered'))[0]!.props.accessibilityLabel;
 
@@ -28,6 +39,8 @@ describe('PinPad', () => {
     const onComplete = jest.fn();
     let view!: ReactTestRenderer;
     await act(async () => { view = create(<PinPad mode="light" title="Enter your PIN" onComplete={onComplete} />); });
+    const compactStyle = styleObject(key(view, '1').props.style({ pressed: false }));
+    expect(compactStyle.width).toBe(uiTokens.control.minHeight);
     await tap(view, '1', '2', '3');
     expect(onComplete).not.toHaveBeenCalled();
     expect(progress(view)).toBe('3 of 4 digits entered');
@@ -76,7 +89,9 @@ describe('PinPad', () => {
     let view!: ReactTestRenderer;
     await act(async () => { view = create(<PinPad mode="light" title="Enter your PIN" onComplete={onComplete} />); });
 
-    expect(key(view, '1')).toBeTruthy();
+    const spaciousStyle = styleObject(key(view, '1').props.style({ pressed: false }));
+    expect(spaciousStyle.width).toBe('30%');
+    expect(spaciousStyle.minHeight).toBe(60);
     expect(key(view, 'Delete last digit')).toBeTruthy();
     expect(progress(view)).toBe('0 of 4 digits entered');
     act(() => view.unmount());

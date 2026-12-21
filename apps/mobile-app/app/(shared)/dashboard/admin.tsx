@@ -2358,6 +2358,7 @@ function PassManagementTab({
   const [columnWidths, setColumnWidths] = useState({ pass: 190, owner: 220, tier: 90, usage: 120, created: 132, status: 90 });
   const [columnFilters, setColumnFilters] = useState({ pass: "", owner: "", tier: "", usage: "", created: "", status: "" });
   const [showColumnFilters, setShowColumnFilters] = useState(false);
+  const [showPassFilters, setShowPassFilters] = useState(false);
   const [sort, setSort] = useState<{ key: "pass" | "owner" | "tier" | "usage" | "created" | "status"; direction: "asc" | "desc" }>({ key: "pass", direction: "asc" });
   const tableWidth = Math.max(920, viewportWidth - 40);
   // Keep row padding and the trailing details affordance inside the measured
@@ -2410,56 +2411,76 @@ function PassManagementTab({
             <Text style={styles.passRegistryTitle}>Pass registry</Text>
             <Text style={styles.passInfo}>Manage passes issued for this event.</Text>
           </View>
-          <IconButton
-            mode={mode}
-            label="Refresh pass registry"
-            onPress={onRefresh}
-            disabled={loading}
-          >
-            <MaterialIcons name="refresh" size={20} color={uiPalette(mode).accent} />
-          </IconButton>
+          <View style={styles.passRegistryActions}>
+            <IconButton
+              mode={mode}
+              label={showPassFilters ? "Hide pass filters" : "Show pass filters"}
+              accessibilityState={{ expanded: showPassFilters, selected: showPassFilters }}
+              onPress={() => setShowPassFilters((open) => !open)}
+            >
+              <MaterialIcons name="filter-list" size={20} color={uiPalette(mode).accent} />
+            </IconButton>
+            <IconButton
+              mode={mode}
+              label="Refresh pass registry"
+              onPress={onRefresh}
+              disabled={loading}
+            >
+              <MaterialIcons name="refresh" size={20} color={uiPalette(mode).accent} />
+            </IconButton>
+          </View>
         </View>
 
-        <View style={styles.passRegistryFilters}>
-          <View>
-            <Text style={styles.passRegistryFilterLabel}>Tier</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.passRegistryFilterRail}
-            >
-              {(["all", "general", "business", "vip"] as const).map((type) => (
-                <FilterChip
-                  key={type}
-                  mode={mode}
-                  label={type === "all" ? "All" : type[0].toUpperCase() + type.slice(1)}
-                  selected={passTypeFilter === type}
-                  onPress={() => onPassTypeFilterChange(type)}
-                />
-              ))}
-            </ScrollView>
+        {showPassFilters ? (
+          <View
+            accessible
+            accessibilityLabel="Pass registry filters"
+            style={styles.passFilterDrawer}
+          >
+            <View>
+              <Text style={styles.passRegistryFilterLabel}>Pass tier</Text>
+              <ScrollView
+                horizontal
+                nestedScrollEnabled
+                directionalLockEnabled
+                showsHorizontalScrollIndicator={Platform.OS === "web"}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.passRegistryFilterRail}
+              >
+                {(["all", "general", "business", "vip"] as const).map((type) => (
+                  <FilterChip
+                    key={type}
+                    mode={mode}
+                    label={type === "all" ? "All tiers" : type[0].toUpperCase() + type.slice(1)}
+                    selected={passTypeFilter === type}
+                    onPress={() => onPassTypeFilterChange(type)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+            <View>
+              <Text style={styles.passRegistryFilterLabel}>Pass status</Text>
+              <ScrollView
+                horizontal
+                nestedScrollEnabled
+                directionalLockEnabled
+                showsHorizontalScrollIndicator={Platform.OS === "web"}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.passRegistryFilterRail}
+              >
+                {(["all", "active", "suspended", "used", "expired", "cancelled"] as const).map((status) => (
+                  <FilterChip
+                    key={status}
+                    mode={mode}
+                    label={status === "all" ? "All statuses" : status[0].toUpperCase() + status.slice(1)}
+                    selected={passStatusFilter === status}
+                    onPress={() => onPassStatusFilterChange(status)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
           </View>
-          <View>
-            <Text style={styles.passRegistryFilterLabel}>Status</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.passRegistryFilterRail}
-            >
-              {(["all", "active", "suspended", "used", "expired", "cancelled"] as const).map((status) => (
-                <FilterChip
-                  key={status}
-                  mode={mode}
-                  label={status === "all" ? "All" : status[0].toUpperCase() + status.slice(1)}
-                  selected={passStatusFilter === status}
-                  onPress={() => onPassStatusFilterChange(status)}
-                />
-              ))}
-            </ScrollView>
-          </View>
-        </View>
+        ) : null}
       </Surface>
 
       <View style={styles.passSearchActions}>
@@ -3932,6 +3953,8 @@ const getStyles = (isDark: boolean, colors: any) =>
       marginTop: 12,
     },
     tabsWrapper: {
+      minWidth: 0,
+      alignSelf: "stretch",
       backgroundColor: colors.background.paper,
       borderBottomWidth: 1,
       borderBottomColor: colors.divider,
@@ -3954,6 +3977,11 @@ const getStyles = (isDark: boolean, colors: any) =>
       gap: uiTokens.space.md,
       justifyContent: "space-between",
     },
+    passRegistryActions: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: uiTokens.space.xs,
+    },
     passRegistryHeadingCopy: {
       flex: 1,
       minWidth: 0,
@@ -3963,8 +3991,11 @@ const getStyles = (isDark: boolean, colors: any) =>
       fontSize: uiTokens.type.title,
       fontWeight: "700",
     },
-    passRegistryFilters: {
+    passFilterDrawer: {
+      borderTopColor: colors.divider,
+      borderTopWidth: uiTokens.control.borderWidth,
       gap: uiTokens.space.md,
+      paddingTop: uiTokens.space.md,
     },
     passRegistryFilterLabel: {
       color: colors.text.secondary,

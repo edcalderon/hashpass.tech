@@ -515,7 +515,11 @@ export function SegmentedTabs<T extends string = string>({
         horizontal
         style={styles.segmentScroll}
         contentContainerStyle={styles.segmentScrollContent}
-        showsHorizontalScrollIndicator={false}
+        showsHorizontalScrollIndicator={Platform.OS === "web"}
+        nestedScrollEnabled
+        directionalLockEnabled
+        scrollEventThrottle={16}
+        accessibilityHint="Swipe horizontally to see more sections."
         keyboardShouldPersistTaps="handled"
       >
         {track}
@@ -1065,7 +1069,7 @@ const styles = StyleSheet.create({
   segmentTrackFull: { alignSelf: "stretch", flexWrap: "nowrap" },
   // A horizontal ScrollView inside a vertical page must keep its content height;
   // flex growth otherwise pushes the next section to the bottom of tall viewports.
-  segmentScroll: { width: "100%", flexGrow: 0 },
+  segmentScroll: { width: "100%", flexGrow: 0, flexShrink: 1, minWidth: 0 },
   segmentScrollContent: { alignItems: "center" },
   segmentTrackScrollable: { flexWrap: "nowrap", minWidth: "100%" },
   segmentScrollable: { flexShrink: 0 },
