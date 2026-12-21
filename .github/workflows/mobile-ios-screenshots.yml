@@ -1,0 +1,63 @@
+name: Upload iOS App Store screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref containing the screenshot set
+        required: true
+        type: string
+      app_version:
+        description: Optional App Store version; leave blank to use the editable version
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-screenshots-${{ inputs.ref }}
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: macos-26
+    environment: production
+    timeout-minutes: 30
+    env:
+      APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_VERSION: ${{ inputs.app_version }}
+    steps:
+      - name: Check out screenshot set
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install Fastlane dependencies
+        working-directory: apps/mobile-app
+        run: bundle install
+
+      - name: Verify screenshot files and upload credentials
+        run: |
+          set -euo pipefail
+          test -n "$APP_STORE_CONNECT_API_KEY_P8"
+          test -n "$APP_STORE_CONNECT_KEY_ID"
+          test -n "$APP_STORE_CONNECT_ISSUER_ID"
+          screenshot_dir="apps/mobile-app/assets/store/app-store/en-US"
+          test -d "$screenshot_dir"
+          test "$(find "$screenshot_dir" -maxdepth 1 -type f -name '*.png' | wc -l | tr -d ' ')" -ge 4
+
+      - name: Replace App Store screenshots
+        working-directory: apps/mobile-app
+        run: bundle exec fastlane ios screenshots
+
+      - name: Record upload scope
+        run: |
+          {
+            echo '## App Store screenshots uploaded'
+            echo '- Replaced screenshot assets for locales present in the checked-out screenshot set.'
+            echo '- No app binary or other metadata was uploaded.'
+            echo '- The workflow did not submit the app for review.'
+          } >> "$GITHUB_STEP_SUMMARY"
