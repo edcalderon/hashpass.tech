@@ -45,7 +45,6 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_COST_REPORT_ROLE_ARN }}
-          allowed-account-ids: ${{ vars.AWS_COST_REPORT_ACCOUNT_ID }}
           aws-region: us-east-1
           mask-aws-account-id: true
       - name: Privately notify on AWS cost or build-trigger alerts

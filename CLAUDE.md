@@ -503,6 +503,9 @@ remain in [`archive/amplify/README.md`](archive/amplify/README.md).
 - The core deploy helper packages the Expo Router API, updates the configured Lambda, and verifies `https://api.hashpass.tech/api/config/versions` or `https://api-dev.hashpass.tech/api/config/versions`. A stale endpoint fails the deploy.
 - The core production-site workflow runs core database migrations on pushes to `develop` and `main`. Its production-only build and deploy jobs run only when the target resolver returns `production`; a `develop` run still migrates the development database and explicitly skips those site jobs.
 - The remaining core site pipelines are `hashpass-dev-site` and `hashpass-production-site`. BSL and CBWeek pipelines have been removed.
+- Keep the GitHub Actions variable `AWS_MANUAL_BUILD_PIPELINES` set to
+  `hashpass-dev-site,hashpass-production-site`; the AWS cost/build-trigger guard
+  must not query the retired BSL or CBWeek pipelines.
 - `infra-deploy.yml` retains its `main`/`develop` triggers for core database and API deployment. The former BSL SST deployment was removed.
 - Use the `hashpass` profile and a non-printing comparison with private `AWS_TARGET_ACCOUNT_ID` before local production mutations; `default` is not a production fallback.
 - The [canonical build-cost task](.agents/active/task-build-cost-containment-and-cicd-migration.md) records deployment evidence and recovery safeguards. Budget email alerts are live; the daily cost/trigger guard schedule awaits [PR #249](https://github.com/hashpass-tech/hashpass.tech/pull/249) reaching `main`.

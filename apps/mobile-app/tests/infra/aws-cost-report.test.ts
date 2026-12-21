@@ -20,8 +20,13 @@ const source = fs
 (async () => {
   try {
     await main();
-  } catch {
-    console.error('AWS cost and build-trigger guard could not complete. Check the read-only role and account configuration.');
+  } catch (error) {
+    const safeAwsFailure = /^AWS (?:sts get-caller-identity|ce get-cost-and-usage|budgets describe-budget|codepipeline get-pipeline) failed; check the read-only role and account configuration\.$/;
+    console.error(
+      error && typeof error.message === 'string' && safeAwsFailure.test(error.message)
+        ? error.message
+        : 'AWS cost and build-trigger guard could not complete. Check the read-only role and account configuration.',
+    );
     process.exitCode = 1;
   }
 })()`,
@@ -185,19 +190,14 @@ describe("read-only AWS cost guard", () => {
     },
   );
 
-  it("checks every migrated pipeline in its own region", async () => {
-    const names = [
-      "hashpass-dev-site",
-      "hashpass-production-site",
-      "hashpass-cbweek2026-develop-site",
-      "bsl-hashpass-dev",
-    ];
+  it("checks every active site pipeline in its own region", async () => {
+    const names = ["hashpass-dev-site", "hashpass-production-site"];
     const result = await report({ pipelines: names.join(",") });
     expect(result.exitCode).toBe(0);
     const pipelineCalls = result.calls.filter(
       (args) => args[0] === "codepipeline",
     );
-    expect(pipelineCalls).toHaveLength(4);
+    expect(pipelineCalls).toHaveLength(2);
     for (const args of pipelineCalls) {
       expect(args[args.indexOf("--region") + 1]).toBe("us-east-2");
       expect(args.filter((arg) => arg === "--region")).toHaveLength(1);
@@ -218,12 +218,18 @@ describe("read-only AWS cost guard", () => {
     expect(result.calls).toHaveLength(0);
   });
 
-  it("defaults to monitoring all four migrated pipelines when the variable is absent", async () => {
+  it("defaults to monitoring both active site pipelines when the variable is absent", async () => {
     const result = await report({ pipelines: "" });
     expect(result.exitCode).toBe(0);
+    expect(result.privateReport).toMatchObject({
+      pipelines: [
+        { name: "hashpass-dev-site", manualOnly: true },
+        { name: "hashpass-production-site", manualOnly: true },
+      ],
+    });
     expect(
       result.calls.filter((args) => args[0] === "codepipeline"),
-    ).toHaveLength(4);
+    ).toHaveLength(2);
   });
 
   it("rejects a mismatched account before accessing billing or pipelines", async () => {
@@ -239,12 +245,18 @@ describe("read-only AWS cost guard", () => {
     expect(result.calls.some((args) => args[0] === "codepipeline")).toBe(false);
   });
 
+  it("does not query retired tenant pipelines", async () => {
+    const result = await report({
+      pipelines: "hashpass-cbweek2026-develop-site,bsl-hashpass-dev",
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.calls.some((args) => args[0] === "codepipeline")).toBe(false);
+  });
+
   it("sanitizes AWS failures instead of dumping private command details", async () => {
     const result = await report({ fail: true });
     expect(result.exitCode).toBe(1);
-    expect(result.output).toContain(
-      "AWS cost and build-trigger guard could not complete",
-    );
+    expect(result.output).toContain("AWS sts get-caller-identity failed");
     expect(result.output).not.toContain(testAccount);
     expect(result.output).not.toContain("private AWS payload");
   });
