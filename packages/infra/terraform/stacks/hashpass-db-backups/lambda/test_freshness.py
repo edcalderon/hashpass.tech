@@ -121,7 +121,7 @@ class UnchangedBackupFreshnessTest(unittest.TestCase):
     def test_marker_for_missing_dump_does_not_hide_a_stale_backup(self):
         orphan = self.marker(dump_key="prod/core/core-prod_20261001T000000Z.dump")
         selected = freshness.newest_backup_state(
-            FakeS3([self.dump_obj, orphan]), "backup-bucket", "prod/core/", CORE["min_bytes"]
+            FakeS3([{**self.dump_obj, "LastModified": NOW - datetime.timedelta(hours=201)}, orphan]), "backup-bucket", "prod/core/", CORE["min_bytes"]
         )
         problem = freshness.evaluate(CORE, selected, NOW)
         self.assertEqual(problem["kind"], "stale")
@@ -159,13 +159,13 @@ class UnchangedBackupFreshnessTest(unittest.TestCase):
 
     def test_stale_unchanged_marker_explains_full_dump_and_verification_age(self):
         selected = freshness.newest_backup_state(
-            FakeS3([self.dump_obj, self.marker(hours_old=9)]), "backup-bucket", "prod/core/", CORE["min_bytes"]
+            FakeS3([self.dump_obj, self.marker(hours_old=201)]), "backup-bucket", "prod/core/", CORE["min_bytes"]
         )
         problem = freshness.evaluate(CORE, selected, NOW)
         self.assertEqual(problem["kind"], "stale")
         self.assertTrue(problem["verified_unchanged"])
         message = freshness.build_message([problem], NOW)
-        self.assertIn("unchanged-data verification is 9.0 hours old", message)
+        self.assertIn("unchanged-data verification is 201.0 hours old", message)
         self.assertIn(f"Last full dump: {self.dump_key}", message)
         self.assertIn(self.marker_key, message)
 
