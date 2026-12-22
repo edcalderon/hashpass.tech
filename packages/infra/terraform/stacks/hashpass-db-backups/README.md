@@ -39,10 +39,12 @@ Compare the S3 `ChecksumSHA256` with the local file before deleting the local co
 
 ## Scheduled backups and restore drill
 
-The change-aware workflow and writer policy described below are being prepared on
-`develop`. Production continues to upload a full dump each run until the workflow
-is released and this Terraform stack is applied. If the new workflow reaches
-production first, missing read/list permissions make it fall back to a full dump.
+The workflow is scheduled weekly for core production and shared development. It compares
+verified database state and writes a full restore point when data changes or the prior
+full dump reaches seven days. If the writer role cannot read or validate its state,
+the workflow safely falls back to uploading a full dump. The Terraform defaults below
+set freshness alerts for the weekly cadence; apply this stack after changing them so
+the deployed Lambda uses the same limits.
 
 | Workflow | Schedule | What it does |
 |----------|----------|--------------|
