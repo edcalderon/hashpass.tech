@@ -4,7 +4,7 @@ title: Database backup and recovery
 
 # Database backup and recovery
 
-**Status (2026-11-09):** Scheduled full dumps, read-only DB credentials, freshness alarm, retention, Object Lock, cross-region replication and pre-migration dumps are live. Change-aware backup deduplication is being implemented on `develop` under issue #609; it is not active in production until released and the Terraform writer policy is applied. Until then, every successful scheduled run uploads a full dump.
+**Status (2026-12-22):** Core production and shared development database backups run weekly through GitHub Actions. Dumps are validated and change-aware: changed content creates a full restore point, while unchanged data gets a verification marker; a full restore point is forced at least every seven days. The independent freshness checker monitors both the primary and replica buckets, and production migrations still require their own pre-migration dumps.
 
 ## Constraint: Supabase free tier
 
@@ -18,29 +18,28 @@ retired BSL project are on the **free plan**. That plan has no add-ons, so:
   continuous archiving is not possible on a managed project.
 
 Consequence: **the only backups that exist are the ones we take ourselves**, as logical
-dumps (`pg_dump`). While the current workflow is live, recovery point is the age of the newest
-dump, not "any second". After change-aware deduplication reaches production, it will use the newest
-full dump plus the latest verified unchanged check. Treat the S3 bucket as the first line of defence,
-not the second.
+dumps (`pg_dump`). Recovery point is the age of the newest verified state, not "any second":
+the workflow records a full dump when data changes and a small verification marker when it does not.
+Treat the S3 bucket as the first line of defence, not the second.
 
 ## What exists
 
 | Piece | Where |
 |-------|-------|
 | Bucket (private, encrypted, versioned, TLS-only, `prevent_destroy`) | `packages/infra/terraform/stacks/hashpass-db-backups` |
-| Dump workflow (core every 3 hours, shared dev weekly; currently full dump each run) | `.github/workflows/db-backup.yml` |
+| Dump workflow (core and shared dev weekly; Sundays at 06:30 and 06:45 UTC) | `.github/workflows/db-backup.yml` |
 | Quarterly restore drill (restore into throwaway `postgres:17`, compare row counts) | `.github/workflows/db-restore-drill.yml` |
 | Freshness alarm (Lambda + SNS + CloudWatch, independent of GitHub) | same Terraform stack, `lambda/freshness.py` |
 | Row-count helpers | `packages/tools/scripts/db-backup/` |
 | Final BSL archive and the one-off 2026-10-21 dumps | `prod/bsl-final/`, `prod/core/`, `dev/shared/` |
 
-AWS access is OIDC-only. The live writer role can `PutObject` under the backup prefixes; the
-change-aware update will add scoped object listing and `GetObject` only for fingerprint state files,
-never dump bodies. The reader role reads the dump prefixes. Both are trusted only from `main`.
+AWS access is OIDC-only. The writer role is scoped to write dumps and state under the backup
+prefixes, read the two fingerprint state files, and list backup object metadata; it cannot read dump
+bodies. The reader role reads the dump prefixes. Both are trusted only from `main`.
 
 ## Known limits of the current design
 
-* **RPO is up to 3 hours** when the schedule runs on time, and up to ~8 hours if GitHub drops a run (core) / 7 days (dev). Anything written after the last dump is lost in a disaster.
+* **RPO is up to 7 days** when the weekly schedule runs on time. If GitHub delays or skips a run, recovery may be older; the freshness checker alerts after 200 hours (8 days and 8 hours) without a verified backup state. Anything written after the last full dump or unchanged-data check is lost in a disaster.
 * **Silent failure is covered only once the alert email is confirmed.** The freshness Lambda emails when the newest
   dump is too old or too small, which also catches a schedule that never ran. The SNS subscription is created
   `PendingConfirmation` and does nothing until the recipient confirms it.
@@ -52,10 +51,9 @@ never dump bodies. The reader role reads the dump prefixes. Both are trusted onl
 * **Free projects pause after about a week of inactivity.** Production is active; dev may pause and its dump will fail until restored.
 * Single account, single region (us-east-2).
 
-## Change-aware backup policy (in implementation)
+## Change-aware backup policy
 
-The workflow on `develop` implements these rules; they take effect only after the workflow is
-released and the Terraform writer policy is applied:
+The production and development workflows apply these rules:
 
 * Validate that a dump is larger than 100 kB, readable by `pg_restore`, and has a nonempty row-count
   sidecar. Core production also requires at least one public row; shared development may be empty.
@@ -63,10 +61,10 @@ released and the Terraform writer policy is applied:
   fingerprint, table count, and total row count exactly match the last verified state. Any real
   content change, however small, creates a full dump.
 * Force a full dump at least every seven days, leaving room inside the 14-day frequent retention.
-  Always retain a full dump on the scheduled daily and monthly tiers, even when unchanged, so the
-  35-day and 365-day restore points are preserved. Between other full dumps, write a small unchanged
-  marker. The freshness checker accepts it only when it points to the newest existing full dump and
-  that dump passes the size threshold.
+  Weekly scheduled runs do not create separate daily or monthly restore tiers; production
+  pre-migration dumps continue to use the 35-day daily tier. Between full dumps, write a small
+  unchanged marker. The freshness checker accepts it only when it points to the newest existing
+  full dump and that dump passes the size threshold.
 * Keep the state JSON and marker objects separate from restore inputs. Restore only `.dump` files and
   compare their adjacent `.counts.txt` sidecars. The Lambda still uses `s3:ListBucket` only and reads
   neither database dumps nor state contents.
@@ -79,7 +77,7 @@ option for repeatable output used when comparing dumps.
 
 Keep it small and owned by us. Do not build WAL tooling that the platform will not let us run.
 
-1. **Dump more often** (built). Every 3 hours for core (GitHub drops scheduled runs, so the extra runs are redundancy); the database is a few MB.
+1. **Scheduled dumps** (built). Core production and shared development run once a week. A full restore point is forced at least every seven days; GitHub schedule delays can extend the recovery window.
 2. **Read-only backup role** (built). `backup_reader` with `pg_read_all_data`, `bypassrls`, read-only by default, used by `DB_BACKUP_*_DB_URL`.
 3. **Independent freshness alarm** (built). EventBridge-scheduled Lambda that checks the age and size of the newest dump and emails through SNS.
 4. **Retention tiers** (built). `db-backup.yml` tags each upload `tier=frequent|daily|monthly|dev`; the bucket's lifecycle
@@ -93,7 +91,7 @@ Keep it small and owned by us. Do not build WAL tooling that the platform will n
      Delete markers are not replicated, so a delete in the primary does not remove the replica copy. Only objects written after
      2026-10-21 replicate automatically.
    * **Not covered:** compromise of the AWS account itself. A cross-account copy needs a second account and is not built.
-   * The freshness Lambda also alerts when the newest replicated `prod/core/` dump is older than 12 hours.
+   * The freshness Lambda alerts when the newest replicated `prod/core/` backup state is older than 212 hours.
 6. **Yearly full disaster exercise** (procedure below, manual). Not automated: it needs a fresh Supabase project.
 7. **Dump before every production migration** (built). `pnpm run db:migrate` takes a verified `pg_dump` (postgres:17 container,
    `pg_restore -l` check) before applying the first pending migration to any production profile, and aborts the migration
@@ -103,7 +101,7 @@ Keep it small and owned by us. Do not build WAL tooling that the platform will n
 
 ### Build vs upgrade
 
-If the event load or the cost of 3 hours of lost data becomes unacceptable, the answer is the paid
+If the event load or the cost of up to a week of lost data becomes unacceptable, the answer is the paid
 plan (platform daily backups, then the PITR add-on), not more custom tooling. The custom service above
 is still worth keeping then as an independent copy outside Supabase.
 

@@ -35,13 +35,13 @@ variable "alert_email" {
 }
 
 variable "core_max_age_hours" {
-  description = "Alert when the newest prod/core dump is older than this. The workflow runs every 3 hours."
+  description = "Alert when the newest prod/core backup state is older than this. The workflow runs weekly."
   type        = number
-  default     = 8
+  default     = 200
 }
 
 variable "dev_max_age_hours" {
-  description = "Alert when the newest dev/shared dump is older than this. The workflow runs weekly."
+  description = "Alert when the newest dev/shared backup state is older than this. The workflow runs weekly."
   type        = number
   default     = 200
 }
@@ -68,15 +68,15 @@ variable "retention_days" {
   description = "Days a dump is kept, by the `tier` object tag set by db-backup.yml. Untagged objects (manual and final dumps) never expire."
   type        = map(number)
   default = {
-    frequent = 14  # every 6-hour core dump
-    daily    = 35  # the 00:30 UTC core dump
-    monthly  = 365 # the 00:30 UTC dump on the 1st
+    frequent = 14  # weekly core dump; full restore point forced every 7 days
+    daily    = 35  # pre-migration restore points
+    monthly  = 365 # reserved for monthly restore points
     dev      = 90  # weekly shared-dev dump
   }
 }
 
 variable "replica_core_max_age_hours" {
-  description = "Alert when the newest replicated prod/core dump is older than this (replication lag or failure)."
+  description = "Alert when the newest replicated prod/core backup state is older than this (replication lag or failure)."
   type        = number
-  default     = 12
+  default     = 212
 }

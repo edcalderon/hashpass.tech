@@ -1,6 +1,6 @@
 name: Database backup
 
-# Dump of core production every 3 hours (GitHub drops or delays scheduled runs, so the extra runs are redundancy), weekly dump of shared dev, into the private
+# Dump core production and shared development once a week into the private
 # hashpass-db-backups bucket. AWS access is OIDC-only through a role that can
 # write dumps, list scoped object metadata, and read/write one state object
 # under each target prefix (see packages/infra/terraform/stacks/hashpass-db-backups).
@@ -9,8 +9,8 @@ name: Database backup
 
 on:
   schedule:
-    - cron: "30 */3 * * *"   # core production, every 3 hours
-    - cron: "45 6 * * 0"   # shared dev, Sundays
+    - cron: "30 6 * * 0"   # core production, Sundays at 06:30 UTC
+    - cron: "45 6 * * 0"   # shared dev, Sundays at 06:45 UTC
   workflow_dispatch:
     inputs:
       target:
@@ -57,8 +57,9 @@ jobs:
           TS=$(date -u +%Y%m%dT%H%M%SZ)
           OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
 
-          # Preserve the scheduled long-retention restore points even when the
-          # database is unchanged. Manual runs always use the frequent tier.
+          # Weekly production runs use the frequent tier and force a full
+          # restore point when the previous one reaches the seven-day limit.
+          # Manual runs also use the frequent tier.
           if [ "$TARGET" = "shared-dev" ]; then TIER=dev
           elif [ "${TS:9:2}" = "00" ] && [ "${TS:6:2}" = "01" ]; then TIER=monthly
           elif [ "${TS:9:2}" = "00" ]; then TIER=daily
