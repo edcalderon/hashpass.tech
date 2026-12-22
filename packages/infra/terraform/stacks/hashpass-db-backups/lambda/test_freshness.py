@@ -61,7 +61,7 @@ class FreshnessMessageTest(unittest.TestCase):
         self.assertIn("must be under 200 hours", message)
         self.assertIn("0.8 hours overdue", message)
         self.assertIn("core-prod_20261026T132230Z.dump", message)
-        self.assertIn("delayed or dropped scheduled runs", message)
+        self.assertIn("delayed or dropped the weekly scheduled run", message)
         self.assertIn("--field target=core-production", message)
         self.assertIn("actions/workflows/db-backup.yml", message)
         self.assertIn("blob/main/apps/docs/docs/infra/database-backup-and-recovery.md", message)
