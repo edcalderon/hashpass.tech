@@ -158,8 +158,9 @@ class UnchangedBackupFreshnessTest(unittest.TestCase):
         self.assertEqual(selected["verification_key"], newer["Key"])
 
     def test_stale_unchanged_marker_explains_full_dump_and_verification_age(self):
+        old_dump = {**self.dump_obj, "LastModified": NOW - datetime.timedelta(hours=240)}
         selected = freshness.newest_backup_state(
-            FakeS3([self.dump_obj, self.marker(hours_old=201)]), "backup-bucket", "prod/core/", CORE["min_bytes"]
+            FakeS3([old_dump, self.marker(hours_old=201)]), "backup-bucket", "prod/core/", CORE["min_bytes"]
         )
         problem = freshness.evaluate(CORE, selected, NOW)
         self.assertEqual(problem["kind"], "stale")
