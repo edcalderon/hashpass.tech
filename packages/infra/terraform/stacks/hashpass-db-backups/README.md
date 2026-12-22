@@ -46,7 +46,7 @@ production first, missing read/list permissions make it fall back to a full dump
 
 | Workflow | Schedule | What it does |
 |----------|----------|--------------|
-| `.github/workflows/db-backup.yml` | core production every 3 hours (:30 past 00/03/06/…/21 UTC); shared dev Sundays 06:45 UTC | Counts public rows and makes a full `pg_dump` (postgres:17). Daily/monthly retention runs always keep a full restore point; other runs upload for a content change or seven-day refresh and record small unchanged markers between full dumps. |
+| `.github/workflows/db-backup.yml` | core production Sundays 06:30 UTC; shared dev Sundays 06:45 UTC | Counts public rows and makes a full `pg_dump` (postgres:17). Changed data uploads a full dump; unchanged data records a small verification marker, with a full restore point forced at least every seven days. |
 | `.github/workflows/db-restore-drill.yml` | quarterly (Jan/Apr/Jul/Oct, day 5) | Restores the newest dump into a throwaway postgres:17 and compares every public table's row count with the counts captured at backup time |
 
 AWS access is OIDC only. Both roles retain the repository's `main` branch
@@ -68,7 +68,7 @@ Repository configuration (names only):
 
 ## Retention, lock and replica
 
-* `db-backup.yml` tags full dumps with `tier=frequent|daily|monthly|dev` (14 / 35 / 365 / 90 days). Daily and monthly runs keep full dumps even when unchanged, preserving the 35-day and 365-day restore points. State and unchanged-marker objects use `frequent` (14 days). Untagged objects never expire.
+* `db-backup.yml` tags full dumps with `tier=frequent|daily|monthly|dev` (14 / 35 / 365 / 90 days). Weekly core dumps use `frequent` (14 days), shared-dev dumps use `dev` (90 days), and pre-migration dumps use `daily` (35 days). State and unchanged-marker objects use `frequent`. Untagged objects never expire.
 * Object Lock GOVERNANCE, 14 days, on both buckets. Irreversible once enabled.
 * Replica: `hashpass-db-backups-replica-<account>-us-west-2`, versioned, locked, encrypted, no delete-marker replication.
   Same account, so it does not protect against account compromise.
@@ -80,8 +80,7 @@ Repository configuration (names only):
 A Lambda (`hashpass-db-backups-freshness`, every 2 hours, no GitHub dependency) lists full dumps
 and unchanged markers under `prod/core/` and `dev/shared/`. It counts a marker as fresh only when it
 references the newest existing dump and that dump is at least 100 kB. It emails the
-`hashpass-db-backups-alerts` SNS topic when core's newest verified state is older than 8 hours, dev
-is older than 200 hours, or a full dump is under 100 kB. A CloudWatch alarm on the Lambda's own
+`hashpass-db-backups-alerts` SNS topic when core or dev's newest verified state is older than 200 hours, the replicated core state is older than 212 hours, or a full dump is under 100 kB. A CloudWatch alarm on the Lambda's own
 errors (missing data counts as a failure) covers the checker failing. The email names the full dump
 and latest unchanged check when applicable, the age against the limit, why it matters, and the
 `gh workflow run db-backup.yml` command that fixes it (message built in `lambda/freshness.py`, covered
@@ -99,7 +98,8 @@ stale dump as the primary is folded into the primary alert, so one incident is o
 
 * Supabase is on the **free plan**: no platform backups, no PITR, no add-ons. These dumps are the
   only backups; the recovery point is the most recent full dump plus verified unchanged checks.
-  A full dump is forced at least every seven days and retained by the lifecycle tier. See
+  Core production and shared development are scheduled weekly. A full dump is forced at least every
+  seven days and retained by the lifecycle tier. See
   `apps/docs/docs/infra/database-backup-and-recovery.md` for limits and the hardening plan.
 * Nothing replicates the bucket to another region.
 * The dump is logical: it covers the `public` schema and the objects `pg_dump` can read
