@@ -18,10 +18,9 @@ retired BSL project are on the **free plan**. That plan has no add-ons, so:
   continuous archiving is not possible on a managed project.
 
 Consequence: **the only backups that exist are the ones we take ourselves**, as logical
-dumps (`pg_dump`). While the current workflow is live, recovery point is the age of the newest
-dump, not "any second". After change-aware deduplication reaches production, it will use the newest
-full dump plus the latest verified unchanged check. Treat the S3 bucket as the first line of defence,
-not the second.
+dumps (`pg_dump`). Recovery point is the age of the newest verified state, not "any second":
+the workflow records a full dump when data changes and a small verification marker when it does not.
+Treat the S3 bucket as the first line of defence, not the second.
 
 ## What exists
 
@@ -34,9 +33,9 @@ not the second.
 | Row-count helpers | `packages/tools/scripts/db-backup/` |
 | Final BSL archive and the one-off 2026-10-21 dumps | `prod/bsl-final/`, `prod/core/`, `dev/shared/` |
 
-AWS access is OIDC-only. The live writer role can `PutObject` under the backup prefixes; the
-change-aware update will add scoped object listing and `GetObject` only for fingerprint state files,
-never dump bodies. The reader role reads the dump prefixes. Both are trusted only from `main`.
+AWS access is OIDC-only. The writer role is scoped to write dumps and state under the backup
+prefixes, read the two fingerprint state files, and list backup object metadata; it cannot read dump
+bodies. The reader role reads the dump prefixes. Both are trusted only from `main`.
 
 ## Known limits of the current design
 
