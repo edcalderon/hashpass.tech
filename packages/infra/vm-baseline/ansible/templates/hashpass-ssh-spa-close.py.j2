@@ -1,0 +1,27 @@
+#!/usr/bin/python3
+import ipaddress
+import subprocess
+import sys
+
+
+if len(sys.argv) != 4 or sys.argv[2] not in {"tcp", "6"} or sys.argv[3] != "22":
+    raise SystemExit(2)
+
+address = ipaddress.ip_address(sys.argv[1])
+if address.version != 4:
+    raise SystemExit(2)
+
+subprocess.run(
+    [
+        "/usr/sbin/nft",
+        "delete",
+        "element",
+        "inet",
+        "hashpass_ssh_spa",
+        "ssh4",
+        "{ " + str(address) + " }",
+    ],
+    check=False,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+)

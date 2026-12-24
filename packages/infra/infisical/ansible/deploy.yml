@@ -1,4 +1,6 @@
 ---
+- import_playbook: host-audit.yml
+
 - name: Deploy the portable HASHPASS Infisical stack
   hosts: infisical
   become: true

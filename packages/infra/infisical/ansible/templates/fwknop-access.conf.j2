@@ -1,0 +1,15 @@
+# Only a valid, encrypted and HMAC-authenticated SPA packet can request SSH.
+# Keep this file root-readable only; Ansible also suppresses task output.
+SOURCE ANY
+DESTINATION {{ infisical_public_ipv4 }}
+OPEN_PORTS tcp/22
+REQUIRE_SOURCE_ADDRESS Y
+FW_ACCESS_TIMEOUT 120
+MAX_FW_TIMEOUT 120
+ENABLE_CMD_EXEC N
+CMD_CYCLE_OPEN /usr/local/sbin/hashpass-ssh-spa-open $IP $PROTO $PORT
+CMD_CYCLE_CLOSE /usr/local/sbin/hashpass-ssh-spa-close $IP $PROTO $PORT
+CMD_CYCLE_TIMER 120
+KEY_BASE64 {{ fwknop_key_base64 }}
+HMAC_KEY_BASE64 {{ fwknop_hmac_key_base64 }}
+HMAC_DIGEST_TYPE SHA256

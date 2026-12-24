@@ -1,0 +1,38 @@
+{
+  "groups": {
+    "group:infisical-operators": ["edcalderon@github"]
+  },
+  "tagOwners": {
+    "tag:infisical": ["group:infisical-operators"],
+    "tag:infisical-ci": ["group:infisical-operators"]
+  },
+  "grants": [
+    {
+      "src": ["autogroup:member"],
+      "dst": ["autogroup:self"],
+      "ip": ["*"]
+    },
+    {
+      "src": ["group:infisical-operators"],
+      "dst": ["tag:infisical"],
+      "ip": ["tcp:22"]
+    },
+    {
+      "src": ["tag:infisical-ci"],
+      "dst": ["tag:infisical"],
+      "ip": ["tcp:443"]
+    }
+  ],
+  "tests": [
+    {
+      "src": "edcalderon@github",
+      "accept": ["tag:infisical:22"],
+      "deny": ["tag:infisical:80", "tag:infisical:443"]
+    },
+    {
+      "src": "tag:infisical-ci",
+      "accept": ["tag:infisical:443"],
+      "deny": ["tag:infisical:22", "tag:infisical:80"]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+---
+- name: Install Tailscale without enrolling the VM
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Require Debian 12
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == "Debian"
+          - ansible_distribution_major_version == "12"
+        fail_msg: This Tailscale setup currently supports Debian 12 only.
+
+    - name: Ensure the APT keyring directory exists
+      ansible.builtin.file:
+        path: /usr/share/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the Tailscale stable repository signing key
+      ansible.builtin.get_url:
+        url: https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg
+        dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Configure the signed Tailscale stable repository
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg]
+          https://pkgs.tailscale.com/stable/debian bookworm main
+        filename: tailscale
+        state: present
+        update_cache: true
+
+    - name: Install Tailscale without an auth key
+      ansible.builtin.apt:
+        name: tailscale
+        state: present
+
+    - name: Start Tailscale daemon
+      ansible.builtin.systemd:
+        name: tailscaled
+        enabled: true
+        state: started

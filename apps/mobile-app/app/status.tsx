@@ -8,7 +8,7 @@ import { apiClient } from '@/lib/api-client';
 import { useTranslation } from '../i18n/i18n';
 import { MaterialIcons } from '../lib/vector-icons';
 
-const EXTERNAL_STATUS_URL = 'https://hashpass.status.cig.technology/';
+const PUBLIC_STATUS_URL = 'https://status.hashpass.tech/';
 const STATUS_REQUEST_TIMEOUT_MS = 30000;
 
 type StatusTab = 'internal' | 'external';
@@ -262,7 +262,7 @@ export default function StatusPage() {
             accessibilityState={{ selected: activeTab === 'external' }}
           >
             <Text style={[styles.tabText, activeTab === 'external' && styles.activeTabText]}>
-              {t('externalTab', 'External Monitor')}
+              {t('externalTab', 'Public Status')}
             </Text>
             {activeTab === 'external' && <View style={styles.tabIndicator} />}
           </TouchableOpacity>
@@ -526,7 +526,7 @@ export default function StatusPage() {
         </>
       ) : (
         <View style={styles.section}>
-          <ExternalStatusPreview url={EXTERNAL_STATUS_URL} />
+          <ExternalStatusPreview url={PUBLIC_STATUS_URL} />
         </View>
       )}
     </ScrollView>

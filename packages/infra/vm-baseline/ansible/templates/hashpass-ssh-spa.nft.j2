@@ -1,0 +1,13 @@
+table inet hashpass_ssh_spa {
+  set ssh4 {
+    type ipv4_addr
+    flags timeout
+    timeout {{ baseline_ssh_spa_timeout_seconds }}s
+  }
+
+  chain input {
+    type filter hook input priority -5; policy accept;
+    iifname "{{ baseline_public_interface }}" meta l4proto tcp tcp dport 22 ct state new ip saddr @ssh4 accept
+    iifname "{{ baseline_public_interface }}" meta l4proto tcp tcp dport 22 ct state new drop
+  }
+}

@@ -1,5 +1,8 @@
 # HASHPASS self-hosted Infisical
 
+The shared OVH secrets and monitoring layout, baseline SSH model, and open
+security gates are summarized in the [self-hosted platform architecture](../../../docs/architecture/self-hosted-secrets-and-status-platform.md).
+
 This package runs an owned Infisical instance on an isolated Linux VM. The
 Compose core is independent of the cloud provider. Provider-specific VM,
 network, DNS, and storage provisioning belong in separate adapters; the host
@@ -7,68 +10,115 @@ must exist before this package is applied.
 
 ## Current status
 
-The owner approved the OVH `d2-4` as the initial size. The Debian 12 host is
-provisioned and hardened, and the development-only Infisical, PostgreSQL, and
-Redis stack is running. OVH classifies Discovery instances for test,
-development, and sandbox use; this single-node choice accepts shared-capacity
-and availability risk. The OVH security group now permits SSH from the
-operator workstation's `/32`, HTTP for ACME, and HTTPS from that same `/32`.
-The Route 53 A and CAA records and Caddy HTTPS edge are active. From the
-approved operator `/32`, `https://secrets.hashpass.tech/api/status` returned
-HTTP 200 with a verified certificate and TLS 1.3; HTTP redirects to HTTPS.
-The host UFW and OVH security group both restrict TCP/443 to that `/32`, while
-TCP/80 is open for ACME and redirects. Infisical remains bound to
-`127.0.0.1:8080`; PostgreSQL and Redis have no host-published ports. Caddy's
-validated configuration enables `x25519mlkem768` with `x25519` fallback. The
-available OpenSSL 3.0 client cannot independently verify hybrid negotiation.
-CIG Infisical and the AWS development bootstrap remain in service during
-migration. This verifies the endpoint, not readiness for agent secrets.
+The owner approved OVH `d2-4` as the initial size. The locked Debian 12 VM was
+deleted on 2026-12-22 after a clean replacement was provisioned and verified.
+The replacement's Ed25519 host fingerprint was read from the authenticated
+OVH serial console, pinned locally, and checked during SSH login. Key-only SSH
+and non-interactive sudo work. Root SSH, password authentication, and keyboard-
+interactive authentication are disabled. Local SSH forwarding is limited to
+`127.0.0.1:8080`.
 
-A private Tailscale management path is documented in
-[`tailscale/`](tailscale/README.md). Tailscale is installed on the workstation
-and VM. The workstation node is online, but its intended tailnet identity and
-policy have not been confirmed. The VM is waiting for sign-in. Keep the current
-SSH `/32` rule until restricted tailnet access, post-reboot connectivity, and
-OVH console recovery all work. Tailscale provides administration connectivity;
-it does not replace encrypted off-host backups.
+The original 10 GB OVH Block Storage volume remains LUKS-encrypted and is
+persistently mounted by UUID at `/srv/hashpass-infisical`. Docker Engine
+29.10.2 and Compose 5.8.1 are installed from Docker's signed Debian repository;
+Docker and containerd store data on that encrypted volume and require its mount
+before starting. Four stale container records from the old engine were removed
+without deleting the PostgreSQL, Redis, or Caddy data volumes. The stack has
+been recreated from the pinned Compose configuration: PostgreSQL and Redis
+report healthy, the Infisical loopback `/api/status` endpoint returns HTTP 200,
+and Caddy serves the preserved certificate. An HTTPS request from loopback
+receives 403 from Caddy's source allowlist, as intended. Route 53 now points
+`secrets.hashpass.tech` to `51.79.94.184` with a 60-second TTL; both 1.1.1.1
+and 8.8.8.8 resolve the replacement. OVH classifies Discovery
+instances for test, development, and sandbox use, so this single-node `d2-4`
+choice accepts shared-capacity and availability risk. The 50 GB boot disk has
+no verified at-rest encryption.
 
-Outbound SMTP is configured on the owned Infisical instance using the approved
-no-reply mailbox. DNS identifies the configured mail host as an MX target for
-the sender domain, STARTTLS certificate validation and SMTP authentication
-both pass, and the API returned HTTP 200 after the service was recreated. No
-message was sent. The password is held separately in `.smtp.env` as a
-root-owned mode `0600` file on the encrypted volume; it is not committed or
-stored inside Infisical.
+The OVH security group permits TCP/22 from any IPv4 for SPA recovery under the
+owner's explicit approval; the host accepts key-only SSH and drops new public
+connections without a valid SPA grant. TCP/80 is open for ACME; TCP/443 remains
+restricted to the configured operator `/32`. Tailscale 1.106.6 is online, and
+fresh SSH over the tailnet succeeds. The reviewed tailnet policy is applied
+and the VM is tagged `tag:infisical`; SSH and the Infisical status endpoint
+were verified after tagging. fwknop is installed and active with root-only
+SPA configuration. The UDP/62201 provider rule and host nftables gate are
+active. Tests confirmed that unauthenticated public SSH is blocked, an
+authenticated SPA packet opens it for 120 seconds, and it is blocked again
+after the grant expires. The active Tailscale policy grants the operator group
+TCP/22 to the tagged Infisical VM and denies 80/443 to it. Its existing
+`autogroup:self` rule allows a tailnet member to reach devices owned by that
+same user on all ports; this is tailnet policy only and does not change OVH
+firewall rules or reach untailnetted OVH VMs. `ed-System` was untagged and
+offline during the last inventory. The VM reported Tailscale key expiry enabled
+with about 179 days remaining (2026-12-22). A controlled reboot on 2026-12-23
+UTC restored pinned Tailnet SSH, the encrypted data mount, Docker and
+application services, the loopback health endpoint, `auditd`, and the
+backup-config audit rule.
+Retain OVH ingress for TCP/22 and UDP/62201 while SPA is the recovery path.
+After an unsafe local diagnostic exposed the former SPA pair, new encryption
+and HMAC keys were generated and matched across the active server, the ignored
+mode-0600 client file, and the current AWS Secrets Manager version. The new
+packet format builds successfully; public SSH did not connect in the immediate
+post-rotation check, so SPA recovery still needs an authorized-source test.
+AWS identity verification passed, but the IAM reader scope and rotation
+procedure remain open. See [`tailscale/`](tailscale/README.md).
 
-The `hashpass.tech` public hosted zone is in Route 53. The A record for
-`secrets.hashpass.tech` points to the OVH VM, and its CAA policy allows
-Let's Encrypt while denying wildcard certificates. Route 53 DNSSEC signing
-remains disabled; the zone has no public DS/DNSKEY record. The hostname matches
-the existing first-party domain, but the name itself provides no access
-control. DNSSEC is a follow-up protection, not a substitute for HTTPS, network
-restriction, MFA, or Infisical authorization.
+The host check found AppArmor, unattended security updates, synchronized time,
+and persistent journald active. `auditd` is installed, enabled, and active;
+identity, SSH, SPA, firewall, systemd, runtime-config, backup-config, and
+audit-policy rules are loaded with bounded local rotation. The repeatable audit
+play is imported by `ansible/deploy.yml`. Central log forwarding and alert
+delivery are not configured or verified. Docker, containerd, Tailscale,
+fwknop, and the host gate are enabled and active. The persistent mount is
+configured by UUID and passed a post-reboot check.
+Compose hardens Caddy and the backup container with read-only root filesystems,
+all capabilities dropped, and `no-new-privileges`. Infisical, PostgreSQL, and
+Redis currently set `no-new-privileges` only; inspect their effective users,
+capabilities, and read-only support before production use.
 
-A 10 GB OVH Block Storage volume is attached with OVH-managed LUKS encryption
-enabled. The runtime environment, Docker data root, containerd data root, and
-database volumes are on this volume at `/srv/hashpass-infisical`. Docker and
-containerd require that mount before starting, so a missing disk does not
-silently create plaintext service state on the boot disk. The 50 GB boot disk
-has no verified at-rest encryption; the data-volume encryption does not cover
-the operating system or its SSH host keys.
+Outbound SMTP was configured on the prior host using the approved no-reply
+mailbox. Its root-owned mode `0600` `.smtp.env` file remains on the encrypted
+volume; no message was sent. The development bootstrap remains in AWS Secrets
+Manager and CIG Infisical remains in service during migration. No production
+secrets were moved.
 
-Do not load production secret values until boot-disk encryption is resolved,
-private TLS access, MFA and signup restrictions, independent encrypted
-backups, and an isolated restore rehearsal have passed. See the
-[production security baseline](../../../docs/architecture/infisical-production-hardening.md).
+Route 53 has A and CAA records for `secrets.hashpass.tech`; the A record points
+to `51.79.94.184` and CAA allows Let's Encrypt while denying wildcard
+certificates. DNSSEC signing remains disabled. The pinned Caddy configuration
+is running on the replacement with the preserved certificate; its local TLS
+handshake validates, while loopback HTTPS requests are denied by the source
+allowlist. Verify the public path from an authorized operator source.
 
-The supported OVH Public Cloud adapter is in [`ovh/`](ovh/README.md). It manages
-the `d2-4` host in `BHS5`, an operator SSH key, a LUKS-encrypted data volume,
-and a security group. The live group allows SSH from the operator `/32`, TCP/80
-for ACME, and TCP/443 from that same `/32`. The Caddy edge, matching UFW rules,
-and Route 53 A/CAA records were applied on 2026-12-18. Infisical is reachable
-only through the allowlisted HTTPS edge and still listens on loopback.
-Terraform state is stored under the ignored, mode-`0600` `config/keys/`
-directory. No production secrets were moved.
+The dedicated Infisical Restic bucket is in the guarded Hashpass AWS account,
+with AES-256 server-side encryption, versioning, public access blocked, and a
+TLS-only policy. A one-hour IAM role grants access only to the `infisical-dev/`
+object prefix. A random Restic password is stored separately in AWS Secrets
+Manager; the VM has no AWS backup credential. PostgreSQL and Redis snapshots
+were created from the operator workstation over pinned Tailnet SSH, passed
+Restic integrity checks, and restored into disposable network-disabled
+containers with tmpfs storage. The daily VM timer remains disabled because no
+unattended identity or scheduler has been configured. This bucket is in the
+same AWS account and is not an independent-provider or immutable backup.
+Administrator MFA, public-signup status, licensed audit events, and scoped
+Infisical workload identities have not been reverified on the replacement.
+For this existing instance, verify **Admin Console → Authentication → Allow
+user signups** is **Disabled**; initialized instances retain their current
+setting after upgrades. Verify MFA and recovery for every human administrator.
+Self-hosted Infisical audit logs require a license. Verify entitlement and
+event settings: management/data-access are always recorded, authentication is
+on by default, and authorization denials are off by default and require the
+new privilege system. HTTPS at
+`secrets.hashpass.tech` is
+restricted to the configured operator IPv4 `/32` at OVH and Caddy. This
+workspace is outside that allowlist, so a direct request here cannot validate
+the authorized public path. Pinned OpenSSH over Tailscale and the Infisical
+loopback status endpoint were verified; use an SSH local forward for UI
+access. Ports 80/443
+are blocked over Tailscale. Do not load production secrets or agent
+credentials until the gates in the
+[production security baseline](../../../docs/architecture/infisical-production-hardening.md)
+pass. Terraform state and saved plans remain in the ignored, mode-`0600`
+`config/keys/` directory.
 
 The initial development runtime and recovery keys are generated and stored in
 AWS Secrets Manager at `hashpass/infisical/dev/server-bootstrap`, encrypted
@@ -77,21 +127,26 @@ development bootstrap material and must not be reused by production workloads.
 The deployment rendered this bootstrap to tmpfs and installed the runtime file
 on the encrypted volume with mode `0600`; values were not printed.
 
-The backup timer unit is not installed on the host yet. There is no configured
-backup destination, completed snapshot, or restore rehearsal. One super-admin
-account exists and public signup is disabled, but the account's MFA is off and
-there are no audit settings or recorded audit events. No path-scoped workload
-identity has been verified. Until these controls are completed, use synthetic
-fixtures only; do not add agent connector credentials.
+An off-host development backup and isolated PostgreSQL/Redis restore rehearsal
+are complete. The backup destination is still in the same AWS account, the VM
+timer is disabled, and a provider-independent restore has not been tested.
+Public signup, administrator MFA, audit settings, and path-scoped workload
+identities have not been verified after host replacement. Until access and
+audit checks are evidenced, use synthetic fixtures only; do not add agent
+connector credentials. Boot-disk protection, independent immutable backups,
+central alert delivery, and an authorized external TLS check remain production
+gates.
 
 ## Hostname and access policy
 
-Use `https://secrets.hashpass.tech` for the owned service. The Route 53 name
-and HTTPS edge are active. Public DNS does not make the service open: OVH,
-UFW, and Caddy restrict HTTPS to one operator IPv4 `/32`. Use a VPN before
-allowing access from changing or multiple networks. Infisical stays on host
-loopback; PostgreSQL and Redis have no host-published ports. Keep Infisical
-login, MFA, and machine-identity authorization as separate controls.
+Use `https://secrets.hashpass.tech` for the owned service; its Route 53 A
+record points to the replacement at `51.79.94.184`. Caddy is running and
+serves the preserved certificate. OVH restricts TCP/443 to the configured
+operator `/32`; Caddy applies the same source rule. UFW is not
+installed on the replacement. Docker-published edge ports are therefore
+controlled by the OVH security group; Infisical is bound only to
+`127.0.0.1:8080`, and PostgreSQL and Redis have no host-published ports. Keep
+Infisical login, MFA, and machine-identity authorization as separate controls.
 
 Infisical sign-in uses locally managed accounts. Google and GitHub OAuth login
 are intentionally disabled: their client credentials are absent from the
@@ -137,7 +192,7 @@ flowchart LR
   app --> redis[(Redis)]
   pgdump[pg_dump stream] --> restic[Restic backup container]
   redisvol[(Redis snapshot volume)] -->|read-only mount| restic
-  restic -->|encrypted snapshots| store[(Independent S3-compatible backup storage)]
+  restic -->|encrypted snapshots| store[(Private versioned S3 bucket in Hashpass AWS account)]
 ```
 
 - Infisical is published only on `127.0.0.1`; there is no public listener in
@@ -155,10 +210,14 @@ flowchart LR
 
 ## Bootstrap
 
-Requirements: Debian 12, Docker Engine and Compose v2.24.0 or later, a
-private operator path for runtime configuration, and a completed host-hardening
-baseline. Prepare the host and encrypted data storage outside this package
-before running Ansible. The required layout is:
+Requirements: Debian 12, a private operator path for runtime configuration,
+and the mounted encrypted data volume. Run
+[`ansible/host-bootstrap.yml`](ansible/host-bootstrap.yml) first to install
+Docker from its signed repository and configure the encrypted data roots. It
+holds the installed Docker/containerd package versions so updates remain
+explicit. Then run `ansible/deploy.yml` to install the Compose stack. Apply and
+verify the remaining host-hardening baseline, VPN, DNS, monitoring, and backup
+storage as separate steps. The required layout is:
 
 - `/srv/hashpass-infisical` is the mounted encrypted data volume.
 - Docker stores writable container data under
@@ -166,10 +225,10 @@ before running Ansible. The required layout is:
 - Containerd stores writable snapshots under
   `/srv/hashpass-infisical/containerd`.
 
-The deployment playbook verifies these prerequisites. It does not partition,
-format, or migrate disks. Apply and verify boot-volume encryption, the approved
-host-hardening baseline, VPN/TLS edge, DNS, monitoring, and backup storage as
-separately reviewed operations.
+Both playbooks fail unless the encrypted volume is mounted at the expected
+path. They do not partition, format, or migrate disks. Verify boot-volume
+encryption, the remaining host-hardening baseline, VPN, DNS, monitoring, and
+backup storage as separately reviewed operations.
 
 ## Outbound SMTP
 
@@ -207,13 +266,13 @@ inventory. Do not record credentials or secret values there.
 
 ## Route 53 and HTTPS access
 
-The selected host is `secrets.hashpass.tech`; its A and CAA records are live,
-and the API remains loopback-only behind the pinned Caddy edge. Caddy proxies
-over the private Compose network, requires TLS 1.3 with `x25519mlkem768`, pins
-Let's Encrypt as its issuer, and allows the approved operator IPv4 `/32`. The
-OVH security group and UFW apply the same source restriction to TCP/443. TCP/80
-is open for ACME HTTP-01 and HTTPS redirects only; PostgreSQL and Redis remain
-unexposed.
+The target host is `secrets.hashpass.tech`; its A record points to the
+replacement at `51.79.94.184`, and public resolvers 1.1.1.1 and 8.8.8.8 return
+that address. Caddy and Infisical are running on the replacement. The
+restored edge uses the preserved certificate and the pinned Caddyfile, which
+requires TLS 1.3 with `x25519mlkem768`, uses Let's Encrypt, and allows the
+configured operator IPv4 `/32`. TCP/80 is for ACME HTTP-01 and redirects;
+PostgreSQL and Redis remain unexposed.
 
 DNS is managed separately in [`dns/route53/`](dns/route53/README.md). That
 adapter manages only the `secrets.hashpass.tech` A record and a CAA policy for
@@ -225,34 +284,44 @@ replacement for the network allowlist or Infisical authentication.
 
 Deployment status and remaining setup:
 
-1. The existing operator `/32` was confirmed against the OVH security group.
-   SSH remains open on that `/32`; HTTP is reserved for ACME/redirect, and
-   HTTPS is allowlisted at OVH, UFW, and Caddy.
-2. Route 53 A/CAA records are published and resolve to the OVH host. The
-   expected AWS account was checked privately against the `hashpass` profile.
-3. The development bootstrap was rendered to tmpfs and deployed with
-   `SITE_URL=https://secrets.hashpass.tech`; no values were printed.
-4. The Caddy edge is active. TLS 1.3, certificate validation, HTTP redirect,
-   Infisical API health, loopback binding, and unexposed database/cache ports
-   were verified from the approved source. The configured hybrid group is
-   active in Caddy's validated config; the local OpenSSL 3.0 client cannot
-   independently verify hybrid negotiation. DNSSEC and an outside-source
-   negative test remain follow-up checks.
-5. A super-admin account exists and public signup is disabled. Before testing
-   secret CRUD, enable MFA for that account, configure and verify audit events,
-   then create a development-only project and narrowly scoped test identity.
-   Use only a disposable sentinel value.
+1. The replacement VM is live under Terraform. The old VM is deleted; the
+   encrypted data volume is preserved, attached, and mounted by UUID.
+2. The SSH host key was verified through OVH's authenticated serial console.
+   A fresh SSH session succeeds with key-only auth and sudo. OVH provider
+   ingress permits TCP/22 from all IPv4 under the owner's explicit approval
+   so SPA can reach the host; the active nftables gate drops new public SSH
+   unless the source has a valid 120-second SPA grant. Root and password SSH
+   are disabled.
+3. Tailscale 1.106.6 is online, and a fresh SSH session over Tailscale
+   succeeded. fwknop is installed and active; the provider UDP rule and host
+   nftables gate are active. SPA opens public SSH for 120 seconds, then the
+   host blocks it again. The tailnet policy is applied and `tag:infisical` is
+   assigned. Keep production secrets gated on boot-disk protection and
+   administrator-access checks.
+4. Docker, Caddy, Infisical, PostgreSQL, and Redis are restored. PostgreSQL
+   and Redis report healthy; the Infisical loopback `/api/status` endpoint
+   returns HTTP 200. The Caddy certificate validates locally, while Caddy
+   denies loopback HTTPS with 403. Public DNS now points to `51.79.94.184` and
+   has been confirmed through two public resolvers. TCP/443 remains restricted
+   to the configured operator `/32`.
+5. The development runtime and SMTP files remain on the encrypted data
+   volume. The operator backup script has produced and checked PostgreSQL and
+   Redis snapshots, and an isolated restore succeeded. The VM timer remains
+   disabled until an unattended identity and schedule are configured. Do not
+   test secret CRUD until the authorized management path, administrator MFA,
+   closed signup, available audit events, and a disposable path-scoped identity
+   are verified.
 
-The hostname is publicly resolvable and the port-80 ACME challenge is public;
-the service UI/API is reachable only from the allowed HTTPS source range and
-still requires Infisical authentication. If access must work from changing or
-multiple networks, establish a VPN before widening the allowlist.
+The old boot disk had no verified at-rest encryption. The replacement uses
+the same OVH flavor and boot-disk class; do not load production values until
+the storage, access, backup, and restore gates pass.
 
-For this planned private management path, use the `edcalderon` GitHub identity
-with a reviewed, least-privilege Tailscale policy. Keep Infisical loopback-
-bound and access it through an SSH local forward. Do not remove public SSH
-until the procedure in [`tailscale/`](tailscale/README.md) passes from a
-separate client and after a reboot.
+For private management, use the `edcalderon` GitHub identity with a reviewed,
+least-privilege Tailscale policy. Keep Infisical loopback-bound and access it
+through an SSH local forward. Before enabling the host-level SPA gate, verify
+fresh SSH sessions through both Tailscale and fwknop, then keep OVH TCP/22 and
+UDP/62201 ingress available while SPA remains the recovery path. Follow the
+procedure in [`tailscale/`](tailscale/README.md).
 
 1. For the development-first deployment, use an authenticated SSH tunnel to
    the host's loopback-bound port. Load the private AWS expected-account ID
@@ -265,9 +334,9 @@ separate client and after a reboot.
    (tmpfs) by default, and never prints the values. Stream it to the host and
    remove the local copy after deployment. Use an approved HTTPS hostname for
    later non-loopback access. The initial development-only deployment may run
-   without backups and may contain only disposable development data. Create
-   `.backup.env` after the OVH backup bucket and its least-privilege S3
-   credentials are ready.
+   without backups and may contain only disposable development data. The
+   current operator backup route uses the separate AWS backup stack and does
+   not place AWS credentials on the VM.
 2. Generate independent 256-bit `ENCRYPTION_KEY`, `AUTH_SECRET`, PostgreSQL
    password, Redis password, and Restic repository password. The key fields in
    the samples are placeholders; replace every one. Use high-entropy hex for
@@ -283,10 +352,14 @@ separate client and after a reboot.
    and verify the supported SSO/MFA and machine-identity controls for the
    selected edition. If a public TLS edge is later approved, enable hybrid TLS
    key exchange as described by Infisical's current post-quantum guidance.
-5. Configure `.backup.env` with an independent S3-compatible repository and a
-   dedicated backup identity. Keep backup access separate from compute
-   credentials. Review object versioning/immutability and recovery-only access
-   before creating the Restic repository.
+5. Use `scripts/operator-backup.sh` from the operator workstation for manual
+   backups. It verifies the private AWS account guard, assumes a one-hour
+   prefix-scoped role, reads the Restic password from AWS Secrets Manager, and
+   writes temporary credentials only under `/dev/shm`. Keep the systemd timer
+   disabled until a separately scoped unattended identity and scheduler are
+   available. The current AWS bucket is versioned but not immutable and shares
+   the Hashpass AWS account; add a separately controlled provider before
+   production data.
 6. Deploy from the operator workstation with Ansible. Provide an inventory
    group named `infisical` and set the local paths without printing their
    contents:
@@ -313,22 +386,22 @@ values, non-HTTPS site URLs, weak/non-hex database passwords, invalid root-key
 lengths, insecure file permissions, and unpinned `latest` images without
 displaying secret values.
 
-After deployment, initialize the backup repository once and take a manual
-snapshot before enabling the timer. Run these commands on the host; keep all
-output private because Restic may include repository metadata:
+Run the manual operator backup from the repository workstation over the pinned
+Tailnet route. It uses AWS temporary credentials locally and sends only
+client-side encrypted Restic data to S3:
 
 ```bash
-cd /opt/hashpass/infisical
-docker compose --env-file .env --profile backup run --rm backup init
-./scripts/backup.sh
-sudo systemctl enable --now hashpass-infisical-backup.timer
+INFISICAL_TAILNET_IP=<current-vm-tailnet-ip> \
+  packages/infra/infisical/scripts/operator-backup.sh
 ```
 
-Ansible installs the timer unit but intentionally leaves it disabled until the
-operator initializes and verifies the backup repository. The unit is not
-installed on the current host yet. After Ansible deployment, check
-`systemctl list-timers hashpass-infisical-backup.timer` and the latest service
-exit status in monitoring.
+The operator script initializes the repository if needed, streams PostgreSQL
+and Redis snapshots over pinned SSH, applies the 30-day/12-week/12-month
+retention policy, checks Restic integrity, and rejects unexpectedly small
+snapshots. Ansible still installs the host timer but intentionally leaves it
+disabled; verify a dedicated unattended identity and external schedule before
+enabling recurring jobs. The one-time restore drill used disposable,
+network-disabled containers and tmpfs, and did not modify the live database.
 
 Image upgrades are explicit: review the Infisical and database release notes,
 update the pinned tag/digest, pull the exact images, back up the database and
@@ -344,22 +417,19 @@ place that stores its own recovery material.
 
 ## Backups and recovery
 
-Restic encrypts snapshots before upload. The backup script resolves the
-runtime .env and .backup.env links to their targets, requires separate
-root-owned mode-0600 regular files directly under the mounted runtime
-directory, and checks that directory is on the data-volume mount. It also
-validates the approved HTTPS edge and matching operator IPv4 /32 before
-creating snapshots. The systemd unit requires the data-volume mount. The
-backup password and provider credentials are in the root-only `.backup.env`, separate from
-Infisical's `.env`. `scripts/backup.sh` creates tagged PostgreSQL and Redis
-snapshots, streams the database dump without writing a plaintext dump to the
-host filesystem, and applies a 30-day/12-week/12-month retention policy.
-The package includes a daily systemd timer. The current host has not received
-the backup Ansible deployment, so the unit is not installed and no backup
-repository is initialized. After deploying the backup environment, initialize
-the repository and verify a manual snapshot before enabling the timer. Monitor
-every non-zero service exit, backup age, storage capacity, and failed
-snapshots. Run `restic check` regularly.
+Restic encrypts snapshots before upload. `scripts/operator-backup.sh` runs on
+the operator workstation, assumes a one-hour S3 role scoped to the
+`infisical-dev/` prefix, and streams database and Redis data over pinned SSH
+into the pinned Restic container. Temporary AWS credentials and the repository
+password exist only in a mode-0600 `/dev/shm` file and are removed on exit. The
+password is escrowed in AWS Secrets Manager outside Infisical. The separate
+`scripts/backup.sh` and daily systemd timer remain available for a future
+host-side setup that supplies a reviewed unattended identity; the timer is
+currently disabled and `.backup.env` is absent. The AWS bucket is encrypted,
+versioned, private, and TLS-only, but is neither immutable nor independent of
+the Hashpass AWS account. Monitor backup age, storage capacity, and failed
+snapshots once recurring execution is configured. Run `restic check` regularly
+and repeat restore drills after major upgrades.
 
 Recovery material must be available without Infisical or the workload cloud:
 the Infisical `ENCRYPTION_KEY`, `AUTH_SECRET`, PostgreSQL/Redis credentials,
@@ -370,6 +440,13 @@ versioning/immutability and a separate read-only recovery identity where
 supported.
 
 Restore rehearsal runbook:
+
+The 2026-12-23 UTC rehearsal restored the PostgreSQL custom dump into a
+disposable network-disabled PostgreSQL container and loaded the Redis RDB in a
+disposable network-disabled Redis container. Both containers used tmpfs-backed
+data and were removed after verification. This confirmed database-file
+recoverability; it did not validate a full host rebuild, Infisical login,
+secret decryption, or recovery from loss of the AWS account.
 
 1. Provision an isolated recovery host and matching reviewed image versions.
    Do not point it at production DNS or production workloads.
@@ -419,6 +496,16 @@ AWS Secrets Manager and uses the CIG endpoint. Changing that runtime path is a
 separate cutover after the owned endpoint is reachable through an approved
 private/authenticated route; this package does not change that application
 behavior.
+
+## Reusable base OS blueprint
+
+The Infisical host is a service-bearing deployment and is not itself the
+generic image baseline. The provider-neutral hardened OS playbooks, the
+variable-driven OVH adapter, staged Tailscale/SPA access, and encrypted
+operator-bundle generator are available under
+[`packages/infra/vm-baseline`](../vm-baseline/README.md). New project VMs
+should start there and add an explicit service overlay. This extraction does
+not rebuild or change the running Infisical VM.
 
 ## References
 

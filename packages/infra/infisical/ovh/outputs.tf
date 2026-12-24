@@ -1,5 +1,5 @@
 output "public_ipv4" {
-  description = "The host's public IPv4 address. Only SSH from admin_ipv4_cidr is allowed inbound."
+  description = "The host's public IPv4 address. Check the security-group SSH rule before connecting; its temporary bootstrap override allows key-only SSH from any IPv4 until Tailscale is verified."
   value = one(flatten([
     for network in ovh_cloud_instance.infisical.current_state.networks : [
       for address in network.addresses : address.ip

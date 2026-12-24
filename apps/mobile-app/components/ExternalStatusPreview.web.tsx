@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React from 'react';
+import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { MaterialIcons } from '../lib/vector-icons';
 
 interface ExternalStatusPreviewProps {
@@ -10,8 +10,6 @@ export default function ExternalStatusPreview({ url }: ExternalStatusPreviewProp
   const { useTheme } = require('../hooks/useTheme') as typeof import('../hooks/useTheme');
   const { colors } = useTheme();
   const styles = getStyles(colors);
-  const [expanded, setExpanded] = useState(true);
-  const [isLoading, setIsLoading] = useState(true);
 
   const openExternalPage = () => {
     Linking.openURL(url).catch((error) => {
@@ -19,38 +17,17 @@ export default function ExternalStatusPreview({ url }: ExternalStatusPreviewProp
     });
   };
 
-  const togglePreview = () => {
-    const next = !expanded;
-    setExpanded(next);
-    setIsLoading(next);
-  };
-
   return (
     <View style={styles.card}>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text style={styles.title}>External Monitor</Text>
+          <Text style={styles.title}>HASHPASS Public Status</Text>
           <Text style={styles.subtitle}>
-            Expand the live preview below, or open the full tracker in a browser to inspect the whole system status.
+            Check live availability for HASHPASS services on the public status page.
           </Text>
         </View>
 
         <View style={styles.headerActions}>
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={togglePreview}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-          >
-            <MaterialIcons
-              name={expanded ? 'expand-less' : 'expand-more'}
-              size={18}
-              color={colors.primary}
-            />
-            <Text style={styles.actionButtonText}>{expanded ? 'Hide preview' : 'Show preview'}</Text>
-          </TouchableOpacity>
-
           <TouchableOpacity
             style={[styles.actionButton, styles.openButton]}
             onPress={openExternalPage}
@@ -58,45 +35,15 @@ export default function ExternalStatusPreview({ url }: ExternalStatusPreviewProp
             accessibilityRole="link"
           >
             <MaterialIcons name="open-in-new" size={16} color={colors.primary} />
-            <Text style={styles.actionButtonText}>Open full page</Text>
+            <Text style={styles.actionButtonText}>Open status page</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {expanded ? (
-        <View style={styles.frame}>
-          {isLoading && (
-            <View style={styles.loadingOverlay}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.loadingText}>Loading live status page...</Text>
-            </View>
-          )}
-          <iframe
-            title="HASHPASS external status page"
-            src={url}
-            loading="eager"
-            sandbox="allow-scripts allow-forms allow-popups"
-            referrerPolicy="no-referrer"
-            onLoad={() => setIsLoading(false)}
-            style={{
-              border: 0,
-              display: 'block',
-              width: '100%',
-              height: '100%',
-              background: colors.background.default,
-            }}
-          />
-        </View>
-      ) : (
-        <View style={styles.collapsedBody}>
-          <Text style={styles.bodyText}>
-            Preview the external status tracker without leaving this page.
-          </Text>
-          <Text style={styles.noteText}>
-            If the preview is blocked by your browser, use the full page link instead.
-          </Text>
-        </View>
-      )}
+      <View style={styles.collapsedBody}>
+        <Text style={styles.bodyText}>The public status page shows current service availability.</Text>
+        <Text style={styles.noteText}>It opens separately while the status server keeps frame protection enabled.</Text>
+      </View>
 
       <View style={styles.footer}>
         <Text style={styles.footerLabel}>Public URL</Text>
@@ -106,7 +53,7 @@ export default function ExternalStatusPreview({ url }: ExternalStatusPreviewProp
           activeOpacity={0.8}
           accessibilityRole="link"
         >
-          <Text style={styles.footerLinkText}>hashpass.status.cig.technology</Text>
+          <Text style={styles.footerLinkText}>status.hashpass.tech</Text>
           <MaterialIcons name="open-in-new" size={14} color={colors.primary} />
         </TouchableOpacity>
       </View>
@@ -163,32 +110,6 @@ const getStyles = (colors: any) =>
       fontSize: 12,
       fontWeight: '700',
       color: colors.primary,
-    },
-    frame: {
-      position: 'relative',
-      overflow: 'hidden',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: colors.divider,
-      backgroundColor: colors.background.default,
-      minHeight: 420,
-      height: 420,
-    },
-    loadingOverlay: {
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      zIndex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 10,
-      backgroundColor: colors.background.default,
-    },
-    loadingText: {
-      fontSize: 13,
-      color: colors.text.secondary,
     },
     collapsedBody: {
       gap: 8,

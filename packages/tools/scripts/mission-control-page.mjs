@@ -117,6 +117,7 @@ export async function collectLiveData({ planeKey = process.env.PLANE_PERSONAL_AP
       ["Lukas landing", "https://lukas.hashpass.tech"],
       ["Plane", `${PLANE}/auth/get-csrf-token/`],
       ["MCP gateway", "https://mcp.hashpass.tech/.well-known/oauth-protected-resource/mcp"],
+      ["HASHPASS public status", "https://status.hashpass.tech"],
     ].map(async ([name, url]) => ({ name, url, up: await probe(url) })),
   );
 
@@ -137,6 +138,9 @@ export async function collectLiveData({ planeKey = process.env.PLANE_PERSONAL_AP
   let sha = "unknown";
   try {
     sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+    if (execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim()) {
+      sha = `${sha} + workspace changes`;
+    }
   } catch {}
   const versions = {
     global: packageVersion("../../../package.json"),

@@ -1,6 +1,6 @@
 # HASHPASS Mission Command Center
 
-**Status:** Current as of 2026-10-27 | **Audience:** internal team, local first | **Owner:** edcalderon
+**Status:** Current as of 2026-12-23 | **Audience:** internal team, local first | **Owner:** edcalderon
 
 The single starting page for running HASHPASS: who owns what, where each kind of work lives, where the knowledge is, and how to check that the live system is healthy. It holds links and check commands only. **No secrets, tokens, account IDs or customer data belong on this page.** Counts change; follow the links for the live number.
 
@@ -85,11 +85,15 @@ Then use `search_graph` for symbols, `trace_path` for callers and callees, and `
 | API (development) | `https://api-dev.hashpass.tech/api/config/versions` | Core web deployment, with version guard |
 | Club web | `https://hashpass.club` | `club-v*` tag → `deploy-club-docs.yml` |
 | Companion (staging preview) | `https://companion-dev.hashpass.tech` | Manual S3 sync + CloudFront invalidation |
-| BSL event routes | Served on `https://hashpass.tech` | Core site workflow; no standalone BSL environment |
 | Lukas landing | `https://lukas.hashpass.tech` | `lukas-landing-deploy.yml` on promotion |
+| Plane | `https://work.hashpass.tech` | OVH Plane service |
+| MCP gateway | `https://mcp.hashpass.tech` | MCP gateway deployment |
+| Public status | `https://status.hashpass.tech` | OVH SBG5 Gatus 5.38.0 via Caddy |
 | Android | Google Play (internal → alpha → beta → production) | Tag flow, native-change gated |
 
 Domain routing detail: [Deployment map](../../apps/docs/docs/infra/DEPLOYMENT_MAP.md).
+The OVH secrets and monitoring VM architecture, security controls, and open
+recovery gates are documented in the [self-hosted platform architecture](self-hosted-secrets-and-status-platform.md).
 
 ### Release streams
 
@@ -104,8 +108,18 @@ Three independent version streams; a change in one is **not** released by anothe
 ### Status checks
 
 Run from the repo root. These read public endpoints or GitHub run history and print no credentials.
+`https://status.hashpass.tech` is the public availability baseline: Gatus checks the
+production and development sites and APIs, Club, Companion preview, Lukas landing,
+Plane, and the MCP gateway. BSL is no longer in the monitored surface set. The
+Plane Mission Control snapshot has been republished with this baseline. The
+`work.hashpass.tech/status` source and mobile app source now point to it; the team
+dashboard and mobile release still need their normal release steps before those
+live clients reflect the source changes.
 
 ```bash
+# Public status page
+curl -sSI https://status.hashpass.tech/
+
 # API version guard (a stale version means the last deploy did not land)
 curl -s https://api.hashpass.tech/api/config/versions | head -c 300
 curl -s https://api-dev.hashpass.tech/api/config/versions | head -c 300
