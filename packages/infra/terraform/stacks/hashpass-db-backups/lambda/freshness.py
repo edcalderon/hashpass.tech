@@ -151,8 +151,8 @@ def describe(problem):
                 lines += [
                     f"  Why it matters: if this database were lost right now, you would lose everything written in the last {_hours(problem['age_h'])}.",
                     "  This is the only backup: the Supabase free plan has no point-in-time recovery.",
-                    "  Likely cause (most common): GitHub delayed or dropped scheduled runs. The job is scheduled every 3 hours,",
-                    "  but GitHub does not guarantee scheduled workflows start on time and sometimes skips them under load.",
+                    "  Likely cause (most common): GitHub delayed or dropped the weekly scheduled run.",
+                    "  GitHub does not guarantee scheduled workflows start on time and sometimes skips them under load.",
                     "  Less common: the workflow is failing, the database credential/secret was rotated, the AWS role was changed,",
                     "  or the project is paused.",
                 ]

@@ -1,0 +1,228 @@
+---
+- name: Bootstrap the encrypted Infisical container host
+  hosts: infisical
+  become: true
+  gather_facts: true
+  vars:
+    infisical_data_dir: /srv/hashpass-infisical
+    infisical_docker_root: "{{ infisical_data_dir }}/docker"
+    infisical_containerd_root: "{{ infisical_data_dir }}/containerd"
+  tasks:
+    - name: Require the encrypted data volume to be mounted before Docker changes
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --noheadings
+          - --raw
+          - --output
+          - TARGET
+          - --target
+          - "{{ infisical_data_dir }}"
+      register: infisical_data_mount
+      changed_when: false
+      failed_when: infisical_data_mount.stdout | trim != infisical_data_dir
+
+    - name: Install signed-repository prerequisites
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the APT keyring directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install Docker's official Debian repository key
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/debian/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        owner: root
+        group: root
+        mode: "0644"
+        force: true
+
+    - name: Detect the Debian package architecture
+      ansible.builtin.command: dpkg --print-architecture
+      register: infisical_package_architecture
+      changed_when: false
+
+    - name: Configure Docker's signed Debian repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/docker.sources
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          Types: deb
+          URIs: https://download.docker.com/linux/debian
+          Suites: {{ ansible_distribution_release }}
+          Components: stable
+          Architectures: {{ infisical_package_architecture.stdout | trim }}
+          Signed-By: /etc/apt/keyrings/docker.asc
+
+    - name: Install Docker Engine and the Compose plugin from Docker's signed repository
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: true
+
+    - name: Ensure encrypted Docker and containerd data directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop:
+        - "{{ infisical_docker_root }}"
+        - "{{ infisical_containerd_root }}"
+
+    - name: Generate the packaged containerd default configuration
+      ansible.builtin.shell: containerd config default > /etc/containerd/config.toml
+      args:
+        creates: /etc/containerd/config.toml
+      changed_when: true
+      notify: Restart containerd with encrypted storage
+
+    - name: Keep containerd snapshots on the encrypted data volume
+      ansible.builtin.lineinfile:
+        path: /etc/containerd/config.toml
+        regexp: '^root = '
+        line: 'root = "{{ infisical_containerd_root }}"'
+        owner: root
+        group: root
+        mode: "0644"
+      register: infisical_containerd_config
+      notify: Restart containerd with encrypted storage
+
+    - name: Keep Docker data on the encrypted data volume
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          {
+            "data-root": "{{ infisical_docker_root }}"
+          }
+      register: infisical_docker_config
+      notify: Restart Docker with encrypted storage
+
+    - name: Create containerd systemd drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/containerd.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Require the encrypted data mount before containerd starts
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/containerd.service.d/10-hashpass-data-volume.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          RequiresMountsFor={{ infisical_data_dir }}
+      notify: Restart containerd with encrypted storage
+
+    - name: Create Docker systemd drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/docker.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Require the encrypted data mount before Docker starts
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/docker.service.d/10-hashpass-data-volume.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          RequiresMountsFor={{ infisical_data_dir }}
+      notify: Restart Docker with encrypted storage
+
+    - name: Reload systemd unit definitions
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Apply storage configuration changes before checking services
+      ansible.builtin.meta: flush_handlers
+
+    - name: Ensure containerd is enabled and running
+      ansible.builtin.systemd:
+        name: containerd
+        enabled: true
+        state: started
+
+    - name: Ensure Docker is enabled and running
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Prevent unattended Docker major-version changes
+      ansible.builtin.command:
+        argv:
+          - apt-mark
+          - hold
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+      register: infisical_docker_package_hold
+      changed_when: "'already set on hold' not in infisical_docker_package_hold.stdout"
+
+    - name: Verify Docker uses the encrypted data volume
+      ansible.builtin.command:
+        argv:
+          - docker
+          - info
+          - --format
+          - "{{ '{{.DockerRootDir}}' }}"
+      register: infisical_docker_data_root
+      changed_when: false
+      failed_when: infisical_docker_data_root.stdout | trim != infisical_docker_root
+
+    - name: Verify containerd uses the encrypted data volume
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -Fx
+          - 'root = "{{ infisical_containerd_root }}"'
+          - /etc/containerd/config.toml
+      changed_when: false
+
+    - name: Verify Docker Compose is installed
+      ansible.builtin.command: docker compose version
+      changed_when: false
+
+  handlers:
+    - name: Restart containerd with encrypted storage
+      ansible.builtin.systemd:
+        name: containerd
+        state: restarted
+        daemon_reload: true
+
+    - name: Restart Docker with encrypted storage
+      ansible.builtin.systemd:
+        name: docker
+        state: restarted
+        daemon_reload: true

@@ -1,0 +1,7 @@
+# fwknopd passively receives one-packet authorization on the public interface.
+PCAP_INTF {{ infisical_public_interface }}
+PCAP_FILTER udp dst port 62201
+ENABLE_PCAP_PROMISC N
+ENABLE_SPA_PACKET_AGING Y
+MAX_SPA_PACKET_AGE 120
+ENABLE_DIGEST_PERSISTENCE Y

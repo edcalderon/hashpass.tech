@@ -1,0 +1,13 @@
+#cloud-config
+ssh_pwauth: false
+disable_root: true
+output:
+  all: '| tee -a /var/log/cloud-init-output.log | tee /dev/console'
+write_files:
+  - path: /etc/ssh/sshd_config.d/00-hashpass-hardening.conf
+    owner: root:root
+    permissions: '0644'
+    content: |
+      ${indent(6, sshd_config)}
+runcmd:
+  - [sh, -ec, 'sshd -t && systemctl enable --now ssh && systemctl reload ssh && fingerprint="$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256)" && printf "HASHPASS_SSH_HOST_KEY %s\n" "$fingerprint" && test -c /dev/ttyS0 && printf "HASHPASS_SSH_HOST_KEY %s\n" "$fingerprint" > /dev/ttyS0']

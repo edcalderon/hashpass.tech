@@ -1,0 +1,121 @@
+---
+- name: Enable local host audit events for the Infisical VM
+  hosts: infisical
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install the Debian audit daemon
+      ansible.builtin.apt:
+        name: auditd
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Ensure the persistent audit rule directory exists
+      ansible.builtin.file:
+        path: /etc/audit/rules.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Remove the distribution no-audit starter rule when present
+      ansible.builtin.file:
+        path: /etc/audit/rules.d/10-no-audit.rules
+        state: absent
+
+    - name: Install focused Infisical host security rules
+      ansible.builtin.copy:
+        dest: /etc/audit/rules.d/50-hashpass-infisical.rules
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          # Track account and privilege policy changes without auditing secret reads.
+          -w /etc/passwd -p wa -k hashpass-identity
+          -w /etc/shadow -p wa -k hashpass-identity
+          -w /etc/group -p wa -k hashpass-identity
+          -w /etc/gshadow -p wa -k hashpass-identity
+          -w /etc/sudoers -p wa -k hashpass-privilege
+
+          # Recursively track writes and attribute changes to access controls.
+          -a always,exit -F arch=b64 -F dir=/etc/ssh/ -F perm=wa -k hashpass-ssh-config
+          -a always,exit -F arch=b64 -F dir=/etc/sudoers.d/ -F perm=wa -k hashpass-privilege
+          -a always,exit -F arch=b64 -F dir=/etc/fwknop/ -F perm=wa -k hashpass-spa-config
+          -a always,exit -F arch=b64 -F dir=/etc/nftables/ -F perm=wa -k hashpass-firewall
+          -a always,exit -F arch=b64 -F dir=/etc/systemd/system/ -F perm=wa -k hashpass-systemd
+          -a always,exit -F arch=b64 -F dir=/etc/audit/ -F perm=wa -k hashpass-audit-config
+
+          # Watch service configuration and runtime environment replacement only.
+          -w /opt/hashpass/infisical/compose.yaml -p wa -k hashpass-infisical-config
+          -w /opt/hashpass/infisical/Caddyfile -p wa -k hashpass-infisical-config
+          -w /srv/hashpass-infisical/runtime/.env -p wa -k hashpass-infisical-runtime
+          -w /srv/hashpass-infisical/runtime/.backup.env -p wa -k hashpass-backup-config
+          -w /home/debian/.ssh/authorized_keys -p wa -k hashpass-ssh-keys
+      register: infisical_audit_rules
+      notify: Load audit rules
+
+    - name: Configure bounded audit log rotation
+      ansible.builtin.lineinfile:
+        path: /etc/audit/auditd.conf
+        regexp: "^\\s*{{ item.key }}\\s*="
+        line: "{{ item.key }} = {{ item.value }}"
+        owner: root
+        group: root
+        mode: "0640"
+      loop:
+        - { key: max_log_file, value: "32" }
+        - { key: num_logs, value: "10" }
+        - { key: max_log_file_action, value: ROTATE }
+        - { key: space_left, value: "64" }
+        - { key: space_left_action, value: SYSLOG }
+        - { key: admin_space_left, value: "32" }
+        - { key: admin_space_left_action, value: SUSPEND }
+        - { key: disk_full_action, value: SUSPEND }
+        - { key: disk_error_action, value: SYSLOG }
+      notify: Restart audit daemon
+
+    - name: Apply changed audit rules before verification
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable and start the audit daemon
+      ansible.builtin.systemd:
+        name: auditd
+        enabled: true
+        state: started
+
+    - name: Read the active kernel audit status
+      ansible.builtin.command: /sbin/auditctl -s
+      register: infisical_audit_status
+      changed_when: false
+
+    - name: Require kernel auditing to be enabled
+      ansible.builtin.assert:
+        that:
+          - "'enabled 1' in infisical_audit_status.stdout"
+        fail_msg: The kernel audit subsystem is not enabled.
+
+    - name: Read active host audit rules
+      ansible.builtin.command: /sbin/auditctl -l
+      register: infisical_active_audit_rules
+      changed_when: false
+
+    - name: Require the SSH and SPA audit rules to be loaded
+      ansible.builtin.assert:
+        that:
+          - "'hashpass-ssh-config' in infisical_active_audit_rules.stdout"
+          - "'hashpass-spa-config' in infisical_active_audit_rules.stdout"
+          - "'hashpass-infisical-runtime' in infisical_active_audit_rules.stdout"
+          - "'hashpass-backup-config' in infisical_active_audit_rules.stdout"
+        fail_msg: One or more required Infisical host audit rules did not load.
+
+  handlers:
+    - name: Load audit rules
+      ansible.builtin.command: /sbin/augenrules --load
+      changed_when: true
+
+    - name: Restart audit daemon
+      ansible.builtin.systemd:
+        name: auditd
+        state: restarted
+        daemon_reload: true

@@ -1,0 +1,50 @@
+#!/usr/bin/python3
+import ipaddress
+import subprocess
+import sys
+
+
+def run(*args, check=True):
+    return subprocess.run(args, check=check, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+if len(sys.argv) != 4 or sys.argv[2] not in {"tcp", "6"} or sys.argv[3] != "22":
+    raise SystemExit(2)
+
+address = ipaddress.ip_address(sys.argv[1])
+if address.version != 4:
+    raise SystemExit(2)
+
+table = "hashpass_ssh_spa"
+if run("/usr/sbin/nft", "list", "table", "inet", table, check=False).returncode:
+    run("/usr/sbin/nft", "add", "table", "inet", table)
+if run("/usr/sbin/nft", "list", "set", "inet", table, "ssh4", check=False).returncode:
+    run(
+        "/usr/sbin/nft",
+        "add",
+        "set",
+        "inet",
+        table,
+        "ssh4",
+        "{ type ipv4_addr; flags timeout; timeout 120s; }",
+    )
+
+run(
+    "/usr/sbin/nft",
+    "delete",
+    "element",
+    "inet",
+    table,
+    "ssh4",
+    f"{{ {address} }}",
+    check=False,
+)
+run(
+    "/usr/sbin/nft",
+    "add",
+    "element",
+    "inet",
+    table,
+    "ssh4",
+    f"{{ {address} timeout 120s }}",
+)

@@ -1,0 +1,14 @@
+# Only a valid encrypted and HMAC-authenticated SPA packet can request SSH.
+SOURCE ANY
+DESTINATION {{ baseline_public_ipv4 }}
+OPEN_PORTS tcp/22
+REQUIRE_SOURCE_ADDRESS Y
+FW_ACCESS_TIMEOUT {{ baseline_ssh_spa_timeout_seconds }}
+MAX_FW_TIMEOUT {{ baseline_ssh_spa_timeout_seconds }}
+ENABLE_CMD_EXEC N
+CMD_CYCLE_OPEN /usr/local/sbin/hashpass-ssh-spa-open $IP $PROTO $PORT
+CMD_CYCLE_CLOSE /usr/local/sbin/hashpass-ssh-spa-close $IP $PROTO $PORT
+CMD_CYCLE_TIMER {{ baseline_ssh_spa_timeout_seconds }}
+KEY_BASE64 {{ baseline_fwknop_key_base64 }}
+HMAC_KEY_BASE64 {{ baseline_fwknop_hmac_key_base64 }}
+HMAC_DIGEST_TYPE SHA256

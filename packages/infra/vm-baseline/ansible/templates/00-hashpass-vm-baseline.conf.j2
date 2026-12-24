@@ -1,0 +1,15 @@
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+AllowUsers {{ baseline_ssh_allowed_users | join(' ') }}
+MaxAuthTries 3
+LoginGraceTime 30
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding {{ baseline_ssh_tcp_forwarding }}
+{% if baseline_ssh_tcp_forwarding == 'local' %}
+PermitOpen {{ baseline_ssh_permit_open | join(' ') }}
+{% endif %}
+PermitTunnel no

@@ -1,0 +1,2 @@
+aws_region                         = "us-east-2"
+noncurrent_version_expiration_days = 90

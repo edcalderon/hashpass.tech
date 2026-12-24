@@ -1,0 +1,68 @@
+---
+- name: Verify the HASHPASS Debian VM baseline
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    baseline_ssh_allowed_users:
+      - debian
+    baseline_ssh_tcp_forwarding: "no"
+    baseline_ssh_permit_open: []
+  tasks:
+    - name: Read effective OpenSSH policy
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: baseline_effective_sshd
+      changed_when: false
+
+    - name: Require key-only, operator-scoped SSH
+      ansible.builtin.assert:
+        that:
+          - "'permitrootlogin no' in baseline_effective_sshd.stdout"
+          - "'passwordauthentication no' in baseline_effective_sshd.stdout"
+          - "'kbdinteractiveauthentication no' in baseline_effective_sshd.stdout"
+          - "'pubkeyauthentication yes' in baseline_effective_sshd.stdout"
+          - "'authenticationmethods publickey' in baseline_effective_sshd.stdout"
+          - "'allowagentforwarding no' in baseline_effective_sshd.stdout"
+          - "('allowtcpforwarding ' ~ baseline_ssh_tcp_forwarding) in baseline_effective_sshd.stdout"
+          - >-
+            baseline_ssh_tcp_forwarding != 'local' or
+            (baseline_ssh_permit_open | map('regex_replace', '^', 'permitopen ') | select('in', baseline_effective_sshd.stdout_lines) | list | length == baseline_ssh_permit_open | length)
+          - "('allowusers ' ~ (baseline_ssh_allowed_users | join(' '))) in baseline_effective_sshd.stdout"
+          - "'permittunnel no' in baseline_effective_sshd.stdout"
+        fail_msg: Effective SSH policy does not match the hardened baseline.
+
+    - name: Read active kernel audit status
+      ansible.builtin.command: /sbin/auditctl -s
+      register: baseline_audit_status
+      changed_when: false
+
+    - name: Require kernel auditing
+      ansible.builtin.assert:
+        that:
+          - "'enabled 1' in baseline_audit_status.stdout"
+        fail_msg: Kernel auditing is not enabled.
+
+    - name: Require scheduled APT update timers and AppArmor
+      ansible.builtin.command: "systemctl is-active {{ item }}"
+      register: baseline_active_service
+      changed_when: false
+      failed_when: baseline_active_service.stdout | trim != 'active'
+      loop:
+        - apparmor
+        - auditd
+        - apt-daily.timer
+        - apt-daily-upgrade.timer
+
+    - name: Require audit rules to be loaded
+      ansible.builtin.command: /sbin/auditctl -l
+      register: baseline_active_audit_rules
+      changed_when: false
+
+    - name: Check the baseline audit rule keys
+      ansible.builtin.assert:
+        that:
+          - "'hashpass-identity' in baseline_active_audit_rules.stdout"
+          - "'hashpass-privilege' in baseline_active_audit_rules.stdout"
+          - "'hashpass-ssh-config' in baseline_active_audit_rules.stdout"
+          - "'hashpass-systemd' in baseline_active_audit_rules.stdout"
+        fail_msg: Required host audit rules are not active.

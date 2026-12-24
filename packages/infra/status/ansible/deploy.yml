@@ -1,0 +1,470 @@
+---
+- name: Deploy the HASHPASS public status and private Zabbix services
+  hosts: all
+  become: true
+  gather_facts: true
+  serial: 1
+  vars:
+    status_data_device: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_07e776f4-9f90-4686-8d32-51f6a8ba2c39
+    status_data_mount: /srv/hashpass-status
+    status_service_dir: /opt/hashpass-status
+    status_runtime_dir: /srv/hashpass-status/runtime
+  pre_tasks:
+    - name: Require the supported Debian 12 host
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Debian'
+          - ansible_facts['distribution_major_version'] == '12'
+        fail_msg: The status overlay currently supports Debian 12 only.
+
+    - name: Require the expected OVH volume device
+      ansible.builtin.stat:
+        path: "{{ status_data_device }}"
+      register: status_data_device_stat
+
+    - name: Read current filesystem type without exposing identifiers
+      ansible.builtin.command:
+        argv:
+          - blkid
+          - -o
+          - value
+          - -s
+          - TYPE
+          - "{{ status_data_device }}"
+      register: status_fs_type
+      changed_when: false
+      failed_when: status_fs_type.rc not in [0, 2]
+
+    - name: Refuse to reformat an unexpected filesystem
+      ansible.builtin.assert:
+        that:
+          - status_data_device_stat.stat.islnk
+          - status_fs_type.stdout | trim in ['', 'ext4']
+        fail_msg: The encrypted status volume is missing or has an unexpected filesystem; refusing to format it.
+
+  tasks:
+    - name: Create ext4 on the verified new blank data volume
+      ansible.builtin.command:
+        argv:
+          - mkfs.ext4
+          - -F
+          - -m
+          - "0"
+          - -L
+          - hashpass-status-data
+          - "{{ status_data_device }}"
+      when: status_fs_type.stdout | trim == ''
+
+    - name: Create the data-volume mount point
+      ansible.builtin.file:
+        path: "{{ status_data_mount }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Persist the encrypted data-volume mount options
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: "^{{ status_data_device | regex_escape }}\\s"
+        line: "{{ status_data_device }} {{ status_data_mount }} ext4 noatime,nodev,nosuid 0 2"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Check whether the data volume is already mounted
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --mountpoint
+          - "{{ status_data_mount }}"
+      register: status_mount_check
+      changed_when: false
+      failed_when: status_mount_check.rc not in [0, 1]
+
+    - name: Mount the encrypted data volume
+      ansible.builtin.command:
+        argv:
+          - mount
+          - "{{ status_data_mount }}"
+      when: status_mount_check.rc != 0
+
+    - name: Create the encrypted runtime directory
+      ansible.builtin.file:
+        path: "{{ status_runtime_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Check whether the database password already exists
+      ansible.builtin.stat:
+        path: "{{ status_runtime_dir }}/runtime.env"
+      register: status_runtime_env
+
+    - name: Generate a database password only on first deployment
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - import secrets; print(secrets.token_urlsafe(48))
+      register: status_db_password
+      changed_when: true
+      no_log: true
+      when: not status_runtime_env.stat.exists
+
+    - name: Install the database password on the encrypted volume
+      ansible.builtin.template:
+        src: templates/runtime.env.j2
+        dest: "{{ status_runtime_dir }}/runtime.env"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when: not status_runtime_env.stat.exists
+
+    - name: Install packages required for Docker's official apt repository
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create apt keyring directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install Docker's official signing key
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/debian/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Read Debian package architecture
+      ansible.builtin.command: dpkg --print-architecture
+      register: status_apt_arch
+      changed_when: false
+
+    - name: Configure Docker's signed Debian package repository
+      ansible.builtin.deb822_repository:
+        name: docker
+        types: [deb]
+        uris: https://download.docker.com/linux/debian
+        suites: "{{ ansible_facts['distribution_release'] }}"
+        components: [stable]
+        architectures: "{{ status_apt_arch.stdout | trim }}"
+        signed_by: /etc/apt/keyrings/docker.asc
+        state: present
+
+    - name: Install Docker Engine and Compose plugin
+      ansible.builtin.apt:
+        name:
+          - containerd.io
+          - docker-ce
+          - docker-ce-cli
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: true
+
+    - name: Configure Docker data-root and bounded container logs
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          {
+            "data-root": "{{ status_data_mount }}/docker",
+            "log-driver": "local",
+            "log-opts": {
+              "max-size": "20m",
+              "max-file": "5"
+            }
+          }
+      register: status_docker_config
+
+    - name: Read Docker's active data root
+      ansible.builtin.command:
+        argv:
+          - docker
+          - info
+          - --format
+          - "{{ '{{.DockerRootDir}}' }}"
+      register: status_docker_root
+      changed_when: false
+
+    - name: Read containerd's active persistent root
+      ansible.builtin.shell: |
+        set -o pipefail
+        containerd config dump 2>/dev/null | python3 -c 'import sys, tomllib; print(tomllib.loads(sys.stdin.read())["root"])'
+      args:
+        executable: /bin/bash
+      register: status_containerd_root
+      changed_when: false
+      no_log: true
+
+    - name: Create Docker and containerd directories on the encrypted volume
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0711"
+      loop:
+        - "{{ status_data_mount }}/docker"
+        - "{{ status_data_mount }}/containerd"
+
+    - name: Create container runtime systemd drop-in directories
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ item }}.service.d"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - docker
+        - containerd
+
+    - name: Make both container runtimes wait for the encrypted volume at boot
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item }}.service.d/hashpass-status-volume.conf"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          RequiresMountsFor={{ status_data_mount }}
+      loop:
+        - docker
+        - containerd
+      register: status_runtime_mount_dropins
+
+    - name: Stop both container runtimes before moving their persistent data
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+      loop:
+        - docker
+        - containerd
+      when:
+        - status_docker_root.stdout | trim != status_data_mount + '/docker' or status_containerd_root.stdout | trim != status_data_mount + '/containerd'
+
+    - name: Copy Docker metadata and volumes to the encrypted volume
+      ansible.builtin.command:
+        argv:
+          - cp
+          - -a
+          - /var/lib/docker/.
+          - "{{ status_data_mount }}/docker/"
+      when: status_docker_root.stdout | trim != status_data_mount + '/docker'
+
+    - name: Copy containerd image and snapshot data to the encrypted volume
+      ansible.builtin.command:
+        argv:
+          - cp
+          - -a
+          - /var/lib/containerd/.
+          - "{{ status_data_mount }}/containerd/"
+      when: status_containerd_root.stdout | trim != status_data_mount + '/containerd'
+
+    - name: Migrate containerd config and set its persistent root on the encrypted volume
+      ansible.builtin.shell: |
+        set -eu
+        umask 077
+        containerd config migrate > /etc/containerd/config.toml.hashpass-status-new
+        sed -i "s|^root = .*|root = '{{ status_data_mount }}/containerd'|" /etc/containerd/config.toml.hashpass-status-new
+        grep -Fx "root = '{{ status_data_mount }}/containerd'" /etc/containerd/config.toml.hashpass-status-new >/dev/null
+        install -o root -g root -m 0644 /etc/containerd/config.toml.hashpass-status-new /etc/containerd/config.toml
+        rm -f /etc/containerd/config.toml.hashpass-status-new
+      args:
+        executable: /bin/bash
+      when: status_containerd_root.stdout | trim != status_data_mount + '/containerd'
+      no_log: true
+
+    - name: Reload systemd and start containerd after data migration
+      ansible.builtin.systemd:
+        name: containerd
+        enabled: true
+        state: "{{ 'restarted' if status_containerd_root.stdout | trim != status_data_mount + '/containerd' else 'started' }}"
+        daemon_reload: true
+
+    - name: Start Docker after data migration
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: "{{ 'restarted' if status_docker_root.stdout | trim != status_data_mount + '/docker' or status_docker_config.changed else 'started' }}"
+        daemon_reload: true
+
+    - name: Create the status Compose project directory
+      ansible.builtin.file:
+        path: "{{ status_service_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Install the status Compose definition
+      ansible.builtin.copy:
+        src: ../docker-compose.yml
+        dest: "{{ status_service_dir }}/compose.yaml"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install the Gatus monitor configuration
+      ansible.builtin.copy:
+        src: ../gatus.yaml
+        dest: "{{ status_service_dir }}/gatus.yaml"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install the Caddy HTTPS reverse-proxy configuration
+      ansible.builtin.copy:
+        src: ../Caddyfile
+        dest: "{{ status_service_dir }}/Caddyfile"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Validate the Compose file without printing environment values
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --file
+          - "{{ status_service_dir }}/compose.yaml"
+          - config
+          - --quiet
+      environment:
+        POSTGRES_PASSWORD: x
+      changed_when: false
+
+    - name: Start the status services
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --file
+          - "{{ status_service_dir }}/compose.yaml"
+          - up
+          - -d
+      register: status_compose_up
+      changed_when: "'Started' in status_compose_up.stderr or 'Created' in status_compose_up.stderr or 'Recreated' in status_compose_up.stderr"
+
+    - name: Require active status containers
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --file
+          - "{{ status_service_dir }}/compose.yaml"
+          - ps
+          - --status
+          - running
+          - --quiet
+      register: status_running_containers
+      changed_when: false
+      failed_when: status_running_containers.stdout_lines | length < 5
+
+    - name: Check the local Gatus endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8081/
+        status_code: 200
+        return_content: false
+      register: status_gatus_http
+      retries: 12
+      delay: 5
+      until: status_gatus_http.status == 200
+
+    - name: Check the private Zabbix frontend endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/
+        status_code: 200
+        return_content: false
+      register: status_zabbix_http
+      retries: 12
+      delay: 5
+      until: status_zabbix_http.status == 200
+
+    - name: Check the Zabbix API and database-backed frontend
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/api_jsonrpc.php
+        method: POST
+        body_format: json
+        body:
+          jsonrpc: "2.0"
+          method: apiinfo.version
+          params: {}
+          id: 1
+        status_code: 200
+        return_content: false
+      register: status_zabbix_api
+      retries: 12
+      delay: 5
+      until: status_zabbix_api.json is defined and status_zabbix_api.json.result is defined
+
+    - name: Recheck Docker's active root before stale-data cleanup
+      ansible.builtin.command:
+        argv:
+          - docker
+          - info
+          - --format
+          - "{{ '{{.DockerRootDir}}' }}"
+      register: status_final_docker_root
+      changed_when: false
+
+    - name: Recheck containerd's active root before stale-data cleanup
+      ansible.builtin.shell: |
+        set -o pipefail
+        containerd config dump 2>/dev/null | python3 -c 'import sys, tomllib; print(tomllib.loads(sys.stdin.read())["root"])'
+      args:
+        executable: /bin/bash
+      register: status_final_containerd_root
+      changed_when: false
+      no_log: true
+
+    - name: Require both persistent roots to use the encrypted volume
+      ansible.builtin.assert:
+        that:
+          - status_final_docker_root.stdout | trim == status_data_mount + '/docker'
+          - status_final_containerd_root.stdout | trim == status_data_mount + '/containerd'
+          - status_zabbix_api.json is defined
+          - status_zabbix_api.json.result is defined
+        fail_msg: Runtime roots or the database-backed Zabbix API are not ready; preserving old boot-disk data.
+
+    - name: Check that old runtime paths are not mount points
+      ansible.builtin.command:
+        argv:
+          - mountpoint
+          - -q
+          - "{{ item }}"
+      register: status_old_runtime_mounts
+      changed_when: false
+      failed_when: false
+      loop:
+        - /var/lib/docker
+        - /var/lib/containerd
+
+    - name: Require old runtime paths to be ordinary directories before cleanup
+      ansible.builtin.assert:
+        that:
+          - status_old_runtime_mounts.results | selectattr('rc', 'equalto', 0) | list | length == 0
+        fail_msg: An old runtime path is a mount point; preserving it for manual review.
+
+    - name: Remove stale runtime copies from the boot disk after verified migration
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /var/lib/docker
+        - /var/lib/containerd

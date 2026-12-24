@@ -1,0 +1,84 @@
+web:
+  port: 8080
+
+storage:
+  type: sqlite
+  path: /data/data.db
+
+ui:
+  title: HASHPASS Status
+  description: Public availability and incident status for HASHPASS services.
+  dashboard-heading: HASHPASS system status
+  dashboard-subheading: Live availability checks for the services that power HASHPASS.
+  header: HASHPASS
+  logo: https://hashpass.club/logo-full-hashpass-black-cyan.svg
+  link: https://hashpass.tech
+  favicon:
+    default: https://hashpass.club/favicon.ico
+    size16x16: https://hashpass.club/favicon-16x16.png
+    size32x32: https://hashpass.club/favicon-32x32.png
+  default-sort-by: group
+
+endpoints:
+  - name: HASHPASS Website
+    group: Public services
+    url: https://hashpass.tech
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: HASHPASS API
+    group: Public services
+    url: https://api.hashpass.tech/api/config/versions
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: HASHPASS Website (development)
+    group: Public services
+    url: https://dev.hashpass.tech
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: HASHPASS API (development)
+    group: Public services
+    url: https://api-dev.hashpass.tech/api/config/versions
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: HASHPASS Club
+    group: Public services
+    url: https://hashpass.club
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: Companion preview
+    group: Public services
+    url: https://companion-dev.hashpass.tech
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: Lukas landing
+    group: Public services
+    url: https://lukas.hashpass.tech
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: Plane
+    group: Platform services
+    url: https://work.hashpass.tech/auth/get-csrf-token/
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: MCP gateway
+    group: Platform services
+    url: https://mcp.hashpass.tech/.well-known/oauth-protected-resource/mcp
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"

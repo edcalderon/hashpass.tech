@@ -1,7 +1,5 @@
 /// <reference types="jest" />
 
-import React from 'react';
-
 jest.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
   AccessibilityInfo: {
@@ -68,28 +66,14 @@ jest.mock('../../lib/vector-icons', () => ({
 }));
 
 describe('ExternalStatusPreview.web', () => {
-  let useStateSpy: jest.SpyInstance;
-
-  beforeEach(() => {
-    useStateSpy = jest.spyOn(React, 'useState');
-    useStateSpy.mockImplementation((initial) => [initial, jest.fn()]);
-  });
-
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  it('initializes the preview as expanded', () => {
+  it('renders the branded public status link without embedding a cross-origin page', () => {
     /* eslint-disable @typescript-eslint/no-require-imports */
     const ExternalStatusPreview = require('../../components/ExternalStatusPreview.web').default;
 
-    expect(() =>
-      ExternalStatusPreview({
-        url: 'https://hashpass.status.cig.technology/',
-      })
-    ).not.toThrow();
+    const view = ExternalStatusPreview({ url: 'https://status.hashpass.tech/' });
+    const rendered = JSON.stringify(view);
 
-    expect(useStateSpy).toHaveBeenNthCalledWith(1, true);
-    expect(useStateSpy).toHaveBeenNthCalledWith(2, true);
+    expect(rendered).toContain('status.hashpass.tech');
+    expect(rendered).not.toContain('iframe');
   });
 });

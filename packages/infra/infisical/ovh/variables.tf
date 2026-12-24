@@ -15,7 +15,7 @@ variable "region" {
 }
 
 variable "flavor_name" {
-  description = "OVH flavor name. d2-4 is the owner-approved initial production size; it is shared-capacity and single-node."
+  description = "OVH flavor name. d2-4 is the owner-approved initial Infisical host size; it is shared-capacity and single-node, and remains gated from production secrets."
   type        = string
   default     = "d2-4"
 }
@@ -36,6 +36,18 @@ variable "admin_ipv4_cidr" {
   }
 }
 
+variable "temporary_public_ssh" {
+  description = "Allow provider TCP/22 ingress from any IPv4 for the SPA recovery path. Keep the host SPA gate active; disable only in a reviewed change that removes public SSH and SPA after private and OVH console recovery are verified."
+  type        = bool
+  default     = false
+}
+
+variable "enable_ssh_spa" {
+  description = "Allow inbound fwknop Single Packet Authorization on UDP/62201. The port has no listening service and SPA grants only short-lived TCP/22 access after authentication."
+  type        = bool
+  default     = true
+}
+
 variable "ssh_public_key_path" {
   description = "Path to the operator's public SSH key. The default is the existing OVH operations key."
   type        = string
@@ -52,4 +64,10 @@ variable "instance_name" {
   description = "Name of the Infisical host."
   type        = string
   default     = "hashpass-infisical-ca"
+}
+
+variable "recovery_instance_name" {
+  description = "Temporary clean host name used to verify SSH before moving Infisical data from the inaccessible instance."
+  type        = string
+  default     = "hashpass-infisical-recovery-20261222"
 }

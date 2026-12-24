@@ -100,5 +100,6 @@ test('the status shell ships reusable appearance settings and an external module
   assert.match(doc, /name="focus"/);
   assert.match(doc, /src="\/status\/status-page\.js"/);
   assert.doesNotMatch(doc, /<script>(?!<)/);
-  assert.match(doc, /Status v0\.1\.0/);
+  assert.match(doc, /<footer>[\s\S]*data-page-version="0\.1\.0">Status page v0\.1\.0<\/span><\/footer>/);
+  assert.doesNotMatch(doc, /Team only · Status v0\.1\.0/);
 });

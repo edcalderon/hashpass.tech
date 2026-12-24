@@ -1,0 +1,255 @@
+---
+- name: Apply the provider-neutral HASHPASS Debian VM baseline
+  hosts: all
+  become: true
+  gather_facts: true
+  serial: 1
+  vars:
+    baseline_operator_user: debian
+    baseline_operator_authorized_keys: []
+    baseline_ssh_allowed_users:
+      - "{{ baseline_operator_user }}"
+    baseline_ssh_tcp_forwarding: "no"
+    baseline_ssh_permit_open: []
+    baseline_enable_security_updates: true
+  pre_tasks:
+    - name: Require the supported Debian 12 host
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == "Debian"
+          - ansible_distribution_major_version == "12"
+        fail_msg: This baseline currently supports Debian 12 only.
+
+    - name: Require an operator account and approved public SSH keys before hardening
+      ansible.builtin.assert:
+        that:
+          - baseline_operator_user is match('^[a-z_][a-z0-9_-]*[$]?$')
+          - baseline_operator_authorized_keys | length > 0
+          - baseline_ssh_allowed_users | length > 0
+          - baseline_operator_user in baseline_ssh_allowed_users
+          - baseline_ssh_allowed_users | select('match', '^[a-z_][a-z0-9_-]*[$]?$') | list | length == baseline_ssh_allowed_users | length
+          - baseline_ssh_tcp_forwarding in ['no', 'local']
+          - baseline_ssh_tcp_forwarding != 'local' or baseline_ssh_permit_open | length > 0
+          - baseline_ssh_permit_open | select('match', '^[A-Za-z0-9.-]+:[0-9]{1,5}$') | list | length == baseline_ssh_permit_open | length
+          - baseline_operator_authorized_keys | select('match', '^(ssh-ed25519|sk-ssh-ed25519@openssh.com) [A-Za-z0-9+/]+') | list | length == baseline_operator_authorized_keys | length
+        fail_msg: Supply at least one approved Ed25519/FIDO-SK public key and a consistent SSH forwarding policy.
+
+    - name: Look up the operator account before changing SSH policy
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ baseline_operator_user }}"
+
+  tasks:
+    - name: Apply safe package updates during initial provisioning
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        upgrade: safe
+
+    - name: Install baseline operating-system security packages
+      ansible.builtin.apt:
+        name:
+          - apparmor
+          - auditd
+          - ca-certificates
+          - nftables
+          - openssh-server
+          - unattended-upgrades
+        state: present
+        update_cache: true
+
+    - name: Resolve the operator account home directory
+      ansible.builtin.set_fact:
+        baseline_operator_home: "{{ ansible_facts.getent_passwd[baseline_operator_user][4] }}"
+
+    - name: Ensure the operator SSH directory is private
+      ansible.builtin.file:
+        path: "{{ baseline_operator_home }}/.ssh"
+        state: directory
+        owner: "{{ baseline_operator_user }}"
+        group: "{{ ansible_facts.getent_passwd[baseline_operator_user][2] }}"
+        mode: "0700"
+
+    - name: Preserve the approved operator public keys before changing sshd
+      ansible.builtin.lineinfile:
+        path: "{{ baseline_operator_home }}/.ssh/authorized_keys"
+        line: "{{ item }}"
+        state: present
+        create: true
+        owner: "{{ baseline_operator_user }}"
+        group: "{{ ansible_facts.getent_passwd[baseline_operator_user][2] }}"
+        mode: "0600"
+      loop: "{{ baseline_operator_authorized_keys }}"
+
+    - name: Configure unattended security upgrades without unattended reboot
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "{{ '1' if baseline_enable_security_updates | bool else '0' }}";
+          APT::Periodic::AutocleanInterval "7";
+
+    - name: Prevent unattended security upgrades from rebooting the host
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/52hashpass-no-auto-reboot
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          Unattended-Upgrade::Automatic-Reboot "false";
+
+    - name: Install conservative kernel and network sysctls
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/50-hashpass-vm-baseline.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          kernel.dmesg_restrict = 1
+          kernel.kptr_restrict = 2
+          fs.protected_hardlinks = 1
+          fs.protected_symlinks = 1
+          fs.suid_dumpable = 0
+          net.ipv4.conf.all.accept_redirects = 0
+          net.ipv4.conf.default.accept_redirects = 0
+          net.ipv4.conf.all.accept_source_route = 0
+          net.ipv4.conf.default.accept_source_route = 0
+          net.ipv4.conf.all.send_redirects = 0
+          net.ipv4.conf.default.send_redirects = 0
+      register: baseline_sysctl_config
+
+    - name: Load the baseline kernel and network sysctls
+      ansible.builtin.command: sysctl --system
+      changed_when: true
+      when: baseline_sysctl_config.changed
+
+    - name: Enable AppArmor
+      ansible.builtin.systemd:
+        name: apparmor
+        enabled: true
+        state: started
+
+    - name: Ensure persistent audit rule directory exists
+      ansible.builtin.file:
+        path: /etc/audit/rules.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Remove distribution no-audit starter rule when present
+      ansible.builtin.file:
+        path: /etc/audit/rules.d/10-no-audit.rules
+        state: absent
+
+    - name: Ensure the nftables configuration path exists for its audit watch
+      ansible.builtin.copy:
+        dest: /etc/nftables.conf
+        content: "# Host firewall policy is managed by the provider or a service overlay.\n"
+        owner: root
+        group: root
+        mode: "0644"
+        force: false
+
+    - name: Install focused generic host audit rules
+      ansible.builtin.copy:
+        dest: /etc/audit/rules.d/50-hashpass-vm-baseline.rules
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          -w /etc/passwd -p wa -k hashpass-identity
+          -w /etc/shadow -p wa -k hashpass-identity
+          -w /etc/group -p wa -k hashpass-identity
+          -w /etc/gshadow -p wa -k hashpass-identity
+          -w /etc/sudoers -p wa -k hashpass-privilege
+          -a always,exit -F arch=b64 -F dir=/etc/ssh/ -F perm=wa -k hashpass-ssh-config
+          -a always,exit -F arch=b64 -F dir=/etc/sudoers.d/ -F perm=wa -k hashpass-privilege
+          -a always,exit -F arch=b64 -F dir=/etc/systemd/system/ -F perm=wa -k hashpass-systemd
+          -a always,exit -F arch=b64 -F dir=/etc/audit/ -F perm=wa -k hashpass-audit-config
+          -w /etc/nftables.conf -p wa -k hashpass-firewall
+      notify: Load baseline audit rules
+
+    - name: Configure bounded local audit-log rotation
+      ansible.builtin.lineinfile:
+        path: /etc/audit/auditd.conf
+        regexp: "^\\s*{{ item.key }}\\s*="
+        line: "{{ item.key }} = {{ item.value }}"
+        owner: root
+        group: root
+        mode: "0640"
+      loop:
+        - { key: max_log_file, value: "32" }
+        - { key: num_logs, value: "10" }
+        - { key: max_log_file_action, value: ROTATE }
+        - { key: space_left_action, value: SYSLOG }
+        - { key: admin_space_left_action, value: SUSPEND }
+        - { key: disk_full_action, value: SUSPEND }
+        - { key: disk_error_action, value: SYSLOG }
+      notify: Restart audit daemon
+
+    - name: Install the generated key-only SSH policy
+      ansible.builtin.template:
+        src: templates/00-hashpass-vm-baseline.conf.j2
+        dest: /etc/ssh/sshd_config.d/00-hashpass-vm-baseline.conf
+        owner: root
+        group: root
+        mode: "0644"
+        validate: "/usr/sbin/sshd -t -f %s"
+      register: baseline_sshd_policy
+
+    - name: Validate effective SSH daemon configuration before reload
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+
+    - name: Enable SSH
+      ansible.builtin.systemd:
+        name: ssh
+        enabled: true
+        state: started
+
+    - name: Reload SSH after a valid policy change
+      ansible.builtin.systemd:
+        name: ssh
+        state: reloaded
+      when: baseline_sshd_policy.changed
+
+    - name: Enable audit daemon and APT scheduled update timers
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - auditd
+        - apt-daily.timer
+        - apt-daily-upgrade.timer
+
+    - name: Apply audit and service configuration changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify required services and effective SSH settings
+      ansible.builtin.command:
+        cmd: "{{ item }}"
+      register: baseline_service_check
+      changed_when: false
+      failed_when: baseline_service_check.rc != 0
+      loop:
+        - /usr/sbin/sshd -T
+        - /sbin/auditctl -s
+        - systemctl is-active apparmor
+        - systemctl is-active apt-daily.timer
+        - systemctl is-active apt-daily-upgrade.timer
+
+  handlers:
+    - name: Load baseline audit rules
+      ansible.builtin.command: /sbin/augenrules --load
+      changed_when: true
+
+    - name: Restart audit daemon
+      ansible.builtin.systemd:
+        name: auditd
+        state: restarted
+        daemon_reload: true

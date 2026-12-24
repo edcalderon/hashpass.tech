@@ -17,7 +17,7 @@ sys.modules["boto3"] = boto3_stub
 import freshness  # noqa: E402
 
 NOW = datetime.datetime(2026, 10, 26, 22, 12, tzinfo=datetime.timezone.utc)
-CORE = {"prefix": "prod/core/", "max_age_hours": 8, "min_bytes": 100_000}
+CORE = {"prefix": "prod/core/", "max_age_hours": 200, "min_bytes": 100_000}
 
 
 def dump(hours_old, size=5_000_000, key="prod/core/core-prod_20261026T132230Z.dump"):
@@ -54,14 +54,14 @@ class FreshnessMessageTest(unittest.TestCase):
         self.assertIsNone(freshness.evaluate(CORE, dump(5), NOW))
 
     def test_stale_dump_explains_age_limit_cause_and_fix(self):
-        problem = freshness.evaluate(CORE, dump(8.8), NOW)
+        problem = freshness.evaluate(CORE, dump(200.8), NOW)
         self.assertEqual(problem["kind"], "stale")
         message = freshness.build_message([problem], NOW)
-        self.assertIn("8.8 hours old", message)
-        self.assertIn("must be under 8 hours", message)
+        self.assertIn("200.8 hours old", message)
+        self.assertIn("must be under 200 hours", message)
         self.assertIn("0.8 hours overdue", message)
         self.assertIn("core-prod_20261026T132230Z.dump", message)
-        self.assertIn("delayed or dropped scheduled runs", message)
+        self.assertIn("delayed or dropped the weekly scheduled run", message)
         self.assertIn("--field target=core-production", message)
         self.assertIn("actions/workflows/db-backup.yml", message)
         self.assertIn("blob/main/apps/docs/docs/infra/database-backup-and-recovery.md", message)
@@ -121,7 +121,7 @@ class UnchangedBackupFreshnessTest(unittest.TestCase):
     def test_marker_for_missing_dump_does_not_hide_a_stale_backup(self):
         orphan = self.marker(dump_key="prod/core/core-prod_20261001T000000Z.dump")
         selected = freshness.newest_backup_state(
-            FakeS3([self.dump_obj, orphan]), "backup-bucket", "prod/core/", CORE["min_bytes"]
+            FakeS3([{**self.dump_obj, "LastModified": NOW - datetime.timedelta(hours=201)}, orphan]), "backup-bucket", "prod/core/", CORE["min_bytes"]
         )
         problem = freshness.evaluate(CORE, selected, NOW)
         self.assertEqual(problem["kind"], "stale")
@@ -158,14 +158,15 @@ class UnchangedBackupFreshnessTest(unittest.TestCase):
         self.assertEqual(selected["verification_key"], newer["Key"])
 
     def test_stale_unchanged_marker_explains_full_dump_and_verification_age(self):
+        old_dump = {**self.dump_obj, "LastModified": NOW - datetime.timedelta(hours=240)}
         selected = freshness.newest_backup_state(
-            FakeS3([self.dump_obj, self.marker(hours_old=9)]), "backup-bucket", "prod/core/", CORE["min_bytes"]
+            FakeS3([old_dump, self.marker(hours_old=201)]), "backup-bucket", "prod/core/", CORE["min_bytes"]
         )
         problem = freshness.evaluate(CORE, selected, NOW)
         self.assertEqual(problem["kind"], "stale")
         self.assertTrue(problem["verified_unchanged"])
         message = freshness.build_message([problem], NOW)
-        self.assertIn("unchanged-data verification is 9.0 hours old", message)
+        self.assertIn("unchanged-data verification is 201.0 hours old", message)
         self.assertIn(f"Last full dump: {self.dump_key}", message)
         self.assertIn(self.marker_key, message)
 
@@ -209,7 +210,7 @@ class FreshnessHandlerTest(unittest.TestCase):
         return result, sns.messages
 
     def test_handler_checks_primary_and_replica_without_publishing_when_healthy(self):
-        check = {"prefix": "prod/core/", "max_age_hours": 8, "min_bytes": 100_000}
+        check = {"prefix": "prod/core/", "max_age_hours": 200, "min_bytes": 100_000}
         recent = {
             "Key": "prod/core/core-prod_20261109T200000Z.dump",
             "Size": 500_000,
@@ -223,7 +224,7 @@ class FreshnessHandlerTest(unittest.TestCase):
         stale = {
             "Key": "prod/core/core-prod_20261109T100000Z.dump",
             "Size": 500_000,
-            "age": datetime.timedelta(hours=10),
+            "age": datetime.timedelta(hours=210),
         }
         result, messages = self.run_handler([stale], [CORE])
         self.assertEqual(result["problems"][0]["kind"], "stale")
@@ -247,24 +248,24 @@ class FreshnessHandlerTest(unittest.TestCase):
         stale = {
             "Key": "prod/core/core-prod_20261109T100000Z.dump",
             "Size": 500_000,
-            "age": datetime.timedelta(hours=13),
+            "age": datetime.timedelta(hours=213),
         }
         result, messages = self.run_handler([stale], [CORE, {**CORE, "max_age_hours": 12, "replica": True}])
         self.assertEqual([p["replica"] for p in result["problems"]], ["False"])
         self.assertEqual(len(messages), 1)
         self.assertNotIn("replica bucket", messages[0]["Message"])
 
-    def test_late_email_says_the_job_runs_every_three_hours(self):
+    def test_late_email_describes_the_weekly_schedule(self):
         stale = {
             "Key": "prod/core/core-prod_20261109T100000Z.dump",
             "Size": 500_000,
-            "age": datetime.timedelta(hours=10),
+            "age": datetime.timedelta(hours=210),
         }
         _, messages = self.run_handler([stale], [CORE])
-        self.assertIn("every 3 hours", messages[0]["Message"])
+        self.assertIn("weekly scheduled run", messages[0]["Message"])
 
     def test_digest_event_sends_all_clear_only_when_healthy(self):
-        check = {"prefix": "prod/core/", "max_age_hours": 8, "min_bytes": 100_000}
+        check = {"prefix": "prod/core/", "max_age_hours": 200, "min_bytes": 100_000}
         recent = {
             "Key": "prod/core/core-prod_20261109T200000Z.dump",
             "Size": 500_000,

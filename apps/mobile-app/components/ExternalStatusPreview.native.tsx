@@ -30,9 +30,9 @@ export default function ExternalStatusPreview({ url }: ExternalStatusPreviewProp
     <View style={styles.card}>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text style={styles.title}>External Monitor</Text>
+          <Text style={styles.title}>HASHPASS Public Status</Text>
           <Text style={styles.subtitle}>
-            Expand the live preview below, or open the full tracker in a browser to inspect the whole system status.
+            Check live availability for HASHPASS services, or open the full status page in your browser.
           </Text>
         </View>
 
@@ -59,7 +59,7 @@ export default function ExternalStatusPreview({ url }: ExternalStatusPreviewProp
             accessibilityRole="link"
           >
             <MaterialIcons name="open-in-new" size={16} color={colors.primary} />
-            <Text style={styles.actionButtonText}>Open full page</Text>
+            <Text style={styles.actionButtonText}>Open in browser</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -88,9 +88,7 @@ export default function ExternalStatusPreview({ url }: ExternalStatusPreviewProp
         </View>
       ) : (
         <View style={styles.collapsedBody}>
-          <Text style={styles.bodyText}>
-            Preview the external status tracker without leaving this page.
-          </Text>
+          <Text style={styles.bodyText}>The public status page shows current service availability.</Text>
           <Text style={styles.noteText}>
             If the preview is unavailable on your device, use the full page link instead.
           </Text>
@@ -105,7 +103,7 @@ export default function ExternalStatusPreview({ url }: ExternalStatusPreviewProp
           activeOpacity={0.8}
           accessibilityRole="link"
         >
-          <Text style={styles.footerLinkText}>hashpass.status.cig.technology</Text>
+          <Text style={styles.footerLinkText}>status.hashpass.tech</Text>
           <MaterialIcons name="open-in-new" size={14} color={colors.primary} />
         </TouchableOpacity>
       </View>

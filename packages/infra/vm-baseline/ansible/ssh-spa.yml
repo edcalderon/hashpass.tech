@@ -1,0 +1,211 @@
+---
+- name: Configure fwknop SPA as a staged public SSH access path
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    baseline_public_interface: "{{ ansible_default_ipv4.interface }}"
+    baseline_ssh_spa_timeout_seconds: 120
+    baseline_ssh_spa_gate_enabled: false
+    baseline_tailscale_verified: false
+    baseline_ovh_console_recovery_verified: false
+    baseline_spa_client_verified: false
+  pre_tasks:
+    - name: Require Debian 12 and private SPA material
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == "Debian"
+          - ansible_distribution_major_version == "12"
+          - baseline_public_ipv4 is defined
+          - baseline_public_ipv4 is match('^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
+          - baseline_fwknop_key_base64 is defined
+          - baseline_fwknop_key_base64 | length >= 40
+          - baseline_fwknop_hmac_key_base64 is defined
+          - baseline_fwknop_hmac_key_base64 | length >= 80
+          - baseline_host_alias is defined
+          - baseline_host_alias is match('^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$')
+        fail_msg: Provide the target IPv4, host alias, and private SPA keys through the protected Ansible vars source.
+      no_log: true
+
+    - name: Require SPA and an independent recovery route before enabling the public SSH gate
+      ansible.builtin.assert:
+        that:
+          - baseline_spa_client_verified | bool
+          - (baseline_tailscale_verified | bool) or (baseline_ovh_console_recovery_verified | bool)
+        fail_msg: Verify a new SPA SSH login and either Tailscale SSH or OVH console recovery before enabling the gate.
+      when: baseline_ssh_spa_gate_enabled | bool
+
+  tasks:
+    - name: Install fwknop server and nftables
+      ansible.builtin.apt:
+        name:
+          - fwknop-server
+          - nftables
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Configure fwknop packet capture on the public interface
+      ansible.builtin.template:
+        src: templates/fwknopd.conf.j2
+        dest: /etc/fwknop/fwknopd.conf
+        owner: root
+        group: root
+        mode: "0600"
+      register: baseline_fwknopd_config
+      notify: Restart fwknop server
+
+    - name: Configure encrypted, HMAC-authenticated SPA access
+      ansible.builtin.template:
+        src: templates/fwknop-access.conf.j2
+        dest: /etc/fwknop/access.conf
+        owner: root
+        group: root
+        mode: "0600"
+      register: baseline_fwknop_access_config
+      no_log: true
+      notify: Restart fwknop server
+
+    - name: Install the fwknop SSH grant helper
+      ansible.builtin.template:
+        src: templates/hashpass-ssh-spa-open.py.j2
+        dest: /usr/local/sbin/hashpass-ssh-spa-open
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Install the fwknop SSH revoke helper
+      ansible.builtin.template:
+        src: templates/hashpass-ssh-spa-close.py.j2
+        dest: /usr/local/sbin/hashpass-ssh-spa-close
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Validate fwknop configuration without exposing keys
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/fwknopd
+          - --config
+          - /etc/fwknop/fwknopd.conf
+          - --access-file
+          - /etc/fwknop/access.conf
+          - --dump-config
+      changed_when: false
+      no_log: true
+
+    - name: Enable fwknop packet authorization service
+      ansible.builtin.systemd:
+        name: fwknop-server
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Create the private local operator key directory
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/../../../../config/keys"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Write the operator-only fwknop client configuration
+      ansible.builtin.template:
+        src: templates/fwknoprc.j2
+        dest: "{{ playbook_dir }}/../../../../config/keys/{{ baseline_host_alias }}-fwknoprc"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+      run_once: true
+      no_log: true
+
+    - name: Ensure the nftables include directory exists before enabling the gate
+      ansible.builtin.file:
+        path: /etc/nftables
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      when: baseline_ssh_spa_gate_enabled | bool
+
+    - name: Install native nftables SPA gate rules
+      ansible.builtin.template:
+        src: templates/hashpass-ssh-spa.nft.j2
+        dest: /etc/nftables/hashpass-ssh-spa.nft
+        owner: root
+        group: root
+        mode: "0600"
+      register: baseline_ssh_spa_gate_rules
+      notify: Reload SSH SPA gate
+      when: baseline_ssh_spa_gate_enabled | bool
+
+    - name: Install native nftables SPA gate loader
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/hashpass-ssh-spa-gate
+        owner: root
+        group: root
+        mode: "0750"
+        content: |
+          #!/bin/sh
+          set -eu
+          /usr/sbin/nft delete table inet hashpass_ssh_spa >/dev/null 2>&1 || true
+          /usr/sbin/nft -f /etc/nftables/hashpass-ssh-spa.nft
+      register: baseline_ssh_spa_gate_loader
+      notify: Reload SSH SPA gate
+      when: baseline_ssh_spa_gate_enabled | bool
+
+    - name: Install persistent SSH SPA gate unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/hashpass-ssh-spa-gate.service
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Drop new public SSH connections unless fwknop SPA opened access
+          Wants=network-online.target
+          After=network-online.target fwknop-server.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/hashpass-ssh-spa-gate
+          RemainAfterExit=yes
+
+          [Install]
+          WantedBy=multi-user.target
+      register: baseline_ssh_spa_gate_unit
+      notify: Reload SSH SPA gate
+      when: baseline_ssh_spa_gate_enabled | bool
+
+    - name: Enable the public SSH SPA gate only after its recovery checks pass
+      ansible.builtin.systemd:
+        name: hashpass-ssh-spa-gate
+        enabled: true
+        state: started
+        daemon_reload: true
+      when: baseline_ssh_spa_gate_enabled | bool
+
+    - name: Apply staged SPA service and gate changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Report staged gate status
+      ansible.builtin.debug:
+        msg: >-
+          fwknop is active. Gate enablement was requested:
+          {{ baseline_ssh_spa_gate_enabled | bool }}. When false, this play
+          leaves any previously installed gate unchanged.
+
+  handlers:
+    - name: Restart fwknop server
+      ansible.builtin.systemd:
+        name: fwknop-server
+        state: restarted
+        daemon_reload: true
+
+    - name: Reload SSH SPA gate
+      ansible.builtin.systemd:
+        name: hashpass-ssh-spa-gate
+        enabled: true
+        state: restarted
+        daemon_reload: true

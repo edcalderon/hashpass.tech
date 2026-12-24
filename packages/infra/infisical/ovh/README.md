@@ -2,34 +2,83 @@
 
 This adapter uses the official [`ovh/ovh`](https://registry.terraform.io/providers/ovh/ovh/latest/docs)
 Terraform provider. It manages one Debian host, an SSH key entry, a security
-group, and an encrypted data volume. The live security group currently permits
-SSH from one operator IPv4 `/32`, TCP/80 for ACME HTTP-01/HTTPS redirection,
-and TCP/443 from that same `/32`. The firewall update was applied on
-2026-12-18. Caddy is not deployed and Infisical remains bound to host loopback.
+group, and an encrypted data volume.
 
 ## Status and prerequisites
 
-The OVH Public Cloud bootstrap completed in the HASHPASS project. The official
-`ovh/ovh` Terraform provider manages one `d2-4` instance in `BHS5`, the operator
-SSH key, a security group, and a 10 GB Block Storage volume with LUKS
-encryption enabled. The live security group allows TCP/22 and TCP/443 from the
-operator `/32`, plus TCP/80 for ACME. Caddy is not listening yet. OVH reports
-encryption enabled. The volume is mounted at `/srv/hashpass-infisical`;
-Docker, containerd, Infisical runtime configuration, PostgreSQL data, and Redis
-data use that mount. Docker and containerd require the mount before starting.
-The Infisical API responds over loopback and PostgreSQL/Redis are healthy.
-The API and database services are not publicly listening; TCP/22 is currently
-the only public listener. The timer unit for backups is not installed on the
-current host.
+**Recovery state (2026-12-22):** The locked VM was deleted after a replacement
+Debian 12 `d2-4` host was created and verified. Its Ed25519 host fingerprint
+was read from the authenticated OVH serial console, pinned in the private
+known-hosts file, and checked again during SSH login. Key-only SSH and
+non-interactive sudo work. Root SSH, password authentication, and keyboard-
+interactive authentication are disabled. Local SSH forwarding is limited to
+`127.0.0.1:8080`.
 
-The Route 53 public zone for `hashpass.tech` is authoritative, but
-`secrets.hashpass.tech` has no record yet. Use this hostname for continuity
-after the restricted Caddy edge profile is ready. The OVH security-group
-change is applied: TCP/80 is open for ACME HTTP-01/HTTPS redirects and TCP/443
-is limited to the operator's existing IPv4 `/32`. The profile applies the
-same CIDR check in Caddy and UFW. Caddy and the Ansible-managed UFW edge rules
-remain off until Route 53 and the operator source are confirmed. Infisical
-itself stays bound to loopback; the hostname still has no DNS record.
+That first host-key pin used the OVH console session available during the
+Infisical bootstrap. It was a one-time manual verification, not an automated
+feature in the Infisical adapter. The reusable baseline now has
+`scripts/pin-ovh-ssh-host-key.py`, which reads the fingerprint from OVH's
+authenticated serial-console API and compares it with the live SSH key. The
+read-only OVH service account has been created and its `getConsoleOutput`
+access was verified against the status VM. The existing status VM's serial
+output did not contain a fingerprint because its old cloud-init only wrote to
+`/dev/console`; the baseline now writes a marked line to `/dev/ttyS0` for new
+instances. The current status VM remains unpinned until it is replaced or a
+trusted fingerprint is captured through the OVH console.
+
+The original 10 GB OVH LUKS data volume was preserved and mounted by UUID at
+`/srv/hashpass-infisical` with a persistent `/etc/fstab` entry. Docker Engine
+29.10.2 and Compose 5.8.1 are installed; Docker and containerd data roots are
+on the encrypted volume and have mount dependencies. The stack has been
+recreated from the pinned Compose configuration using the preserved database,
+Redis, and Caddy volumes. PostgreSQL and Redis are healthy and the Infisical
+loopback status endpoint returns HTTP 200. Route 53 points
+`secrets.hashpass.tech` to `51.79.94.184` with a 60-second TTL; public
+resolvers 1.1.1.1 and 8.8.8.8 confirm the replacement address.
+
+The OVH security group still allows TCP/22 from any IPv4 for the SPA recovery
+path, under the owner's explicit approval. The host nftables gate now drops
+new public TCP/22 connections unless SPA authorized the source for 120 seconds.
+TCP/80 is open for ACME and HTTPS redirection; TCP/443 remains limited to the
+configured operator `/32`. Tailscale 1.106.6 is online, and a fresh SSH session
+from the workstation succeeded over the tailnet with the pinned host key
+after the applied policy assigned `tag:infisical`. fwknop is installed and active, and its
+secret-bearing server configuration is root-only. UDP/62201 is applied at OVH.
+Tests confirmed public SSH is blocked without SPA, reopens after an
+authenticated packet, and blocks again after the 120-second grant expires.
+The Tailscale path remained available throughout. TCP/22 at OVH and UDP/62201
+must remain available while SPA is the recovery path. The Caddy TLS
+handshake succeeds locally, but the configured source allowlist denies
+loopback checks. Public TCP/443 is restricted to the configured operator
+IPv4 `/32`; this workspace is outside that allowlist and cannot validate the
+authorized public route. Pinned OpenSSH over Tailscale and the Infisical
+loopback status endpoint were rechecked after tagging. TCP/80 and TCP/443 are denied over the
+tailnet. Tailscale reports key expiry enabled with about 179 days remaining.
+No controlled reboot has yet tested persistence of these paths. After a local
+diagnostic exposed the former SPA pair, new keys were matched across the
+server, ignored mode-0600 client file, and AWS current secret version. A new
+SPA packet builds, but public SSH did not connect in the immediate check, so
+the recovery path needs another test from an authorized source.
+
+The Terraform configuration now declares UDP/62201 ingress for fwknop Single
+Packet Authorization (SPA). This is a passive, encrypted, HMAC-authenticated
+one-packet fallback that opens only the sender's TCP/22 source for 120 seconds.
+Its reviewed provider plan was applied, and a post-apply read-only plan found
+no drift. The repeatable host configuration is `ansible/ssh-spa.yml`; the
+client and server key files live only in the ignored `config/keys/` directory.
+The playbook gate defaults off; this VM has it enabled after the SPA and
+Tailscale paths were verified from the workstation. An authenticated SPA
+packet opens public SSH for 120 seconds; the rule expires automatically. The
+reviewed tailnet policy is applied and the server has `tag:infisical`. Keep
+the other production security gates closed until they pass.
+
+The Route 53 public zone for `hashpass.tech` is authoritative. The
+`secrets.hashpass.tech` A record points to the replacement; the CAA record
+allows Let's Encrypt and denies wildcard issuance. TCP/443 is source-limited
+at the OVH security group and by Caddy's
+source rule. Infisical stays bound to loopback; PostgreSQL and Redis have no
+host-published ports. Docker-published edge ports are controlled by the OVH
+security group because Docker port publishing can bypass host UFW rules.
 
 A read-only Route 53 inventory on 2026-12-18 found DNSSEC signing disabled and
 no CAA record. The separate Route 53 adapter adds the A and Let's Encrypt CAA
@@ -38,26 +87,39 @@ not listed in Route 53 Domains, so verify the registrar before enabling
 signing and publishing a DS record. Route 53 is public DNS here, not an access
 proxy or private network.
 
-The 50 GB OS boot disk is still a local root disk with no verified at-rest
-encryption. The encrypted data volume protects Infisical state and runtime
-keys, but does not cover the operating system or SSH host keys. Resolve this
-before loading production secrets.
+The current Terraform instance boots directly from an image onto its local
+50 GB root disk; the guest shows no root LUKS device and the stack has no
+provider attestation for boot-disk encryption. Treat the OS and SSH host keys
+as unencrypted. The existing encrypted data volume does not cover them.
+OVHcloud supports encrypted LUKS block volumes and booting from a volume, but
+its guide notes that a volume-booted instance cannot use rescue-pro and cannot
+be rebuilt in place. Before migrating the boot disk, take an independent
+backup, rehearse restore, and confirm the serial-console recovery route. See
+[encrypted Block Storage](https://docs.ovhcloud.com/en/guides/public-cloud/compute/create-and-configure-an-additional-disk-on-an-instance)
+and [booting from a volume](https://docs.ovhcloud.com/en/guides/public-cloud/compute/start-instance-on-attached-volume).
 
-The one-time applies used the local OVH admin credential after the
-project-scoped credential was rejected by OVH as invalid. The routine runner
-below still reads only `config/keys/ovh-infisical.txt`; that credential must be
-reissued with the required project-scoped permissions and verified before
-future Terraform plan/apply operations. Keep the admin credential out of CI
-and do not use it as the routine runner identity.
+The one-time rebuild and state reconciliation used the local OVH admin
+credential after the project-scoped credential was rejected by OVH. The
+routine runner below still reads only `config/keys/ovh-infisical.txt`; reissue
+and verify that project-scoped credential before routine Terraform operations.
+Keep the admin credential out of CI and use it only as a locally held
+break-glass identity.
 
 Before the next Terraform operation:
 
-1. Confirm the project-scoped credential is valid and saved at
-   `config/keys/ovh-infisical.txt`, and the project ID at
-   `config/keys/ovh-infisical-project-id.txt`. Both files must have mode `0600`.
+1. The project-scoped credential at `config/keys/ovh-infisical.txt` was
+   rejected by OVH during the rebuild. Reissue and verify it before routine
+   Terraform operations. The owner-approved local admin credential was used
+   only for the one-time rebuild; do not use it in CI.
 2. Copy this directory's `terraform.tfvars.example` to `terraform.tfvars` and
    replace `admin_ipv4_cidr` with the operator workstation's current public
-   IPv4 `/32`. Keep the local file at mode `0600`. Do not use `0.0.0.0/0`.
+   IPv4 `/32`. Keep the local file at mode `0600`. With SPA recovery active,
+   retain the explicitly approved `temporary_public_ssh=true` provider rule:
+   OVH must pass both the SPA packet and the later SSH connection from the
+   operator's current network, while the active host nftables gate blocks new
+   TCP/22 connections without a valid SPA grant. Disable this provider rule
+   only in a separate reviewed change that also retires SPA after Tailscale
+   and OVH console recovery have been verified.
 3. Use Terraform version `>= 1.6.0` and the tracked provider lock file.
 
 The local OVH runner reads the private credential and project ID files, injects
@@ -79,26 +141,27 @@ plans, credentials, or `.tfvars` files.
 
 ## Size, access, and limits
 
-The owner approved the `d2-4` Discovery flavor for initial production. It
-provides 2 vCPU, 4 GB RAM, and a 50 GB boot disk. OVH lists compute at about
-CA$18.31/month and a public IPv4 at about CA$3.15/month before VAT. The 10 GB
-Classic Block Storage volume adds about CA$0.64/month, for an estimated
-baseline of CA$22.10/month before VAT and backup storage. OVH positions
-Discovery instances for test, development, and
-sandbox environments. This choice is a single-node, shared-capacity production
-deployment with no host or region failover. Record that availability and noisy
-neighbor risk as an accepted constraint, and do not load production secrets
-until the production security baseline and recovery gates pass. Prices are
-pay-as-you-go and may change; check OVH's
+The owner approved the `d2-4` Discovery flavor as the initial Infisical host
+size. It provides 2 vCPU, 4 GB RAM, and a 50 GB boot disk. The last recorded
+cost estimate was about CA$22.10/month before VAT and backup storage, based on
+compute, public IPv4, and a 10 GB Classic Block Storage volume. Treat that as
+an estimate, not a current quote. OVH positions Discovery instances for test,
+development, and sandbox environments. This is currently a single-node
+development MVP host with shared capacity and no host or region failover; it
+is not approved for production secrets until the security baseline and
+recovery gates pass. Check OVH's
 [current Canada price list](https://www.ovhcloud.com/en-ca/public-cloud/prices/)
 before changing its size or network resources.
 
 This is a single-node MVP host, not a high-availability secrets platform.
-The Infisical stack is development-only and reachable through an SSH tunnel.
+The restored Infisical stack is development-only and reachable through an SSH
+tunnel. Its preserved runtime passed the development bootstrap validator. No
+backup destination, snapshot, or restore rehearsal exists.
 Keep CIG Infisical and the current AWS bootstrap active until the owned
-instance has verified boot-disk encryption, private HTTPS access, independent
-encrypted backups, and a successful isolated restore rehearsal. Do not put
-production secrets into this instance before those checks pass.
+instance has verified boot-disk protection, reviewed administrator and
+workload access paths, independent encrypted backups, and a successful
+isolated restore rehearsal. Do not put production secrets into this instance
+before those checks pass.
 
 The Terraform lifecycle blocks protect the host, SSH key, and security group
 from accidental destruction. The intended routine OVH key should be limited to

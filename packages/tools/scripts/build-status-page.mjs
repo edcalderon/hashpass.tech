@@ -105,7 +105,7 @@ td p,th p{margin:0}
 [data-density="compact"] th,[data-density="compact"] td{padding:8px 11px}
 [data-density="compact"] h2{margin-top:2rem}
 .visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
+footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 @media (max-width:900px){.metric-grid,.knowledge-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-grid .tile:nth-child(4n),.knowledge-grid .tile:last-child{border-right:1px solid var(--line)}.metric-grid .tile:nth-child(2n),.knowledge-grid .tile:nth-child(2n){border-right:0}}
 @media (max-width:700px){
   .bar__in{padding:10px 14px;align-items:flex-start}.brand small{white-space:normal}.bar__actions{gap:6px}.action{padding-inline:13px}
@@ -123,7 +123,7 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);color:v
 </head>
 <body>
 <header class="bar"><div class="bar__in">
-  <div class="brand"><span class="brand__mark" aria-hidden="true"></span><span>HASHPASS Mission Control<small>Team only · Status v${version} · <span data-sync-status>Snapshot · ${stamp}</span></small></span></div>
+  <div class="brand"><span class="brand__mark" aria-hidden="true"></span><span>HASHPASS Mission Control<small>Team only · <span data-sync-status>Snapshot · ${stamp}</span></small></span></div>
   <div class="bar__actions">
     <a class="action" href="https://work.hashpass.tech/plane/">Plane snapshot</a>
     <details class="settings" id="status-settings"><summary class="action">Settings</summary><form class="settings__panel">
@@ -135,7 +135,7 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);color:v
   </div>
 </div></header>
 <div class="visually-hidden" aria-live="polite" data-live-announcer></div>
-<main>${body}<footer>Aggregate team metrics only. Generated from the same semantic source as the editable Plane page; live values refresh every 60 seconds.</footer></main>
+<main>${body}<footer><span>Aggregate team metrics only. Generated from the same semantic source as the editable Plane page; live values refresh every 60 seconds.</span><span class="page-version" data-page-version="${version}">Status page v${version}</span></footer></main>
 </body>
 </html>`;
 }
