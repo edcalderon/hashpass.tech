@@ -22,22 +22,37 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612212120, // Updated to current timestamp
-  releaseDate: '2026-12-21',
+  buildNumber: 202612240128, // Updated to current timestamp
+  releaseDate: '2026-12-24',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   features: [
-    // No new features
+    'add hardened Infisical and status platform (#644 #662 #663 #664)'
   ],
   bugfixes: [
     // No bugfixes
   ],
   breakingChanges: [],
-  notes: 'Version 1.9.247 release'
+  notes: 'add hardened Infisical and status platform (#644 #662 #663 #664)'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.248': {
+    version: '1.9.248',
+    buildNumber: 202612240128,
+    releaseDate: '2026-12-24',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      'add hardened Infisical and status platform (#644 #662 #663 #664)'
+    ],
+    bugfixes: [
+      // No bugfixes
+    ],
+    breakingChanges: [],
+    notes: 'add hardened Infisical and status platform (#644 #662 #663 #664)'
+  },
   '1.9.247': {
     version: '1.9.247',
     buildNumber: 202612212120,

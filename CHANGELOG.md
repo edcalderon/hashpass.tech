@@ -1,3 +1,21 @@
+## [1.9.248](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.247...v1.9.248) (2026-12-24)
+
+
+### Features
+
+* **infra:** add hardened Infisical and status platform ([#644](https://github.com/hashpass-tech/hashpass.tech/issues/644) [#662](https://github.com/hashpass-tech/hashpass.tech/issues/662) [#663](https://github.com/hashpass-tech/hashpass.tech/issues/663) [#664](https://github.com/hashpass-tech/hashpass.tech/issues/664)) ([592771b](https://github.com/hashpass-tech/hashpass.tech/commit/592771b83596d0e8a0b4db68b982db72be742602))
+### Release Highlights
+- add hardened Infisical and status platform (#644 #662 #663 #664)
+
+### Release scope
+- Compared with: `v1.9.247` (the previous global release tag)
+
+### Affected products & packages
+- Mobile app
+- Infrastructure
+- Documentation
+- Release tooling
+
 ## [1.9.247](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.246...v1.9.247) (2026-12-21)
 ### Released
 - Version 1.9.247 release
