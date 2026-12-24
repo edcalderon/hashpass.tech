@@ -168,10 +168,10 @@ ssh "${SSH_ARGS[@]}" "debian@$VM_TAILNET_IP" "$REDIS_REMOTE" |
   restic_stdin backup --quiet --tag infisical-redis --stdin --stdin-filename redis-dump.rdb \
     >/dev/null 2>&1 || fail "the Redis stream or encrypted snapshot failed"
 
-restic forget --quiet --tag infisical-postgres \
+restic forget --quiet --group-by tags --tag infisical-postgres \
   --keep-daily 30 --keep-weekly 12 --keep-monthly 12 --prune \
   >/dev/null 2>&1 || fail "PostgreSQL backup retention failed"
-restic forget --quiet --tag infisical-redis \
+restic forget --quiet --group-by tags --tag infisical-redis \
   --keep-daily 30 --keep-weekly 12 --keep-monthly 12 --prune \
   >/dev/null 2>&1 || fail "Redis backup retention failed"
 restic check >/dev/null 2>&1 || fail "the Restic repository integrity check failed"

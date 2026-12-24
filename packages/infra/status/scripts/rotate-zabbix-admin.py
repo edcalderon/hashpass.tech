@@ -70,7 +70,8 @@ def main() -> None:
     probe = subprocess.run(
         [
             *ssh_args,
-            f"sudo -n mountpoint -q /srv/hashpass-status && test ! -e {REMOTE_SECRET_PATH}",
+            "sudo -n sh -ec 'mountpoint -q /srv/hashpass-status; test ! -e \"$1\"' sh "
+            f"{REMOTE_SECRET_PATH}",
         ],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -84,7 +85,9 @@ def main() -> None:
     saved = subprocess.run(
         [
             *ssh_args,
-            f"sudo -n sh -c 'umask 077; cat > {REMOTE_SECRET_PATH}; chown root:root {REMOTE_SECRET_PATH}; chmod 0600 {REMOTE_SECRET_PATH}'",
+            "sudo -n sh -ec 'mountpoint -q /srv/hashpass-status; umask 077; set -C; "
+            "cat > \"$1\"; chown root:root \"$1\"; chmod 0600 \"$1\"' sh "
+            f"{REMOTE_SECRET_PATH}",
         ],
         input=(password + "\n").encode(),
         capture_output=True,

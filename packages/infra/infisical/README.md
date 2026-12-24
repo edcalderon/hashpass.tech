@@ -397,8 +397,9 @@ INFISICAL_TAILNET_IP=<current-vm-tailnet-ip> \
 
 The operator script initializes the repository if needed, streams PostgreSQL
 and Redis snapshots over pinned SSH, applies the 30-day/12-week/12-month
-retention policy, checks Restic integrity, and rejects unexpectedly small
-snapshots. Ansible still installs the host timer but intentionally leaves it
+retention policy grouped by snapshot tags (so timestamped PostgreSQL dump
+filenames share one retention group), checks Restic integrity, and rejects
+unexpectedly small snapshots. Ansible still installs the host timer but intentionally leaves it
 disabled; verify a dedicated unattended identity and external schedule before
 enabling recurring jobs. The one-time restore drill used disposable,
 network-disabled containers and tmpfs, and did not modify the live database.

@@ -74,6 +74,10 @@ After deployment, run the administrator-password rotation helper once:
 python3 packages/infra/status/scripts/rotate-zabbix-admin.py
 ```
 
+The helper checks the encrypted mount and existing password file as root, then
+uses exclusive file creation. It refuses to overwrite an existing password;
+inspect the current Zabbix and stored-password state before any recovery action.
+
 Retrieve the generated password directly into the operator's terminal when
 needed. Do not paste it into chat or a ticket:
 
