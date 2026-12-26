@@ -186,6 +186,21 @@ republished from `develop` with the generated
 `/companion-version.json` manifest. `COMPANION_SKIP_LIVE_GUARD=1` is an
 emergency recovery escape hatch only.
 
+### Inference Console release (separate version stream)
+
+`apps/inference-console` uses the independent `inference-console-vX.Y.Z` tag
+stream and `pnpm run release:inference-console:patch` (or `:minor` / `:major`).
+The release command updates only the app package version and app changelog,
+creates a scoped release commit/tag on `develop`, and pushes to `origin` and
+`upstream`. The tag workflow builds a versioned GHCR image and deploys it with
+the dedicated `inference-production` self-hosted runner on the OVH VM. Do not
+run the root release command to publish an inference-console-only change.
+
+The deployment binds only to `127.0.0.1:13001`; public DNS/TLS and ingress stay
+gated on issue #667's host hardening, recovery, and trusted rate-limit checks.
+The runner must be isolated to this repository and must not run pull-request
+jobs from untrusted branches. Bifrost remains a separate pinned service.
+
 ### Mobile Android Release Workflow
 
 **Default-to-OTA posture (added 2026-07-28):** every release ships its JS via

@@ -1,0 +1,10 @@
+# Inference Console Changelog
+
+All notable releases of the internal inference console are recorded here.
+The version stream is independent from the Hashpass platform and mobile release.
+
+## 0.1.0
+
+- Initial internal admin console release baseline.
+- Added Hashpass-only authentication, Bifrost administration, and scoped internal project management.
+- Added the OVH VM container deployment scaffold; public ingress remains gated by infrastructure readiness.

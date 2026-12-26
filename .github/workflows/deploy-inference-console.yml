@@ -1,0 +1,118 @@
+name: Deploy Inference Console by tag
+
+on:
+  push:
+    tags:
+      - inference-console-v*
+
+concurrency:
+  group: inference-console-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    if: github.repository == 'hashpass-tech/hashpass.tech'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - name: Checkout the tagged release
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate tag and app version
+        id: version
+        shell: bash
+        run: |
+          tag_version="${GITHUB_REF_NAME#inference-console-v}"
+          package_version="$(node -p "require('./apps/inference-console/package.json').version")"
+          [[ "$tag_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$tag_version" = "$package_version"
+          git fetch origin +refs/heads/develop:refs/remotes/origin/develop
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/develop
+          echo "version=$tag_version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set image reference
+        id: image
+        shell: bash
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/inference-console:${{ steps.version.outputs.version }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and publish immutable release image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/inference-console/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.image.outputs.image }}
+          build-args: |
+            INFERENCE_CONSOLE_VERSION=${{ steps.version.outputs.version }}
+          labels: |
+            org.opencontainers.image.title=Hashpass Inference Console
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=inference-console
+          cache-to: type=gha,mode=max,scope=inference-console
+
+  deploy:
+    if: github.repository == 'hashpass-tech/hashpass.tech'
+    needs: build
+    runs-on: [self-hosted, linux, x64, inference-production]
+    environment:
+      name: inference-production
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 15
+    steps:
+      - name: Checkout the tagged deployment manifest
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy on the OVH VM and verify the private health endpoint
+        env:
+          INFERENCE_CONSOLE_IMAGE: ${{ needs.build.outputs.image }}
+          INFERENCE_CONSOLE_VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose --project-name hashpass-inference-console --file ops/self-hosted/inference-relay/inference-console.compose.yaml)
+          "${compose[@]}" pull
+          "${compose[@]}" up -d --no-build
+          for attempt in $(seq 1 30); do
+            if response="$(curl --fail --silent --show-error http://127.0.0.1:13001/api/health 2>/dev/null)"; then
+              node -e 'const data=JSON.parse(process.argv[1]); if(data.status!=="ok" || data.service!=="inference-console" || data.version!==process.argv[2]) process.exit(1)' "$response" "$INFERENCE_CONSOLE_VERSION"
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Log out of GitHub Container Registry
+        if: always()
+        run: docker logout ghcr.io
