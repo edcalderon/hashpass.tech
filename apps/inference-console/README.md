@@ -22,8 +22,9 @@ the script to preview a release. Pushing the tag starts
 ## VM deployment
 
 The tag workflow builds `ghcr.io/hashpass-tech/hashpass.tech/inference-console`
-for the app version and deploys it on the OVH VM through a dedicated
-self-hosted GitHub Actions runner labelled `inference-production`. The runner
+for the app version and deploys the exact published image digest on the OVH VM
+through a dedicated self-hosted GitHub Actions runner labelled
+`inference-production`. The runner
 must be registered only for this repository and must not accept untrusted
 pull-request jobs. It needs Docker Compose, outbound HTTPS access to GitHub and
 GHCR, and membership in the `inference-production` runner group. The

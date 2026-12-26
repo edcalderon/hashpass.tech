@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}
-      image: ${{ steps.image.outputs.image }}
+      digest: ${{ steps.publish.outputs.digest }}
     steps:
       - name: Checkout the tagged release
         uses: actions/checkout@v4
@@ -55,6 +55,7 @@ jobs:
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/inference-console:${{ steps.version.outputs.version }}" >> "$GITHUB_OUTPUT"
 
       - name: Build and publish immutable release image
+        id: publish
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -96,7 +97,7 @@ jobs:
 
       - name: Deploy on the OVH VM and verify the private health endpoint
         env:
-          INFERENCE_CONSOLE_IMAGE: ${{ needs.build.outputs.image }}
+          INFERENCE_CONSOLE_IMAGE: ghcr.io/${{ github.repository }}/inference-console@${{ needs.build.outputs.digest }}
           INFERENCE_CONSOLE_VERSION: ${{ needs.build.outputs.version }}
         shell: bash
         run: |
