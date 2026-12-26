@@ -56,17 +56,23 @@ configured Hashpass auth services while keeping Bifrost administration private.
 
 Create an OIDC-only Infisical machine identity for CI, separate from local
 development identities. Give it read-only access to the dedicated runtime
-project, restrict its trust to the protected deployment environment and app
-release tags, use short-lived tokens, and keep lockout enabled. Keep runtime
-secret files out of Git and never print their values in runner logs. Configure
-these protected environment variables: `INFISICAL_PROJECT_SLUG`,
+project, use short-lived tokens, and keep lockout enabled. For the current
+GitHub OIDC subject format, set issuer to
+`https://token.actions.githubusercontent.com`, subject to
+`repo:hashpass-tech/hashpass.tech:environment:inference-production`, and the
+allowed audience to the existing `INFISICAL_OIDC_AUDIENCE` environment
+variable. The GitHub environment's required reviewer and app-tag policy
+restrict which releases can use this identity. Keep runtime secret files out
+of Git and never print their values in runner logs. Configure these protected
+environment variables: `INFISICAL_PROJECT_SLUG`,
 `INFISICAL_IDENTITY_ID`, `INFISICAL_ENV_SLUG`, `INFISICAL_OIDC_AUDIENCE`,
 `INFISICAL_CONSOLE_SECRET_PATH`, `INFISICAL_BIFROST_SECRET_PATH`,
 `INFISICAL_HOSTNAME`, `TAILSCALE_AUTH_TAG`, and `INFERENCE_RUNTIME_ROOT`.
 Configure `INFISICAL_TAILNET_IP`, `TAILSCALE_OAUTH_CLIENT_ID`, and
-`TAILSCALE_OIDC_AUDIENCE` as protected environment secrets. Keep the console and Bifrost administration surfaces
-private. Access the console only through an approved private tunnel while the
-public DNS, TLS, host recovery, and trusted edge rate-limit gates in issue
+`TAILSCALE_OIDC_AUDIENCE` as protected environment secrets. Keep the console
+and Bifrost administration surfaces private. Access the console only through
+an approved private tunnel while the public DNS, TLS, host recovery, and
+trusted edge rate-limit gates in issue
 [#667](https://github.com/hashpass-tech/hashpass.tech/issues/667) remain open.
 
 Each deployment checks `/api/health` locally and requires the response version
