@@ -116,6 +116,23 @@ describe('AuthQrApproveScreen', () => {
     expect(findByText(renderer.root, 'Invalid QR code')).toBeTruthy();
   });
 
+  it('keeps the request pending UI visible while the registered app identity is loading', async () => {
+    mockGetAuthQrLoginRequest.mockReturnValue(new Promise(() => {}));
+    renderer = await renderScreen();
+
+    expect(findByText(renderer.root, 'Checking sign-in request')).toBeTruthy();
+    expect(findByText(renderer.root, 'Approve')).toBeFalsy();
+  });
+
+  it('does not offer approval when the registered app identity cannot be verified', async () => {
+    mockGetAuthQrLoginRequest.mockRejectedValue(new Error('metadata unavailable'));
+    renderer = await renderScreen();
+
+    expect(findByText(renderer.root, 'Unable to verify this sign-in request')).toBeTruthy();
+    expect(findByText(renderer.root, 'Close')).toBeTruthy();
+    expect(findByText(renderer.root, 'Approve')).toBeFalsy();
+  });
+
   it('approves the login and shows a success state', async () => {
     mockRespondToLogin.mockResolvedValue({ status: 'approved' });
     renderer = await renderScreen();
