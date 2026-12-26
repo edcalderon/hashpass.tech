@@ -100,7 +100,7 @@ export async function POST(request: Request) {
       await client.query(
         `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
          SELECT u.user_id, 'provider_connection.created', 'provider_connection', $1,
-                jsonb_build_object('provider_code', $2, 'credential_class', 'provider_api_key', 'terms_review_status', 'approved')
+                jsonb_build_object('provider_code', $2::text, 'credential_class', 'provider_api_key', 'terms_review_status', 'approved')
          FROM inference_relay.users u WHERE u.hashpass_user_id = $3 AND u.status = 'active'`,
         [result.rows[0]!.connection_id, provider.id, access.session.userId],
       );
@@ -181,7 +181,7 @@ export async function DELETE(request: Request) {
     await client.query(
       `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
        SELECT u.user_id, 'provider_connection.revoked', 'provider_connection', $1,
-              jsonb_build_object('provider_code', $2)
+              jsonb_build_object('provider_code', $2::text)
        FROM inference_relay.users u WHERE u.hashpass_user_id = $3 AND u.status = 'active'`,
       [input.connectionId, connection.provider_code, access.session.userId],
     );

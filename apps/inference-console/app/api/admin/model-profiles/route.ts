@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     await client.query(
       `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
        SELECT u.user_id, 'model_profile.created', 'model_profile', $1,
-              jsonb_build_object('alias', $2, 'provider_code', $3, 'status', $4)
+              jsonb_build_object('alias', $2::text, 'provider_code', $3::text, 'status', $4::text)
        FROM inference_relay.users u WHERE u.hashpass_user_id = $5 AND u.status = 'active'`,
       [result.rows[0]!.profile_id, alias, provider.provider_code, status, access.session.userId],
     );

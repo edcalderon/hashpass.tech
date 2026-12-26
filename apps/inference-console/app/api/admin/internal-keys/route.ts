@@ -182,7 +182,12 @@ export async function POST(request: Request) {
     const audit = await client.query(
       `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
        SELECT u.user_id, 'internal_virtual_key.created', 'internal_virtual_key', $1,
-              jsonb_build_object('project_slug', $2, 'model_aliases', $3, 'requests_per_minute', $4, 'tokens_per_minute', $5)
+              jsonb_build_object(
+                'project_slug', $2::text,
+                'model_aliases', $3::text[],
+                'requests_per_minute', $4::integer,
+                'tokens_per_minute', $5::integer
+              )
        FROM inference_relay.users u WHERE u.hashpass_user_id = $6 AND u.status = 'active'`,
       [bindingId, projectSlug, selected.rows.map((row) => row.public_alias), requestsPerMinute, tokensPerMinute, access.session.userId],
     );

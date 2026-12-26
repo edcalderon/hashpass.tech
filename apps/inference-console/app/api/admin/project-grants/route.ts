@@ -51,7 +51,7 @@ export async function POST(request: Request) {
     await client.query(
       `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
        SELECT u.user_id, 'model_profile.granted', 'internal_scope', $1,
-              jsonb_build_object('profile_id', $2)
+              jsonb_build_object('profile_id', $2::text)
        FROM inference_relay.users u WHERE u.hashpass_user_id = $3 AND u.status = 'active'`,
       [input.projectId, input.profileId, access.session.userId],
     );
@@ -119,7 +119,7 @@ export async function DELETE(request: Request) {
     await client.query(
       `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
        SELECT u.user_id, 'model_profile.revoked', 'internal_scope', $1,
-              jsonb_build_object('profile_id', $2)
+              jsonb_build_object('profile_id', $2::text)
        FROM inference_relay.users u WHERE u.hashpass_user_id = $3 AND u.status = 'active'`,
       [input.projectId, input.profileId, access.session.userId],
     );

@@ -50,7 +50,8 @@ export async function POST(request: Request) {
     if (project.rowCount !== 1) throw new Error('Active admin record was not found');
     await client.query(
       `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
-       SELECT u.user_id, 'scope.created', 'internal_scope', $1, jsonb_build_object('slug', $2, 'app_key', $3)
+       SELECT u.user_id, 'scope.created', 'internal_scope', $1,
+              jsonb_build_object('slug', $2::text, 'app_key', $3::text)
        FROM inference_relay.users u WHERE u.hashpass_user_id = $4 AND u.status = 'active'`,
       [project.rows[0]!.project_id, slug, appKey, access.session.userId],
     );
