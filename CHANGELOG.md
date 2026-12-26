@@ -1,3 +1,24 @@
+## [1.9.249](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.248...v1.9.249) (2026-12-26)
+
+
+### Features
+
+* add internal inference relay console ([880da5a](https://github.com/hashpass-tech/hashpass.tech/commit/880da5a52f70abd00cf33db5bc5f8d365d9959d4))
+### Release Highlights
+- add internal inference relay console
+
+### Release scope
+- Compared with: `v1.9.248` (the previous global release tag)
+
+### Affected products & packages
+- Mobile app
+- QR links API
+- SDK
+- Database migrations
+- Infrastructure
+- Self-hosted operations
+- Release tooling
+
 ## [1.9.248](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.247...v1.9.248) (2026-12-24)
 
 
