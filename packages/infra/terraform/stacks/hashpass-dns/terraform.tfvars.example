@@ -5,6 +5,7 @@ aws_region = "us-east-2"
 # mcp_ipv4_address = "192.0.2.10"
 
 tech_zone_name = "hashpass.tech"
+inference_zone_name = "hash.technology"
 lat_zone_name  = "hashpass.lat"
 club_zone_name = "hashpass.club"
 

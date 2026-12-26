@@ -20,21 +20,24 @@
   HASHPASS is the active monorepo for the mobile product, the new <code>hashpass.club</code> web app, shared UI, docs, and deployment tooling.
 </p>
 
-## 📋 Latest Changes (v1.9.248)
+## 📋 Latest Changes (v1.9.249)
 
 ### Features
 
-* **infra:** add hardened Infisical and status platform ([#644](https://github.com/hashpass-tech/hashpass.tech/issues/644) [#662](https://github.com/hashpass-tech/hashpass.tech/issues/662) [#663](https://github.com/hashpass-tech/hashpass.tech/issues/663) [#664](https://github.com/hashpass-tech/hashpass.tech/issues/664)) ([592771b](https://github.com/hashpass-tech/hashpass.tech/commit/592771b83596d0e8a0b4db68b982db72be742602))
+* add internal inference relay console ([880da5a](https://github.com/hashpass-tech/hashpass.tech/commit/880da5a52f70abd00cf33db5bc5f8d365d9959d4))
 ### Release Highlights
-- add hardened Infisical and status platform (#644 #662 #663 #664)
+- add internal inference relay console
 
 ### Release scope
-- Compared with: `v1.9.247` (the previous global release tag)
+- Compared with: `v1.9.248` (the previous global release tag)
 
 ### Affected products & packages
 - Mobile app
+- QR links API
+- SDK
+- Database migrations
 - Infrastructure
-- Documentation
+- Self-hosted operations
 - Release tooling
 
 For full version history, see [CHANGELOG.md](./CHANGELOG.md)

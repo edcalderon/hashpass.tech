@@ -3,7 +3,7 @@ import { redirectInvite } from './routes/invite';
 import { redirectContactCard } from './routes/contact-card';
 import { redirectWalletShare } from './routes/wallet-share';
 import { redirectPassShare } from './routes/pass-share';
-import { approveChallenge, createChallenge, exchangeChallenge, pollChallenge } from './routes/auth-qr';
+import { approveChallenge, challengeMetadata, createChallenge, exchangeChallenge, pollChallenge } from './routes/auth-qr';
 import { createCaptchaChallenge, redeemCaptchaChallenge } from './routes/captcha';
 import {
   createAttendingArtwork,
@@ -49,6 +49,7 @@ const ROUTES: Array<[string, RegExp, Handler]> = [
   ['GET', /^\/a\/([^/]+)$/, (request, match) => getAttendingArtworkShare(request, match[1])],
   ['GET', /^\/a\/([^/]+)\/image$/, (request, match) => redirectAttendingArtworkImage(request, match[1])],
   ['POST', /^\/api\/v1\/auth\/qr\/challenges$/, (request) => createChallenge(request)],
+  ['GET', /^\/api\/v1\/auth\/qr\/challenges\/([^/]+)\/metadata$/, (request, match) => challengeMetadata(request, match[1])],
   ['GET', /^\/api\/v1\/auth\/qr\/challenges\/([^/]+)$/, (request, match) => pollChallenge(request, match[1])],
   [
     'POST',

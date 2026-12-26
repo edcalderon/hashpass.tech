@@ -30,6 +30,7 @@ jest.mock('expo-localization', () => ({
 }));
 
 const mockRespondToLogin = jest.fn();
+const mockGetAuthQrLoginRequest = jest.fn();
 const mockReplace = jest.fn();
 let mockParams: Record<string, string> = { challengeId: 'chal_123', source: 'web', ref: 'landing' };
 let mockAuthState: { user: object | null; isLoggedIn: boolean; isLoading: boolean; dbUserId: string | null } = {
@@ -64,6 +65,10 @@ jest.mock('expo-router', () => ({
 
 jest.mock('../../lib/hashpass-sdk', () => ({
   hashpassSdk: () => ({ authQr: { respondToLogin: (...args: unknown[]) => mockRespondToLogin(...args) } }),
+}));
+
+jest.mock('../../lib/auth-qr-metadata', () => ({
+  getAuthQrLoginRequest: (...args: unknown[]) => mockGetAuthQrLoginRequest(...args),
 }));
 
 jest.mock('../../lib/hashpass-logo', () => ({
@@ -107,6 +112,14 @@ describe('AuthConnectScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
+    mockGetAuthQrLoginRequest.mockResolvedValue({
+      clientId: 'hashpass-club',
+      displayName: 'HashPass Club',
+      origin: 'https://hashpass.club',
+      audience: 'hashpass-club',
+      scopes: ['openid', 'profile'],
+      approvalText: 'Sign in to HashPass Club with your Hashpass account.',
+    });
     mockParams = { challengeId: 'chal_123', source: 'web', ref: 'landing' };
     mockAuthState = { user: { id: 'better-auth-user-1' }, isLoggedIn: true, isLoading: false, dbUserId: 'db-user-1' };
     mockAsyncStorageGetItem.mockResolvedValue(null);

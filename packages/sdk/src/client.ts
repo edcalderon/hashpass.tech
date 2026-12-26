@@ -81,6 +81,8 @@ export class HashpassClient {
     this.authQr = new AuthQrClient({
       baseUrl: options.linksApiBaseUrl,
       appId: options.appId,
+      clientId: options.authQr?.clientId,
+      clientOrigin: options.authQr?.clientOrigin,
       fetch: fetchImplementation,
       headers: options.headers,
       timeoutMs: options.timeoutMs ?? 15_000,

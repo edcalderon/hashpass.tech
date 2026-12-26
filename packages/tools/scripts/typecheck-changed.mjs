@@ -606,6 +606,19 @@ function typecheckPackageFiles(packageFiles) {
     }
 
     console.log(`Typechecking ${root} against its own tsconfig.json...`);
+    if (root === 'apps/inference-console') {
+      const sdkBuild = spawnSync(PNPM_BIN, ['--filter', '@hashpass-tech/sdk', 'build'], {
+        cwd: ROOT_DIR,
+        stdio: 'inherit',
+        env: process.env,
+      });
+      if (sdkBuild.error) throw sdkBuild.error;
+      if (sdkBuild.signal) process.kill(process.pid, sdkBuild.signal);
+      if ((sdkBuild.status ?? 0) !== 0) {
+        exitCode = sdkBuild.status;
+        continue;
+      }
+    }
     const result = spawnSync(PNPM_BIN, ['exec', 'tsc', '--noEmit', '-p', tsconfigPath], {
       cwd: path.join(ROOT_DIR, root),
       stdio: 'inherit',
@@ -652,9 +665,11 @@ function main() {
 
   // packages/* files are checked separately below (see typecheckPackageFiles);
   // everything else keeps the original single-sandbox behavior unchanged.
-  // apps/video-studio imports JSON content (resolveJsonModule) that the stub sandbox does not copy,
-  // so it is checked against its own tsconfig the same way a standalone package is.
-  const isOwnTsconfigRoot = (f) => f.startsWith('packages/') || f.startsWith('apps/video-studio/');
+  // Standalone apps with their own module aliases and generated types also use
+  // their own tsconfig instead of the mobile-app stub sandbox. video-studio
+  // imports JSON content, and inference-console is an independent Next.js app.
+  const isOwnTsconfigRoot = (f) =>
+    f.startsWith('packages/') || f.startsWith('apps/video-studio/') || f.startsWith('apps/inference-console/');
   const packageFiles = allChangedFiles.filter(isOwnTsconfigRoot);
   const nonPackageFiles = allChangedFiles.filter((f) => !isOwnTsconfigRoot(f));
 

@@ -7,8 +7,14 @@ import test from 'node:test';
 const ORIGINS = [
   'https://companion.hashpass.tech',
   'https://companion-dev.hashpass.tech',
-  'https://cbweek2026.hashpass.tech',
   'http://localhost:5173',
+];
+const RETIRED_EVENT_ORIGINS = [
+  'https://bsl.hashpass.tech',
+  'https://bsl-dev.hashpass.tech',
+  'https://cbweek.hashpass.tech',
+  'https://cbweek-dev.hashpass.tech',
+  'https://cbweek2026.hashpass.tech',
 ];
 const read = (path) => readFile(new URL(`../../../${path}`, import.meta.url), 'utf8');
 
@@ -21,5 +27,16 @@ test('Better Auth trusts the Companion origins in both SSO configs', async () =>
   for (const path of ['packages/config/src/sso-config.ts', 'apps/mobile-app/config/sso-config.ts']) {
     const source = await read(path);
     for (const origin of ORIGINS) assert.ok(source.includes(`'${origin}'`), `${path} is missing ${origin}`);
+  }
+});
+
+test('retired BSL and CBWeek hosts are absent from active credentialed origin lists', async () => {
+  const sources = [
+    await read('packages/infra/lambda/index.js'),
+    await read('packages/config/src/sso-config.ts'),
+    await read('apps/mobile-app/config/sso-config.ts'),
+  ];
+  for (const origin of RETIRED_EVENT_ORIGINS) {
+    for (const source of sources) assert.ok(!source.includes(origin), `active origin list still includes ${origin}`);
   }
 });

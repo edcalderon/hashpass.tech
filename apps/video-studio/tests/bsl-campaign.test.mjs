@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
+import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
 import {join, resolve} from "node:path";
 import {spawnSync} from "node:child_process";
 import campaign from "../src/content/bsl-bogota-campaign.json" with {type: "json"};
@@ -178,23 +178,13 @@ test("rejected narration duration preserves the existing track and removes temp 
   assert.deepEqual(readdirSync(root), ["bsl-bogota-welcome.mp3"]);
 });
 
-test("initial publish generates and validates localized narration before rendering", () => {
-  const workflow = readFileSync(
-    resolve(import.meta.dirname, "../../../.github/workflows/bsl-campaign-initial-publish.yml"),
-    "utf8",
-  );
-  const install = workflow.indexOf("edge-tts==7.3.1");
-  const generate = workflow.indexOf("pnpm --filter hashpass-video-studio bsl:welcome:narration");
-  const validate = workflow.indexOf("test -s \"apps/video-studio/public/audio/narration/campaign/$locale/bsl-bogota-welcome.mp3\"");
-  const prepareAssets = workflow.indexOf("node apps/video-studio/scripts/prepare-event-hero-assets.mjs");
-  const render = workflow.indexOf("node apps/video-studio/scripts/render-bsl-campaign.mjs");
-
-  assert.ok(install >= 0, "workflow must install the pinned edge-tts version");
-  assert.ok(generate > install, "workflow must generate narration after installing edge-tts");
-  assert.ok(validate > generate, "workflow must validate generated localized assets");
-  assert.ok(prepareAssets > validate, "workflow must prepare reviewed event logos before rendering");
-  assert.ok(render > prepareAssets, "workflow must render only after narration and logo preparation");
-  assert.match(workflow, /test -s "apps\/video-studio\/public\/audio\/subtitles\/campaign\/\$locale\/bsl-bogota-welcome\.vtt"/);
+test("retired BSL 2026 campaign workflows cannot publish archived campaign media", () => {
+  for (const workflow of [
+    "../../../.github/workflows/bsl-campaign-initial-publish.yml",
+    "../../../.github/workflows/bsl-campaign-recap.yml",
+  ]) {
+    assert.equal(existsSync(resolve(import.meta.dirname, workflow)), false);
+  }
 });
 
 test("published welcome captions default to the language of each localized cut", (t) => {

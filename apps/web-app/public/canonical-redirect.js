@@ -35,7 +35,13 @@
           search +
           hash;
       }
-    } else if (host === 'bsl.hashpass.tech' || host === 'cbweek.hashpass.tech') {
+    } else if (
+      host === 'bsl.hashpass.tech' ||
+      host === 'bsl-dev.hashpass.tech' ||
+      host === 'cbweek.hashpass.tech' ||
+      host === 'cbweek-dev.hashpass.tech' ||
+      host === 'cbweek2026.hashpass.tech'
+    ) {
       target = 'https://hashpass.tech' + path + search + hash;
     }
 

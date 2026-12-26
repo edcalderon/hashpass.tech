@@ -6,11 +6,24 @@ export interface QrLoginChallenge {
   qrUrl: string;
   expiresAt: string;
   state: string;
+  nonce?: string | null;
+  relyingParty?: AuthQrLoginRequest;
+}
+
+/** Trusted display and scope metadata resolved from the server-side client registration. */
+export interface AuthQrLoginRequest {
+  clientId: string;
+  displayName: string;
+  origin: string;
+  audience: string;
+  scopes: string[];
+  approvalText: string;
 }
 
 export interface QrLoginPoll {
   status: QrLoginStatus;
   expiresAt: string;
+  relyingParty?: AuthQrLoginRequest;
   /** Present only once `status` is `"approved"`; consumed by exchangeLogin(). */
   authorizationCode?: string | undefined;
 }

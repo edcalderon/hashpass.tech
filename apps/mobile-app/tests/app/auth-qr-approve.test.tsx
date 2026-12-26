@@ -4,6 +4,7 @@ import React from 'react';
 import AuthQrApproveScreen from '../../app/(shared)/dashboard/auth-qr-approve';
 
 const mockRespondToLogin = jest.fn();
+const mockGetAuthQrLoginRequest = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 // Defaults to true so the existing approve/deny/cancel assertions below
@@ -47,6 +48,10 @@ jest.mock('../../lib/hashpass-sdk', () => ({
   hashpassSdk: () => ({ authQr: { respondToLogin: (...args: unknown[]) => mockRespondToLogin(...args) } }),
 }));
 
+jest.mock('../../lib/auth-qr-metadata', () => ({
+  getAuthQrLoginRequest: (...args: unknown[]) => mockGetAuthQrLoginRequest(...args),
+}));
+
 jest.mock('../../lib/hashpass-logo', () => ({
   getHashpassFullLogo: () => 1,
 }));
@@ -83,6 +88,14 @@ describe('AuthQrApproveScreen', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetAuthQrLoginRequest.mockResolvedValue({
+      clientId: 'hashpass-club',
+      displayName: 'HashPass Club',
+      origin: 'https://hashpass.club',
+      audience: 'hashpass-club',
+      scopes: ['openid', 'profile'],
+      approvalText: 'Sign in to HashPass Club with your Hashpass account.',
+    });
     mockParams = { challengeId: 'chal_123' };
     mockAuthState = { isLoggedIn: true, isLoading: false, dbUserId: 'db-user-1' };
     mockCanGoBack.mockReturnValue(true);
@@ -103,9 +116,29 @@ describe('AuthQrApproveScreen', () => {
     expect(findByText(renderer.root, 'Invalid QR code')).toBeTruthy();
   });
 
+  it('keeps the request pending UI visible while the registered app identity is loading', async () => {
+    mockGetAuthQrLoginRequest.mockReturnValue(new Promise(() => {}));
+    renderer = await renderScreen();
+
+    expect(findByText(renderer.root, 'Checking sign-in request')).toBeTruthy();
+    expect(findByText(renderer.root, 'Approve')).toBeFalsy();
+  });
+
+  it('does not offer approval when the registered app identity cannot be verified', async () => {
+    mockGetAuthQrLoginRequest.mockRejectedValue(new Error('metadata unavailable'));
+    renderer = await renderScreen();
+
+    expect(findByText(renderer.root, 'Unable to verify this sign-in request')).toBeTruthy();
+    expect(findByText(renderer.root, 'Close')).toBeTruthy();
+    expect(findByText(renderer.root, 'Approve')).toBeFalsy();
+  });
+
   it('approves the login and shows a success state', async () => {
     mockRespondToLogin.mockResolvedValue({ status: 'approved' });
     renderer = await renderScreen();
+
+    expect(mockGetAuthQrLoginRequest).toHaveBeenCalledWith('chal_123', expect.any(AbortSignal));
+    expect(findByText(renderer.root, 'HashPass Club')).toBeTruthy();
 
     const approveButton = findByText(renderer.root, 'Approve').parent;
     await triggerPress(approveButton);

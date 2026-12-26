@@ -82,7 +82,9 @@
       "admin-notifications",
       "event-scoped-speakers",
       "bsl-speaker-identity-claims",
-      "cbweek-official-speakers"
+      "cbweek-official-speakers",
+      "inference-relay-identity",
+      "inference-relay-domain"
     ],
     "core-production": [
       "hashpass-auth-qr",
@@ -99,7 +101,9 @@
       "bsl-speaker-identity-claims",
       "pending-speaker-eligibility",
       "admin-notifications",
-      "cbweek-official-speakers"
+      "cbweek-official-speakers",
+      "inference-relay-identity",
+      "inference-relay-domain"
     ],
     "better-auth-development": [
       "better-auth-mcp-oauth",
@@ -379,6 +383,12 @@
       "db/migrations/V186__event_agenda_duration_minutes.sql",
       "db/migrations/V187__cbweek2026_chat_room.sql",
       "db/migrations/V188__backfill_cbweek2026_general_passes.sql"
+    ],
+    "inference-relay-identity": [
+      "db/migrations/V191__inference_relay_identity_sessions.sql"
+    ],
+    "inference-relay-domain": [
+      "db/migrations/V192__inference_relay_domain.sql"
     ]
   }
 }

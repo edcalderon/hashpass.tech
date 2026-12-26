@@ -11,7 +11,7 @@ below was verified on **2026-12-20**; BSL and CBWeek web hosting is retired.
 | `hashpass.tech`, `www.hashpass.tech` | CloudFront + S3 static site | `hashpass` | [`github-hosted-tenant-site-deploy.yml`](../../../../.github/workflows/github-hosted-tenant-site-deploy.yml), target `production`, matching `main` pushes |
 | `dev.hashpass.tech` | CloudFront + S3 static site | `hashpass` | [`github-hosted-static-site-deploy.yml`](../../../../.github/workflows/github-hosted-static-site-deploy.yml), matching `develop` pushes |
 | `api.hashpass.tech`, `api-dev.hashpass.tech` | Lambda + API Gateway, `us-east-1` | `hashpass` | Corresponding core web deploy with version-endpoint guard |
-| BSL and CBWeek event hostnames | Retired; DNS and CloudFront removed, stored site objects retained privately | n/a | No deployment target |
+| `bsl.hashpass.tech`, `bsl-dev.hashpass.tech`, `cbweek.hashpass.tech`, `cbweek-dev.hashpass.tech`, `cbweek2026.hashpass.tech` | Retired; DNS and CloudFront removed, stored site objects retained privately | n/a | No deployment target |
 | `hashpass.club` | GitHub Pages | n/a | `club-v*` release workflow |
 | `hashpass.link`, `hpass.id`, `hashp.link` | Shared Lambda + API Gateway | `hashpass` | Terraform-managed links API |
 | `hashpass.lat`, `www.hashpass.lat` | CloudFront Function 301 to `https://hashpass.tech` (path and query preserved), unused OAC S3 origin | `hashpass` | `packages/infra/terraform/stacks/hashpass-lat-redirect` (reuses `modules/aws_domain_redirect`; BSL-specific host records were removed) |
@@ -20,10 +20,17 @@ below was verified on **2026-12-20**; BSL and CBWeek web hosting is retired.
 
 ## Retired event hosting
 
-BSL and CBWeek web hosting was retired on 2026-12-20. Their site DNS records,
-CloudFront distributions, deployment roles, pipelines, and build jobs are gone.
-Their existing S3 site objects remain private for archival recovery. Supabase
-event and account data were not deleted.
+BSL and CBWeek standalone web hosting was retired on 2026-12-20. The hostnames
+listed above have no DNS, CloudFront distribution, deployment role, pipeline,
+or build job. The core app keeps event records and routes for historical event
+data; those event slugs do not recreate a standalone host. The S3 site objects
+remain private for archival recovery. Auth and API CORS allowlists exclude the
+retired hosts. The core redirect script has best-effort redirects in case an
+old hostname is routed to the core site later; it is not a hosting target.
+
+The 2026 BSL campaign publish workflows are also retired. Their source assets,
+rendering code, and storage checks remain as historical material; the storage
+workflow only tests archived campaign data and does not publish it.
 
 ## Repository sync
 

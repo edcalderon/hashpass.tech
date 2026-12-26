@@ -3,6 +3,13 @@ import type { AuthSessionStore } from "./auth/types.js";
 
 export type HashpassEnvironment = "production" | "development" | "local";
 
+export interface AuthQrRelyingPartyOptions {
+  /** Registered Hashpass Auth client identifier. Defaults to the public HashPass Club client. */
+  clientId?: string | undefined;
+  /** Exact registered origin for a confidential server-side relying party. */
+  clientOrigin?: string | undefined;
+}
+
 export interface HashpassSdkOptions {
   /** Public application identifier issued by Hashpass. Never put a client secret here. */
   appId: string;
@@ -10,6 +17,8 @@ export interface HashpassSdkOptions {
   baseUrl?: string | undefined;
   /** Base URL of the HashPass Links API (hashpass.link) that backs HashPass Auth (QR login) -- a separate service from the main Hashpass API. No default yet (DNS/infra pending); required only if `client.authQr` is used. */
   linksApiBaseUrl?: string | undefined;
+  /** Optional registered relying-party identity sent when starting HashPass Auth QR login. */
+  authQr?: AuthQrRelyingPartyOptions | undefined;
   fetch?: typeof globalThis.fetch | undefined;
   headers?: Record<string, string> | undefined;
   timeoutMs?: number | undefined;
