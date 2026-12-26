@@ -3,7 +3,10 @@ import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Image, Scr
 import { Ionicons } from '../lib/vector-icons';
 import { useTheme } from '../hooks/useTheme';
 import { HashpassError } from '@hashpass-tech/sdk';
+import type { AuthQrLoginRequest } from '../types/auth-qr';
+import { uiTokens } from '@hashpass/ui/tokens';
 import { hashpassSdk } from '../lib/hashpass-sdk';
+import { getAuthQrLoginRequest } from '../lib/auth-qr-metadata';
 import { supabase } from '../lib/supabase';
 import { getHashpassFullLogo } from '../lib/hashpass-logo';
 import { useTranslation } from '../i18n/i18n';
@@ -114,6 +117,32 @@ export function AuthQrApprovalCard({
   const resolvedInvalidSubtitle = invalidSubtitle ?? t('invalidSubtitle', "This doesn't look like a HASHPASS Auth login code.");
   const resolvedInvalidActionLabel = invalidActionLabel ?? t('close', 'Close');
   const resolvedDoneLabel = doneLabel ?? t('done', 'Done');
+  const [requestIdentity, setRequestIdentity] = useState<AuthQrLoginRequest | null>(null);
+  const [requestIdentityState, setRequestIdentityState] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  useEffect(() => {
+    if (!challengeId) {
+      setRequestIdentity(null);
+      setRequestIdentityState('error');
+      return;
+    }
+
+    const controller = new AbortController();
+    setRequestIdentity(null);
+    setRequestIdentityState('loading');
+    void getAuthQrLoginRequest(challengeId, controller.signal)
+      .then((identity) => {
+        if (controller.signal.aborted) return;
+        setRequestIdentity(identity);
+        setRequestIdentityState('ready');
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setRequestIdentityState('error');
+      });
+
+    return () => controller.abort();
+  }, [challengeId]);
 
   const actorRef = useRef(
     createAuthQrApprovalActor({
@@ -211,6 +240,36 @@ export function AuthQrApprovalCard({
     );
   }
 
+  if (requestIdentityState !== 'ready' || !requestIdentity) {
+    return (
+      <CardScroll>
+        <View style={styles.container}>
+          {logo}
+          {requestIdentityState === 'loading' ? (
+            <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 20 }} />
+          ) : (
+            <Ionicons name="alert-circle-outline" size={40} color={colors.error.main} style={{ marginTop: 16 }} />
+          )}
+          <Text style={styles.title}>
+            {requestIdentityState === 'loading'
+              ? t('checkingRequestTitle', 'Checking sign-in request')
+              : t('untrustedRequestTitle', 'Unable to verify this sign-in request')}
+          </Text>
+          <Text style={styles.subtitle}>
+            {requestIdentityState === 'loading'
+              ? t('checkingRequestSubtitle', 'Loading the registered app identity…')
+              : t('untrustedRequestSubtitle', 'Close this screen and try again. Do not approve a request whose app identity cannot be verified.')}
+          </Text>
+          {requestIdentityState === 'error' && (
+            <TouchableOpacity style={styles.primaryButton} onPress={onInvalidAction}>
+              <Text style={styles.primaryButtonText}>{resolvedInvalidActionLabel}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </CardScroll>
+    );
+  }
+
   if (snapshot.matches('approved') || snapshot.matches('denied')) {
     const approved = snapshot.matches('approved');
     return (
@@ -251,6 +310,12 @@ export function AuthQrApprovalCard({
         <Text style={styles.subtitle}>
           {t('signInSubtitle', 'Someone is trying to sign in using your HASHPASS account. If this is you, approve it below.')}
         </Text>
+
+        <View style={{ width: '100%', marginTop: uiTokens.space.md, alignItems: 'center', gap: uiTokens.space.xs }}>
+          <Text style={styles.title}>{requestIdentity.displayName}</Text>
+          <Text style={styles.subtitle}>{requestIdentity.origin}</Text>
+          <Text style={styles.subtitle}>{requestIdentity.approvalText}</Text>
+        </View>
 
         {snapshot.matches('error') && snapshot.context.errorMessage && (
           <View style={styles.errorBanner}>

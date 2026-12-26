@@ -1,0 +1,65 @@
+name: hashpass-inference-relay
+
+services:
+  bifrost:
+    image: docker.io/maximhq/bifrost:v2.9.2
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_DIR: /app/data
+      APP_HOST: 0.0.0.0
+      APP_PORT: "8080"
+    ports:
+      - "127.0.0.1:${BIFROST_LOOPBACK_PORT:-18080}:8080"
+    expose:
+      - "8080"
+    volumes:
+      - bifrost_data:/app/data
+      - ./config.example.json:/app/data/config.json:ro
+    networks:
+      - private
+      - egress
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  valkey:
+    profiles: ["cache"]
+    image: docker.io/valkey/valkey-bundle:9.0.9-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    command:
+      - valkey-server
+      - --requirepass
+      - ${VALKEY_PASSWORD:?Set VALKEY_PASSWORD in .env}
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    expose:
+      - "6379"
+    networks:
+      - private
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+networks:
+  private:
+    name: hashpass-inference-relay-private
+    internal: true
+  egress:
+    name: hashpass-inference-relay-egress
+
+volumes:
+  bifrost_data:

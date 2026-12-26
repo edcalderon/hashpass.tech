@@ -3,6 +3,7 @@ export { HashpassError, type HashpassErrorCode } from "./errors.js";
 export { HttpTransport, type TransportOptions } from "./transport.js";
 export type {
   AuthProvider,
+  AuthQrRelyingPartyOptions,
   HashpassEnvironment,
   HashpassSdkOptions,
   Page,

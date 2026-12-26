@@ -232,6 +232,33 @@ test("authQr.beginLogin creates a PKCE challenge and returns the binding secret"
   assert.equal(result.binding, "binding_1");
 });
 
+test("authQr.beginLogin forwards a configured relying-party identity", async () => {
+  let requestBody;
+  const sdk = createHashpass({
+    appId: "app_test",
+    fetch: async (_url, init) => {
+      requestBody = JSON.parse(init.body);
+      return Response.json({
+        id: "chal_1",
+        qrUrl: "https://hashpass.link/auth/chal_1",
+        expiresAt: "2099-01-01T00:00:00.000Z",
+        state: "state_1",
+        binding: "binding_1",
+      }, { status: 201 });
+    },
+    linksApiBaseUrl: "https://links.example.test/",
+    authQr: {
+      clientId: "hashpass-inference-console",
+      clientOrigin: "https://inference.hash.technology",
+    },
+  });
+
+  await sdk.authQr.beginLogin();
+
+  assert.equal(requestBody.clientId, "hashpass-inference-console");
+  assert.equal(requestBody.clientOrigin, "https://inference.hash.technology");
+});
+
 test("authQr.waitForLogin sends the binding secret as a header, not a cookie, and exchanges for a session", async () => {
   const captured = [];
   const responses = [

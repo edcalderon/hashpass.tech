@@ -1,0 +1,31 @@
+{
+  "name": "@hashpass/inference-console",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack --port 3001",
+    "build": "pnpm --filter @hashpass-tech/sdk build && next build --webpack",
+    "start": "next start --port 3001",
+    "typecheck": "pnpm --filter @hashpass-tech/sdk build && tsc --noEmit"
+  },
+  "dependencies": {
+    "@hashpass-tech/sdk": "workspace:*",
+    "@hashpass/ui": "workspace:*",
+    "@supabase/supabase-js": "^2.81.1",
+    "next": "16.2.9",
+    "pg": "^8.16.3",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "react-native": "0.79.6",
+    "react-native-web": "^0.20.0",
+    "react-qr-code": "^2.2.0",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.9.1",
+    "@types/pg": "^8.15.5",
+    "@types/react": "~19.0.10",
+    "@types/react-dom": "^19.2.2",
+    "typescript": "~5.8.3"
+  }
+}

@@ -2,13 +2,17 @@ import { HashpassError } from "../errors.js";
 import { HttpTransport } from "../transport.js";
 import type { AuthProvider } from "../types.js";
 import { createPkcePair } from "./pkce.js";
-import type { BeginQrLoginResult, QrLoginPoll, QrLoginSession, WaitForQrLoginOptions } from "./types.js";
+import type { AuthQrLoginRequest, BeginQrLoginResult, QrLoginPoll, QrLoginSession, WaitForQrLoginOptions } from "./types.js";
 
 export interface AuthQrClientOptions {
   appId: string;
   fetch: typeof globalThis.fetch;
   /** Base URL of the HashPass Links API (hashpass.link) -- a separate service from the main Hashpass API, so it isn't covered by HashpassSdkOptions.baseUrl/environment. Not yet configured with stable per-environment defaults (DNS/infra pending), so callers must pass it explicitly. */
   baseUrl?: string | undefined;
+  /** Registered relying-party client. Omitted callers keep the public HashPass Club client for backwards compatibility. */
+  clientId?: string | undefined;
+  /** Exact registered application origin for confidential server-side relying parties. */
+  clientOrigin?: string | undefined;
   timeoutMs: number;
   headers?: Record<string, string> | undefined;
   auth?: AuthProvider | undefined;
@@ -22,6 +26,8 @@ interface CreateChallengeResponse {
   expiresAt: string;
   state: string;
   binding: string;
+  nonce?: string | null;
+  relyingParty?: AuthQrLoginRequest;
 }
 
 interface ExchangeResponse {
@@ -71,10 +77,23 @@ export class AuthQrClient {
     const response = await this.#transportOrThrow().request<CreateChallengeResponse>("api/v1/auth/qr/challenges", {
       method: "POST",
       authenticated: false,
-      body: { codeChallenge },
+      body: {
+        codeChallenge,
+        clientId: this.#options.clientId,
+        clientOrigin: this.#options.clientOrigin,
+      },
     });
     const { binding, ...challenge } = response;
     return { challenge, codeVerifier, binding };
+  }
+
+  /** Returns only the trusted app identity shown to the user before approving a scanned login. */
+  async getLoginRequest(challengeId: string, options: { signal?: AbortSignal | undefined } = {}): Promise<AuthQrLoginRequest> {
+    const response = await this.#transportOrThrow().request<{ relyingParty: AuthQrLoginRequest }>(
+      `api/v1/auth/qr/challenges/${encodeURIComponent(challengeId)}/metadata`,
+      { method: "GET", authenticated: false, signal: options.signal },
+    );
+    return response.relyingParty;
   }
 
   /** Polls the challenge's current status once. Most callers want waitForLogin() instead, which drives the full poll loop. */
@@ -97,6 +116,7 @@ export class AuthQrClient {
     codeVerifier: string;
     binding: string;
     authorizationCode: string;
+    nonce?: string | null | undefined;
   }): Promise<QrLoginSession> {
     const response = await this.#transportOrThrow().request<ExchangeResponse>("api/v1/auth/qr/exchange", {
       method: "POST",
@@ -107,6 +127,7 @@ export class AuthQrClient {
         state: input.state,
         codeVerifier: input.codeVerifier,
         authorizationCode: input.authorizationCode,
+        nonce: input.nonce,
       },
     });
     return {
@@ -152,6 +173,7 @@ export class AuthQrClient {
           codeVerifier,
           binding,
           authorizationCode: poll.authorizationCode,
+          nonce: challenge.nonce,
         });
       }
       if (poll.status === "denied") {

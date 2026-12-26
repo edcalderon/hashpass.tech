@@ -1,0 +1,35 @@
+export type ProjectInput = {
+  slug?: unknown;
+  displayName?: unknown;
+  appKey?: unknown;
+  description?: unknown;
+};
+
+export type ProviderInput = {
+  name?: unknown;
+  providerCode?: unknown;
+  credentialClass?: unknown;
+  credential?: unknown;
+  termsReviewed?: unknown;
+  termsReviewReference?: unknown;
+};
+
+export type ProfileInput = {
+  alias?: unknown;
+  displayName?: unknown;
+  connectionId?: unknown;
+  providerModelId?: unknown;
+  capabilities?: unknown;
+  maxContextTokens?: unknown;
+  maxOutputTokens?: unknown;
+};
+
+export type GrantInput = { projectId?: unknown; profileId?: unknown };
+
+export type InternalKeyInput = {
+  projectId?: unknown;
+  name?: unknown;
+  profileIds?: unknown;
+  requestsPerMinute?: unknown;
+  tokensPerMinute?: unknown;
+};

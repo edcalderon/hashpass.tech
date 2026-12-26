@@ -1,0 +1,96 @@
+import { NextResponse } from 'next/server';
+import { inferenceDb } from '@/lib/server/database';
+import { readBoundedJson, requireAdminRequest } from '@/lib/server/admin-http';
+import { getBifrostAdminSnapshot } from '@/lib/server/bifrost-admin';
+import type { ProfileInput } from '../types/AdminRoutes.types';
+
+export const runtime = 'nodejs';
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function text(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const result = value.trim();
+  return result.length > 0 && result.length <= max ? result : null;
+}
+
+function tokenLimit(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 1_000_000) return null;
+  return value;
+}
+
+export async function POST(request: Request) {
+  const access = await requireAdminRequest(request, true);
+  if ('response' in access) return access.response;
+  if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+    return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
+  }
+  let input: ProfileInput;
+  try {
+    input = await readBoundedJson(request) as ProfileInput;
+  } catch {
+    return NextResponse.json({ error: 'A valid, bounded JSON object is required' }, { status: 400 });
+  }
+
+  const alias = text(input.alias, 120)?.toLowerCase();
+  const displayName = text(input.displayName, 120);
+  const connectionId = text(input.connectionId, 80);
+  const providerModelId = text(input.providerModelId, 256);
+  const maxContextTokens = tokenLimit(input.maxContextTokens);
+  const maxOutputTokens = tokenLimit(input.maxOutputTokens);
+  const capabilities = Array.isArray(input.capabilities)
+    ? input.capabilities.filter((value): value is string => typeof value === 'string').map((value) => value.trim()).filter(Boolean).slice(0, 20)
+    : [];
+  if (!alias || !/^[a-z0-9][a-z0-9._-]{1,119}$/.test(alias) || !displayName || !connectionId || !uuidPattern.test(connectionId) || !providerModelId || !maxContextTokens || !maxOutputTokens) {
+    return NextResponse.json({ error: 'Alias, model, connection, display name and positive token limits are required' }, { status: 400 });
+  }
+
+  const db = inferenceDb();
+  const connection = await db.query<{ provider_code: string; status: string; terms_review_status: string }>(
+    `SELECT provider_code, status, terms_review_status FROM inference_relay.provider_connections WHERE connection_id = $1 LIMIT 1`,
+    [connectionId],
+  );
+  const provider = connection.rows[0];
+  if (!provider || provider.status !== 'active' || provider.terms_review_status !== 'approved') {
+    return NextResponse.json({ error: 'Select an active provider connection with an approved terms review' }, { status: 400 });
+  }
+  const gateway = await getBifrostAdminSnapshot().catch(() => null);
+  if (!gateway || gateway.status.status !== 'available' || gateway.status.data?.healthy !== true || gateway.models.status !== 'available') {
+    return NextResponse.json({ error: 'Bifrost is unavailable; the model cannot be checked' }, { status: 503 });
+  }
+  const liveModel = (gateway.models.data ?? []).some((model) =>
+    model.id === providerModelId && (!model.provider || model.provider.toLowerCase() === provider.provider_code),
+  );
+  if (!liveModel) return NextResponse.json({ error: 'Model ID was not found in the selected live Bifrost provider' }, { status: 400 });
+
+  const status = 'active';
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query<{ profile_id: string }>(
+      `INSERT INTO inference_relay.model_profiles
+        (public_alias, display_name, connection_id, provider_model_id, capabilities,
+         max_context_tokens, max_output_tokens, status, created_by_user_id)
+       SELECT $1, $2, $3, $4, $5, $6, $7, $8, u.user_id
+       FROM inference_relay.users u WHERE u.hashpass_user_id = $9 AND u.status = 'active'
+       RETURNING profile_id`,
+      [alias, displayName, connectionId, providerModelId, capabilities, maxContextTokens, maxOutputTokens, status, access.session.userId],
+    );
+    if (result.rowCount !== 1) throw new Error('Active admin record was not found');
+    await client.query(
+      `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
+       SELECT u.user_id, 'model_profile.created', 'model_profile', $1,
+              jsonb_build_object('alias', $2, 'provider_code', $3, 'status', $4)
+       FROM inference_relay.users u WHERE u.hashpass_user_id = $5 AND u.status = 'active'`,
+      [result.rows[0]!.profile_id, alias, provider.provider_code, status, access.session.userId],
+    );
+    await client.query('COMMIT');
+    return NextResponse.json({ id: result.rows[0]!.profile_id, alias, status }, { status: 201 });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    if ((error as { code?: string }).code === '23505') return NextResponse.json({ error: 'That model alias already exists' }, { status: 409 });
+    return NextResponse.json({ error: 'Model profile could not be saved' }, { status: 503 });
+  } finally {
+    client.release();
+  }
+}

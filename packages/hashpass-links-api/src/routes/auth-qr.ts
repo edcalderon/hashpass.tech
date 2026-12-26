@@ -6,8 +6,13 @@ import {
   verifyCodeVerifier,
 } from '@hashpass/backend';
 import { adminDb, apiError, authenticatedUser, createVerifyClient } from '../server';
+import {
+  isRelyingPartyRequestAuthorized,
+  publicRelyingParty,
+  resolveAuthQrRelyingParty,
+} from '../auth-qr/relying-parties';
 
-const RELYING_PARTY = 'HashPass Club';
+const DEFAULT_CLIENT_ID = 'hashpass-club';
 // Carried as an explicit header, not a cookie: hashpass.club (browser) and
 // hashpass.link (this API) are different registrable domains, making this a
 // third-party cookie in every browser's eyes. SameSite=None does not opt a
@@ -34,9 +39,16 @@ export async function createChallenge(request: Request): Promise<Response> {
     return apiError('A PKCE code challenge is required');
   }
 
+  const relyingParty = resolveAuthQrRelyingParty(body.clientId ?? DEFAULT_CLIENT_ID, body.clientOrigin);
+  if (!relyingParty) return apiError('Registered client or exact origin is not allowed', 400);
+  if (!isRelyingPartyRequestAuthorized(request, relyingParty)) {
+    return apiError('Registered client authentication required', 401);
+  }
+
   const id = opaqueToken();
   const binding = opaqueToken();
   const state = opaqueToken(18);
+  const nonce = relyingParty.confidential ? opaqueToken(18) : null;
   const expiresAt = new Date(Date.now() + QR_AUTH_TTL_SECONDS * 1000).toISOString();
 
   const db = adminDb();
@@ -45,6 +57,11 @@ export async function createChallenge(request: Request): Promise<Response> {
     browser_binding_hash: challengeHash(binding),
     state_hash: challengeHash(state),
     code_challenge: body.codeChallenge,
+    nonce_hash: nonce ? challengeHash(nonce) : null,
+    client_id: relyingParty.clientId,
+    client_origin: relyingParty.origin,
+    client_audience: relyingParty.audience,
+    client_scopes: relyingParty.scopes,
     expires_at: expiresAt,
   });
   if (error) return apiError('Unable to create login challenge', 500);
@@ -52,7 +69,13 @@ export async function createChallenge(request: Request): Promise<Response> {
   await db.from('qr_auth_events').insert({
     challenge_id: id,
     type: 'created',
-    metadata: { relying_party: RELYING_PARTY },
+    metadata: {
+      relying_party: relyingParty.displayName,
+      client_id: relyingParty.clientId,
+      client_origin: relyingParty.origin,
+      audience: relyingParty.audience,
+      scopes: relyingParty.scopes,
+    },
   });
 
   // The QR's origin is derived from the request that's actually serving it,
@@ -66,7 +89,7 @@ export async function createChallenge(request: Request): Promise<Response> {
   const origin = new URL(request.url).origin;
 
   return Response.json(
-    { id, qrUrl: `${origin}/auth/${id}`, expiresAt, state, binding },
+    { id, qrUrl: `${origin}/auth/${id}`, expiresAt, state, binding, nonce, relyingParty: publicRelyingParty(relyingParty) },
     { status: 201, headers: { 'cache-control': 'no-store' } }
   );
 }
@@ -83,11 +106,17 @@ export async function pollChallenge(request: Request, id: string): Promise<Respo
   const db = adminDb();
   const { data } = await db
     .from('qr_auth_challenges')
-    .select('status,expires_at,browser_binding_hash,state_hash,authorization_code_secret')
+    .select('status,expires_at,browser_binding_hash,state_hash,authorization_code_secret,client_id,client_origin')
     .eq('id', id)
     .single();
 
-  if (!data || data.browser_binding_hash !== challengeHash(binding) || data.state_hash !== challengeHash(state)) {
+  const relyingParty = data ? resolveAuthQrRelyingParty(data.client_id, data.client_origin) : null;
+  if (!data || !relyingParty) return apiError('Challenge not found', 404);
+  if (!isRelyingPartyRequestAuthorized(request, relyingParty)) {
+    return apiError('Registered client authentication required', 401);
+  }
+
+  if (data.browser_binding_hash !== challengeHash(binding) || data.state_hash !== challengeHash(state)) {
     return apiError('Challenge binding does not match', 403);
   }
 
@@ -102,9 +131,26 @@ export async function pollChallenge(request: Request, id: string): Promise<Respo
       status,
       expiresAt: data.expires_at,
       authorizationCode: status === 'approved' ? data.authorization_code_secret : undefined,
+      relyingParty: publicRelyingParty(relyingParty),
     },
     { headers: { 'cache-control': 'no-store' } }
   );
+}
+
+// GET /api/v1/auth/qr/challenges/:id/metadata -- public display metadata only.
+// The mobile approval card must resolve the app name/origin from this trusted
+// registration, never from the scanning device's Origin or Referer headers.
+export async function challengeMetadata(_request: Request, id: string): Promise<Response> {
+  const { data } = await adminDb()
+    .from('qr_auth_challenges')
+    .select('client_id,client_origin,expires_at')
+    .eq('id', id)
+    .single();
+  if (!data || new Date(data.expires_at) <= new Date()) return apiError('Challenge not found or expired', 404);
+
+  const relyingParty = resolveAuthQrRelyingParty(data.client_id, data.client_origin);
+  if (!relyingParty) return apiError('Registered client is unavailable', 404);
+  return Response.json({ relyingParty: publicRelyingParty(relyingParty) }, { headers: { 'cache-control': 'no-store' } });
 }
 
 // POST /api/v1/auth/qr/challenges/:id/approve -- called by the native app
@@ -121,6 +167,8 @@ export async function approveChallenge(request: Request, id: string): Promise<Re
   const db = adminDb();
   const { data } = await db.from('qr_auth_challenges').select('*').eq('id', id).single();
   if (!data) return apiError('Challenge not found', 404);
+  const relyingParty = resolveAuthQrRelyingParty(data.client_id, data.client_origin);
+  if (!relyingParty) return apiError('Registered client is unavailable', 409);
   if (data.status !== 'pending' || new Date(data.expires_at) <= new Date()) {
     return apiError('Challenge is expired or already handled', 409);
   }
@@ -157,7 +205,12 @@ export async function approveChallenge(request: Request, id: string): Promise<Re
     challenge_id: id,
     type: status,
     actor_id: user.id,
-    metadata: { relying_party: RELYING_PARTY },
+    metadata: {
+      relying_party: relyingParty.displayName,
+      client_id: relyingParty.clientId,
+      client_origin: relyingParty.origin,
+      scopes: relyingParty.scopes,
+    },
   });
 
   return Response.json({ status }, { headers: { 'cache-control': 'no-store' } });
@@ -170,7 +223,7 @@ export async function approveChallenge(request: Request, id: string): Promise<Re
 // update and gets the "already consumed" response).
 export async function exchangeChallenge(request: Request): Promise<Response> {
   const body = await request.json().catch(() => ({}));
-  const { challengeId, authorizationCode, codeVerifier, state } = body;
+  const { challengeId, authorizationCode, codeVerifier, state, nonce } = body;
 
   const binding = getBinding(request);
   if (!binding) return apiError('Browser binding required', 401);
@@ -181,11 +234,18 @@ export async function exchangeChallenge(request: Request): Promise<Response> {
     return apiError('Authorization code is invalid or expired', 400);
   }
 
+  const relyingParty = resolveAuthQrRelyingParty(data.client_id, data.client_origin);
+  if (!relyingParty) return apiError('Registered client is unavailable', 400);
+  if (!isRelyingPartyRequestAuthorized(request, relyingParty)) {
+    return apiError('Registered client authentication required', 401);
+  }
+
   const bindingMatches = data.browser_binding_hash === challengeHash(binding);
   const stateMatches = data.state_hash === challengeHash(state);
   const codeMatches = data.authorization_code_hash === challengeHash(authorizationCode);
   const verifierMatches = verifyCodeVerifier(codeVerifier, data.code_challenge);
-  if (!bindingMatches || !stateMatches || !codeMatches || !verifierMatches) {
+  const nonceMatches = !data.nonce_hash || (typeof nonce === 'string' && data.nonce_hash === challengeHash(nonce));
+  if (!bindingMatches || !stateMatches || !codeMatches || !verifierMatches || !nonceMatches) {
     return apiError('Authorization code verification failed', 403);
   }
 
@@ -207,7 +267,12 @@ export async function exchangeChallenge(request: Request): Promise<Response> {
     challenge_id: challengeId,
     type: 'consumed',
     actor_id: consumed.approved_by_user_id,
-    metadata: { relying_party: RELYING_PARTY },
+    metadata: {
+      relying_party: relyingParty.displayName,
+      client_id: relyingParty.clientId,
+      client_origin: relyingParty.origin,
+      scopes: relyingParty.scopes,
+    },
   });
 
   const session = await issueSessionForUser(db, consumed.approved_by_user_id, createVerifyClient);

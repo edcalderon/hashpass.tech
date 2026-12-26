@@ -10,6 +10,12 @@ variable "tech_zone_name" {
   default     = "hashpass.tech"
 }
 
+variable "inference_zone_name" {
+  description = "Hosted zone for the shared multi-project inference API"
+  type        = string
+  default     = "hash.technology"
+}
+
 variable "dev_zone_name" {
   description = "Deprecated. dev.hashpass.tech is now hosted in the parent hashpass.tech zone and no separate target hosted zone is created."
   type        = string
