@@ -50,6 +50,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Validate the standalone versioning config
+        run: pnpm --dir apps/inference-console exec versioning validate --config versioning.config.json
+
       - name: Typecheck the inference console
         run: pnpm --filter @hashpass/inference-console typecheck
 

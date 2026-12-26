@@ -26,6 +26,13 @@ function run(args, { dryRun = false, capture = false } = {}) {
   return capture ? result.stdout.trim() : '';
 }
 
+function validateVersioningConfig() {
+  const args = ['--dir', 'apps/inference-console', 'exec', 'versioning', 'validate', '--config', 'versioning.config.json'];
+  console.log(`$ pnpm ${args.join(' ')}`);
+  const result = spawnSync('pnpm', args, { cwd: ROOT, env: process.env, stdio: 'inherit' });
+  if (result.status !== 0) throw new Error('Inference Console versioning configuration did not validate.');
+}
+
 function parseArgs(args) {
   const options = { bump: 'patch', dryRun: false, publish: true, notes: '' };
   for (let index = 0; index < args.length; index += 1) {
@@ -83,6 +90,7 @@ function main() {
   if (updated === currentChangelog) throw new Error('Could not find the app changelog header.');
   fs.writeFileSync(CHANGELOG_FILE, updated);
 
+  validateVersioningConfig();
   run(['add', 'apps/inference-console/package.json', 'apps/inference-console/CHANGELOG.md']);
   run(['commit', '-m', `chore(inference-console): release v${version}`]);
   run(['tag', '-a', tag, '-m', `HASHPASS Inference Console v${version}`]);
