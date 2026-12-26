@@ -181,6 +181,7 @@ apps/web-app/public/openproof/*.mp4
 !/ops/self-hosted/inference-relay/.env.example
 !/ops/self-hosted/inference-relay/README.md
 !/ops/self-hosted/inference-relay/compose.yaml
+!/ops/self-hosted/inference-relay/inference-console.compose.yaml
 !/ops/self-hosted/inference-relay/config.example.json
 !/ops/self-hosted/tests/
 /ops/self-hosted/tests/*

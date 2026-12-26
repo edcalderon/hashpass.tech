@@ -1,0 +1,59 @@
+{
+  "rootPackageJson": "package.json",
+  "packages": [
+    "."
+  ],
+  "changelogFile": "CHANGELOG.md",
+  "conventionalCommits": true,
+  "syncDependencies": false,
+  "ignorePackages": [],
+  "extensions": [],
+  "extensionConfig": {
+    "cleanup-repo": {
+      "enabled": false,
+      "defaultDestination": "docs",
+      "allowlist": [
+        "CHANGELOG.md",
+        "package.json",
+        "versioning.config.json"
+      ],
+      "routes": {
+        ".json": "config",
+        ".md": "docs"
+      }
+    },
+    "secrets-check": {
+      "enabled": false,
+      "patterns": [],
+      "allowlist": []
+    },
+    "lifecycle-hooks": {
+      "enabled": false,
+      "hooks": {}
+    }
+  },
+  "branchAwareness": {
+    "enabled": false,
+    "defaultBranch": "develop",
+    "branches": {
+      "develop": {
+        "versionFormat": "semantic",
+        "tagFormat": "inference-console-v{version}",
+        "syncFiles": [
+          "package.json"
+        ],
+        "environment": "production",
+        "bumpStrategy": "semantic"
+      }
+    }
+  },
+  "releaseGuard": {
+    "enabled": true,
+    "tagPrefix": "inference-console-v",
+    "allowBuildMetadata": false,
+    "checkReleaseFloor": true,
+    "metadataFiles": [
+      "package.json"
+    ]
+  }
+}

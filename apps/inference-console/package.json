@@ -6,7 +6,11 @@
     "dev": "next dev --webpack --port 3001",
     "build": "pnpm --filter @hashpass-tech/sdk build && next build --webpack",
     "start": "next start --port 3001",
-    "typecheck": "pnpm --filter @hashpass-tech/sdk build && tsc --noEmit"
+    "typecheck": "pnpm --filter @hashpass-tech/sdk build && tsc --noEmit",
+    "release": "node ../../packages/tools/scripts/release-inference-console.js",
+    "release:patch": "node ../../packages/tools/scripts/release-inference-console.js patch",
+    "release:minor": "node ../../packages/tools/scripts/release-inference-console.js minor",
+    "release:major": "node ../../packages/tools/scripts/release-inference-console.js major"
   },
   "dependencies": {
     "@hashpass-tech/sdk": "workspace:*",
