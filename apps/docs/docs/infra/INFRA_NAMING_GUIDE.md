@@ -37,15 +37,15 @@ active. The S3 site objects remain private for archival recovery.
 
 **Historical target-account inventory, as of 2026-07-29** — `packages/infra/terraform/stacks/bsl-target`:
 - Connection: reuses the existing target-account `bsl-hashpass-github-us-east-2` CodeConnections connection
-- Dev pipeline: `bsl-hashpass-dev` (branch `develop`) — **hybrid deploy** (plain `expo export` + S3 sync via `build-bsl-static-site.sh`, no SST), live and serving `bsl-dev.hashpass.tech` since 2026-07-28
-- Production pipeline: `bsl-hashpass-prod` (branch `main`) — **switched to the same hybrid script 2026-07-29 and fully cut over the same day**; CloudFront origin repointed and verified live, source-account pipeline deleted
+- Dev pipeline: `bsl-hashpass-dev` (branch `develop`) — hybrid deploy (plain `expo export` + S3 sync via `build-bsl-static-site.sh`, no SST), served `bsl-dev.hashpass.tech` from 2026-07-28 until retirement
+- Production pipeline: `bsl-hashpass-prod` (branch `main`) — switched to the same hybrid script 2026-07-29 and served the production host until retirement; source-account pipeline was deleted during that cutover
 - Dev S3 bucket: `bsl-hashpass-bsl-dev-site-<target-account-id>-us-east-2`
 - Prod S3 bucket: `bsl-hashpass-bsl-prod-site-<target-account-id>-us-east-2`
 - EC2 build worker custom action provider: `hashpass-bsl-ec2-build` (distinct from `hashpass-web`'s `hashpass-ec2-build` so job polling never collides)
 - Both pipelines correctly wired to `hashpass-tech/hashpass.tech` — see the incident below for why this specifically mattered.
 
-**Source account (`<source-account-id>`), current as of 2026-07-29**:
-- CloudFront distributions: `bsl.hashpass.tech` → `E2FCDJB1JCS7TW`, `bsl-dev.hashpass.tech` → `E279RW9PP52TC0` — both taken out of SST's control (2026-07-28 dev, 2026-07-29 prod), origins now point at the target buckets above. These are the **only** BSL resources left in the source account, kept deliberately (same permanent hybrid shape `hashpass.tech`/`dev.hashpass.tech` already use). See `.agents/pending/task-bsl-cloudfront-distribution-migration.md` for the (blocked) follow-up to migrate the distributions themselves.
+**Source-account snapshot as of 2026-07-29**:
+- CloudFront distributions: `bsl.hashpass.tech` → `E2FCDJB1JCS7TW`, `bsl-dev.hashpass.tech` → `E279RW9PP52TC0` — at this snapshot both were outside SST control and pointed at the target buckets. Both distributions and their DNS routes were removed on 2026-12-20; this snapshot is not current inventory.
 - ~~Prod pipeline `bsl-hashpass-prod`~~ / ~~Prod CodeBuild project `bsl-hashpass-prod-build`~~ — **deleted 2026-07-29**, superseded by the target-account hybrid, same reasoning as dev below.
 - ~~Dev pipeline `bsl-hashpass-dev`~~ / ~~Dev CodeBuild project `bsl-hashpass-dev-build`~~ — **deleted 2026-07-28**, superseded by the target-account hybrid; kept running would have risked SST reverting the hybrid on the next `develop` push.
 - ~~140GB pipeline artifact/cache bucket, both SST-era web-asset buckets (dev 5.7GB, prod 3.9GB), both leftover CloudFront Functions, all three BSL IAM roles (`BslHashpassCodeBuildRole`/`BslHashpassInfraDeployRole`/`BslHashpassPipelineRole`)~~ — **deleted 2026-07-29** once confirmed orphaned by nothing else referencing them.
@@ -60,11 +60,11 @@ releases stale (last real trigger 2026-07-25, v1.8.260) before
 CodeBuild/CodePipeline step runs `sst deploy` directly (`pnpm --filter
 @hashpass/infra run deploy:<stage>`) — it **is** "SST Console autodeploy,"
 not a separate/legacy path running alongside it, as earlier docs assumed.
-Full writeup: `.agents/active/task-aws-account-migration.md`.
+Full writeup: `.agents/done/task-aws-account-migration.md`.
 
-**Why dev moved to a hybrid instead of finishing the target-account SST path:** the target account can't create new CloudFront distributions yet (`AccessDenied: account must be verified`, an AWS anti-fraud check for new/low-usage accounts — AWS Support case submitted 2026-07-28). Dev's hybrid keeps the existing source-account distribution (already has a valid cert, no new domain validation needed) and just repoints its origin at a plain target-account S3 bucket, sidestepping the blocked `CreateDistribution` call entirely. Prod hasn't needed this yet since it's still fully on the source-account SST path.
+**Why dev moved to a hybrid instead of finishing the target-account SST path:** at the time, the target account could not create new CloudFront distributions (`AccessDenied: account must be verified`, an AWS anti-fraud check for new/low-usage accounts — AWS Support case submitted 2026-07-28). The hybrid kept the existing source-account distribution and pointed its origin at a plain target-account S3 bucket. This deployment path ended with the 2026-12-20 hosting retirement.
 
-**Target-account CodeBuild projects (`bsl-hashpass-prod-build`/`bsl-hashpass-dev-build`) are also now superseded** by the EC2-worker pipelines above — they were mirrored into target earlier but never wired into a pipeline, and won't be needed once the new stack is validated.
+The target-account CodeBuild projects (`bsl-hashpass-prod-build`/`bsl-hashpass-dev-build`) were mirrored earlier but never wired into a pipeline. The BSL CodeBuild, CodePipeline, and worker deployment paths were later retired with the hosting on 2026-12-20.
 
 ## Anti-patterns
 
@@ -78,7 +78,7 @@ and `hashpass-infra-dev-build`, two source-account CodeBuild projects with
 zero build history ever. Their generic naming plus complete disuse strongly
 suggested dead scaffolding predating this guide — **deleted 2026-07-28**
 after re-confirming zero build history immediately before deletion. See
-`.agents/active/task-aws-account-migration.md`.
+`.agents/done/task-aws-account-migration.md`.
 
 ## When to introduce a new name
 

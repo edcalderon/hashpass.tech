@@ -59,15 +59,19 @@ test('keeps the Club attending routes accessible and canonicalizes the plural la
   );
 });
 
-test('redirects retired BSL and CBWeek hosts to the core site', () => {
-  assert.deepEqual(
-    redirectsFor('https://bsl.hashpass.tech/attending/bsl/?campaign=summer#artwork'),
-    ['https://hashpass.tech/attending/bsl/?campaign=summer#artwork'],
-  );
-  assert.deepEqual(
-    redirectsFor('https://cbweek.hashpass.tech/events/cbweek2026?campaign=summer#agenda'),
-    ['https://hashpass.tech/events/cbweek2026?campaign=summer#agenda'],
-  );
+test('best-effort redirects for retired BSL and CBWeek hosts preserve paths and queries', () => {
+  for (const host of [
+    'bsl.hashpass.tech',
+    'bsl-dev.hashpass.tech',
+    'cbweek.hashpass.tech',
+    'cbweek-dev.hashpass.tech',
+    'cbweek2026.hashpass.tech',
+  ]) {
+    assert.deepEqual(
+      redirectsFor(`https://${host}/events/colombia2026?campaign=summer#agenda`),
+      ['https://hashpass.tech/events/colombia2026?campaign=summer#agenda'],
+    );
+  }
 });
 
 test('redirects legacy attending event links to the core event route', () => {

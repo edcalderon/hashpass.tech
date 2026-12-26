@@ -1,5 +1,11 @@
 # Task: Migrate HashPass AWS services to the new account
 
+> Historical migration record. BSL and CBWeek standalone hosting was retired
+> on 2026-12-20 after the account migration work documented below. Snapshot
+> tables and statements describe the dates shown; they are not current
+> deployment instructions. See the [deployment map](../../apps/docs/docs/infra/DEPLOYMENT_MAP.md)
+> for current live targets.
+
 ## Goal
 
 Move the HashPass AWS-hosted services from account `<source-account-id>` (source)

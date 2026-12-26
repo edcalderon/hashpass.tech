@@ -28,7 +28,13 @@ describe('mobile API CORS utility', () => {
   });
 
   it('rejects origins from retired BSL and CBWeek hosts', () => {
-    for (const origin of ['https://bsl.hashpass.tech', 'https://cbweek2026.hashpass.tech']) {
+    for (const origin of [
+      'https://bsl.hashpass.tech',
+      'https://bsl-dev.hashpass.tech',
+      'https://cbweek.hashpass.tech',
+      'https://cbweek-dev.hashpass.tech',
+      'https://cbweek2026.hashpass.tech',
+    ]) {
       const headers = new Headers(getCorsHeaders(requestFor(origin)));
       expect(headers.get('Access-Control-Allow-Origin')).toBeNull();
     }
