@@ -1,0 +1,60 @@
+name: Inference Console
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - "apps/inference-console/**"
+      - "packages/sdk/**"
+      - "packages/ui/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/inference-console.yml"
+  push:
+    branches: [develop]
+    paths:
+      - "apps/inference-console/**"
+      - "packages/sdk/**"
+      - "packages/ui/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/inference-console.yml"
+
+concurrency:
+  group: inference-console-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'hashpass-tech/hashpass.tech'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate the standalone versioning config
+        run: pnpm --dir apps/inference-console exec versioning validate --config versioning.config.json
+
+      - name: Typecheck the inference console
+        run: pnpm --filter @hashpass/inference-console typecheck
+
+      - name: Build the inference console
+        run: pnpm --filter @hashpass/inference-console build

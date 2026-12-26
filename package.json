@@ -1,7 +1,7 @@
 {
   "name": "hashpass.tech",
   "main": "index.js",
-  "version": "1.9.249",
+  "version": "1.9.250",
   "packageManager": "pnpm@9.15.5",
   "pnpm": {
     "overrides": {
@@ -175,6 +175,10 @@
     "release:companion:patch": "node packages/tools/scripts/release-companion.js patch",
     "release:companion:minor": "node packages/tools/scripts/release-companion.js minor",
     "release:companion:major": "node packages/tools/scripts/release-companion.js major",
+    "release:inference-console": "node packages/tools/scripts/release-inference-console.js patch",
+    "release:inference-console:patch": "node packages/tools/scripts/release-inference-console.js patch",
+    "release:inference-console:minor": "node packages/tools/scripts/release-inference-console.js minor",
+    "release:inference-console:major": "node packages/tools/scripts/release-inference-console.js major",
     "build:status-page": "node packages/tools/scripts/build-status-page.mjs --out dist/status/index.html",
     "release:status": "node packages/tools/scripts/release-status-page.mjs patch",
     "release:status:patch": "node packages/tools/scripts/release-status-page.mjs patch",

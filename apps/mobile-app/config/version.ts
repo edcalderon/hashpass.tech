@@ -22,22 +22,39 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612260138, // Updated to current timestamp
+  buildNumber: 202612261907, // Updated to current timestamp
   releaseDate: '2026-12-26',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   features: [
-    'add internal inference relay console'
+    'add standalone release flow'
   ],
   bugfixes: [
-    // No bugfixes
+    'omit missing public directory',
+    'deploy image by digest'
   ],
   breakingChanges: [],
-  notes: 'add internal inference relay console'
+  notes: 'add standalone release flow; omit missing public directory; deploy image by digest'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.250': {
+    version: '1.9.250',
+    buildNumber: 202612261907,
+    releaseDate: '2026-12-26',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      'add standalone release flow'
+    ],
+    bugfixes: [
+      'omit missing public directory',
+      'deploy image by digest'
+    ],
+    breakingChanges: [],
+    notes: 'add standalone release flow; omit missing public directory; deploy image by digest'
+  },
   '1.9.249': {
     version: '1.9.249',
     buildNumber: 202612260138,

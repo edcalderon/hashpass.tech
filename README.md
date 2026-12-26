@@ -20,24 +20,26 @@
   HASHPASS is the active monorepo for the mobile product, the new <code>hashpass.club</code> web app, shared UI, docs, and deployment tooling.
 </p>
 
-## 📋 Latest Changes (v1.9.249)
+## 📋 Latest Changes (v1.9.250)
+
+### Bug Fixes
+
+* **inference-console:** deploy image by digest ([f0eeb31](https://github.com/hashpass-tech/hashpass.tech/commit/f0eeb31441bfd7d7b1fac45bd3577c930465260b))
+* **inference-console:** omit missing public directory ([6bd17e0](https://github.com/hashpass-tech/hashpass.tech/commit/6bd17e034d33e3cf52bf686fb9ca20a9e3e6d197))
+
 
 ### Features
 
-* add internal inference relay console ([880da5a](https://github.com/hashpass-tech/hashpass.tech/commit/880da5a52f70abd00cf33db5bc5f8d365d9959d4))
+* **inference-console:** add standalone release flow ([9d9c5d2](https://github.com/hashpass-tech/hashpass.tech/commit/9d9c5d2fe6635c56a090465e8077e7421ffd28c8))
 ### Release Highlights
-- add internal inference relay console
+- add standalone release flow; omit missing public directory; deploy image by digest
 
 ### Release scope
-- Compared with: `v1.9.248` (the previous global release tag)
+- Compared with: `v1.9.249` (the previous global release tag)
 
 ### Affected products & packages
-- Mobile app
-- QR links API
-- SDK
-- Database migrations
-- Infrastructure
 - Self-hosted operations
+- Documentation
 - Release tooling
 
 For full version history, see [CHANGELOG.md](./CHANGELOG.md)

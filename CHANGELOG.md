@@ -1,3 +1,26 @@
+## [1.9.250](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.249...v1.9.250) (2026-12-26)
+
+
+### Bug Fixes
+
+* **inference-console:** deploy image by digest ([f0eeb31](https://github.com/hashpass-tech/hashpass.tech/commit/f0eeb31441bfd7d7b1fac45bd3577c930465260b))
+* **inference-console:** omit missing public directory ([6bd17e0](https://github.com/hashpass-tech/hashpass.tech/commit/6bd17e034d33e3cf52bf686fb9ca20a9e3e6d197))
+
+
+### Features
+
+* **inference-console:** add standalone release flow ([9d9c5d2](https://github.com/hashpass-tech/hashpass.tech/commit/9d9c5d2fe6635c56a090465e8077e7421ffd28c8))
+### Release Highlights
+- add standalone release flow; omit missing public directory; deploy image by digest
+
+### Release scope
+- Compared with: `v1.9.249` (the previous global release tag)
+
+### Affected products & packages
+- Self-hosted operations
+- Documentation
+- Release tooling
+
 ## [1.9.249](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.248...v1.9.249) (2026-12-26)
 
 
