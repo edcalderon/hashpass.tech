@@ -80,10 +80,12 @@ logs. Configure these protected environment variables:
 `INFISICAL_IDENTITY_ID`, `INFISICAL_ENV_SLUG`, `INFISICAL_OIDC_AUDIENCE`,
 `INFISICAL_CONSOLE_SECRET_PATH`, `INFISICAL_BIFROST_SECRET_PATH`,
 `INFISICAL_HOSTNAME`, `TAILSCALE_AUTH_TAG`, and `INFERENCE_RUNTIME_ROOT`.
-Configure `INFISICAL_TAILNET_IP`, `TAILSCALE_OAUTH_CLIENT_ID`, and
-`TAILSCALE_OIDC_AUDIENCE` as protected environment secrets. Keep the console
-and Bifrost administration surfaces private. Access the console only through
-an approved private tunnel while the public DNS, TLS, host recovery, and
+Configure `INFISICAL_TAILNET_IP` as a protected environment secret. Configure
+`TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OIDC_AUDIENCE` as protected
+environment variables; Tailscale documents both as non-sensitive identifiers.
+Keep the console and Bifrost administration surfaces private. Access the
+console only through an approved private tunnel while the public DNS, TLS,
+host recovery, and
 trusted edge rate-limit gates in issue
 [#667](https://github.com/hashpass-tech/hashpass.tech/issues/667) remain open.
 
@@ -113,11 +115,14 @@ trusted edge rate-limit gates in issue
    `prod` unless that is the actual slug. Copy the identity ID from the machine
    identity details. These are identifiers, not credentials. The other
    required values are already listed above.
-4. During private-runtime stabilization, verify that the reviewer rule is
-   temporarily disabled and that the environment still permits only
-   `inference-console-v*` tags. Before stable production or public exposure,
-   restore the intended reviewer and verify both controls. The first tag deploy
-   is private runtime verification; it does not create public DNS or ingress.
+4. In the same GitHub environment, add the public Tailscale values as
+   `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OIDC_AUDIENCE` variables. The
+   audience must be exactly `api.tailscale.com/<client ID>`. During
+   private-runtime stabilization, verify that the reviewer rule is temporarily
+   disabled and that the environment still permits only `inference-console-v*`
+   tags. Before stable production or public exposure, restore the intended
+   reviewer and verify both controls. The first tag deploy is private runtime
+   verification; it does not create public DNS or ingress.
 
 See Infisical's [GitHub Actions OIDC setup guide](https://infisical.com/blog/github-actions-secrets)
 for the machine identity flow. The repo's deployment workflow additionally

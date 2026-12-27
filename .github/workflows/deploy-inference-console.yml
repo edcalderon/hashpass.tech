@@ -94,8 +94,8 @@ jobs:
       INFISICAL_TAILNET_IP: ${{ secrets.INFISICAL_TAILNET_IP }}
       INFERENCE_RUNTIME_ROOT: ${{ vars.INFERENCE_RUNTIME_ROOT }}
       TAILSCALE_AUTH_TAG: ${{ vars.TAILSCALE_AUTH_TAG }}
-      TAILSCALE_OAUTH_CLIENT_ID: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
-      TAILSCALE_OIDC_AUDIENCE: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+      TAILSCALE_OAUTH_CLIENT_ID: ${{ vars.TAILSCALE_OAUTH_CLIENT_ID }}
+      TAILSCALE_OIDC_AUDIENCE: ${{ vars.TAILSCALE_OIDC_AUDIENCE }}
       BIFROST_LOOPBACK_PORT: "18080"
     steps:
       - name: Checkout the tagged deployment manifest
@@ -127,6 +127,10 @@ jobs:
           [[ "$INFISICAL_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]
           [[ "$INFISICAL_HOSTNAME" != *..* ]]
           [[ "$TAILSCALE_AUTH_TAG" =~ ^tag:[a-z0-9-]+$ ]]
+          if [[ "$TAILSCALE_OIDC_AUDIENCE" != "api.tailscale.com/${TAILSCALE_OAUTH_CLIENT_ID}" ]]; then
+            echo "::error title=Tailscale OIDC settings do not match::TAILSCALE_OIDC_AUDIENCE must use the audience generated for TAILSCALE_OAUTH_CLIENT_ID."
+            exit 1
+          fi
           [[ "$INFERENCE_RUNTIME_ROOT" == /* && "$INFERENCE_RUNTIME_ROOT" != / ]]
           python3 - "$INFISICAL_TAILNET_IP" <<'PY'
           import ipaddress
