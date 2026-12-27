@@ -75,6 +75,36 @@ an approved private tunnel while the public DNS, TLS, host recovery, and
 trusted edge rate-limit gates in issue
 [#667](https://github.com/hashpass-tech/hashpass.tech/issues/667) remain open.
 
+### One-time Infisical and GitHub setup
+
+1. In the dedicated Infisical runtime project, open **Access Control → Machine
+   Identities → Add machine identity**. Create `inference-console-github-actions`
+   with the project-level **Viewer** role. Add **OIDC Auth** as its only auth
+   method; do not reuse the local development identity or create a Universal
+   Auth client secret. The project must contain only inference runtime secrets
+   because Viewer can read the project secrets.
+2. Bind its OIDC auth method to issuer
+   `https://token.actions.githubusercontent.com`, subject
+   `repo:hashpass-tech/hashpass.tech:environment:inference-production`, and the
+   value of the existing GitHub environment variable
+   `INFISICAL_OIDC_AUDIENCE`. This is the Infisical audience; it is separate
+   from the Tailscale audience used by the private network step.
+3. In GitHub, open **Settings → Environments → inference-production → Variables**
+   and add `INFISICAL_PROJECT_SLUG`, `INFISICAL_IDENTITY_ID`, and
+   `INFISICAL_ENV_SLUG`. Copy each value from the Infisical project, machine
+   identity, and target environment; do not guess the slugs. These are
+   identifiers, not credentials. The other required values are already listed
+   above.
+4. Verify the protected environment still requires its intended reviewer and
+   permits only `inference-console-v*` tags before the first release. The first
+   tag deploy is the private runtime verification; it does not create public
+   DNS or ingress.
+
+See Infisical's [GitHub Actions OIDC setup guide](https://infisical.com/blog/github-actions-secrets)
+for the machine identity flow. The repo's deployment workflow additionally
+checks the encrypted runtime mount, secret paths, and required secret names
+without printing secret values.
+
 Each deployment checks `/api/health` locally and requires the response version
 to match the tag. A release tag is rejected if its package version differs or
 if the tagged commit is not reachable from `origin/develop`. The job removes
