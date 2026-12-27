@@ -5,6 +5,11 @@ The version stream is independent from the Hashpass platform and mobile release.
 
 
 
+
+## 0.1.3
+
+- Internal inference console release.
+
 ## 0.1.2
 
 - Internal inference console release.
