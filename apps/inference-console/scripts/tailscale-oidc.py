@@ -30,8 +30,16 @@ def run_tailscale(arguments, timeout):
         raise RuntimeError("Tailscale command failed; command output was suppressed.") from error
     if result.returncode != 0:
         diagnostic = result.stderr.lower()
-        if any(term in diagnostic for term in ("permission denied", "not permitted", "access denied")):
-            reason = "the runner lacks Tailscale daemon access or the requested tag is not permitted"
+        if any(term in diagnostic for term in ("permission denied", "access denied")) and any(
+            term in diagnostic for term in ("tailscaled", "socket", "unix:")
+        ):
+            reason = "the runner cannot access the local Tailscale daemon socket"
+        elif "tag" in diagnostic and any(
+            term in diagnostic for term in ("not permitted", "not owned", "invalid")
+        ):
+            reason = "the federated identity is not authorized to advertise the configured tag"
+        elif any(term in diagnostic for term in ("not permitted", "access denied")):
+            reason = "Tailscale rejected the federated identity or its auth-key scope"
         elif any(term in diagnostic for term in ("unauthorized", "forbidden", "invalid token", "401", "403")):
             reason = "Tailscale rejected the OIDC credential or client policy"
         elif any(term in diagnostic for term in ("timed out", "timeout", "deadline exceeded")):
