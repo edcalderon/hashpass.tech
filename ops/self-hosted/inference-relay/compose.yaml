@@ -43,7 +43,10 @@ services:
       bifrost:
         condition: service_started
     ports:
-      - "127.0.0.1:${BIFROST_LOOPBACK_PORT:-18080}:8080"
+      - target: 8080
+        published: "${BIFROST_LOOPBACK_PORT:-18080}"
+        host_ip: 127.0.0.1
+        protocol: tcp
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     tmpfs:

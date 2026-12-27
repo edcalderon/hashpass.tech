@@ -130,8 +130,13 @@ jobs:
               echo "${service}_container=absent"
               continue
             fi
-            docker inspect --format '{{.Name}} state={{.State.Status}} exit={{.State.ExitCode}} restarts={{.RestartCount}} ports={{json .NetworkSettings.Ports}}' "$container_id"
+            docker inspect --format '{{.Name}} state={{.State.Status}} exit={{.State.ExitCode}} restarts={{.RestartCount}} host_bindings={{json .HostConfig.PortBindings}} network_ports={{json .NetworkSettings.Ports}}' "$container_id"
           done
+          docker compose \
+            --env-file /dev/null \
+            --project-name hashpass-inference-relay-smoke \
+            --file ops/self-hosted/inference-relay/compose.yaml \
+            port gateway 8080 2>&1 | sed 's/^/compose_port=/' || true
           if docker exec hashpass-inference-relay-smoke-gateway-1 nginx -t >/dev/null 2>&1; then
             echo "nginx_config=valid"
           else
