@@ -228,3 +228,4 @@ signature, so it must not be used for this self-hosted server.
 - [Tailscale: private web server with Docker](https://tailscale.com/docs/solutions/host-private-server-docker)
 - [Tailscale: Docker configuration parameters](https://tailscale.com/docs/features/containers/docker/docker-params)
 - [Tailscale: ephemeral nodes](https://tailscale.com/docs/features/ephemeral-nodes)
+- [Tailscale: key expiry](https://tailscale.com/docs/features/access-control/key-expiry)
