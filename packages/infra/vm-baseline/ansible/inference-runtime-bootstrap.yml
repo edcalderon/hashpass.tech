@@ -1,0 +1,423 @@
+---
+- name: Bootstrap the private inference runtime host
+  hosts: inference
+  become: true
+  gather_facts: true
+  vars:
+    inference_runtime_root: /srv/hashpass-inference
+    inference_docker_root: "{{ inference_runtime_root }}/docker"
+    inference_containerd_root: "{{ inference_runtime_root }}/containerd"
+    inference_runner_user: inference-runner
+    inference_infisical_hostname: secrets.hashpass.tech
+    inference_infisical_tailnet_ip: ""
+  tasks:
+    - name: Require Debian 12
+      ansible.builtin.assert:
+        that:
+          - ansible_facts["distribution"] == "Debian"
+          - ansible_facts["distribution_major_version"] == "12"
+        fail_msg: The inference runtime bootstrap supports Debian 12 only.
+
+    - name: Require the dedicated encrypted OVH data volume to be mounted
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --noheadings
+          - --raw
+          - --output
+          - TARGET
+          - --target
+          - "{{ inference_runtime_root }}"
+      register: inference_runtime_mount
+      changed_when: false
+      failed_when: inference_runtime_mount.stdout | trim != inference_runtime_root
+
+    - name: Read the root filesystem device
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --noheadings
+          - --raw
+          - --output
+          - MAJ:MIN
+          - --target
+          - /
+      register: inference_root_device
+      changed_when: false
+
+    - name: Read the inference data volume device
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --noheadings
+          - --raw
+          - --output
+          - MAJ:MIN
+          - --target
+          - "{{ inference_runtime_root }}"
+      register: inference_data_device
+      changed_when: false
+
+    - name: Require the data volume to be separate from the boot filesystem
+      ansible.builtin.assert:
+        that:
+          - inference_data_device.stdout | trim != inference_root_device.stdout | trim
+        fail_msg: Docker data must stay on the dedicated inference volume.
+
+    - name: Require the Infisical address to be a Tailscale IPv4 address
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - >-
+            import ipaddress, sys;
+            address = ipaddress.ip_address(sys.argv[1]);
+            assert address.version == 4 and address in ipaddress.ip_network('100.64.0.0/10')
+          - "{{ inference_infisical_tailnet_ip }}"
+      changed_when: false
+      no_log: true
+
+    - name: Require the dedicated GitHub runner account
+      ansible.builtin.command:
+        argv:
+          - id
+          - -u
+          - "{{ inference_runner_user }}"
+      changed_when: false
+
+    - name: Require the runner to have Docker access without granting sudo
+      ansible.builtin.command:
+        argv:
+          - id
+          - -Gn
+          - "{{ inference_runner_user }}"
+      register: inference_runner_groups
+      changed_when: false
+      failed_when: "'docker' not in inference_runner_groups.stdout.split()"
+
+    - name: Gather installed package facts
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Refuse conflicting distribution Docker packages
+      ansible.builtin.assert:
+        that:
+          - "'docker.io' not in ansible_facts.packages"
+          - "'docker-compose' not in ansible_facts.packages"
+          - "'docker-doc' not in ansible_facts.packages"
+          - "'docker-buildx' not in ansible_facts.packages"
+          - "'podman-docker' not in ansible_facts.packages"
+          - "'containerd' not in ansible_facts.packages"
+          - "'runc' not in ansible_facts.packages"
+        fail_msg: Remove conflicting Docker packages through the reviewed host-maintenance procedure first.
+
+    - name: Install signed-repository prerequisites
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the APT keyring directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Ensure the Tailscale APT keyring directory exists
+      ansible.builtin.file:
+        path: /usr/share/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install Docker's official Debian repository key
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/debian/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        owner: root
+        group: root
+        mode: "0644"
+        force: true
+
+    - name: Install Tailscale's stable Debian repository key
+      ansible.builtin.get_url:
+        url: https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg
+        dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+        owner: root
+        group: root
+        mode: "0644"
+        force: true
+
+    - name: Detect the Debian package architecture
+      ansible.builtin.command: dpkg --print-architecture
+      register: inference_package_architecture
+      changed_when: false
+
+    - name: Configure Docker's signed Debian repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/docker.sources
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          Types: deb
+          URIs: https://download.docker.com/linux/debian
+          Suites: {{ ansible_facts["distribution_release"] }}
+          Components: stable
+          Architectures: {{ inference_package_architecture.stdout | trim }}
+          Signed-By: /etc/apt/keyrings/docker.asc
+
+    - name: Configure Tailscale's signed Debian repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/tailscale.sources
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          Types: deb
+          URIs: https://pkgs.tailscale.com/stable/debian
+          Suites: bookworm
+          Components: main
+          Signed-By: /usr/share/keyrings/tailscale-archive-keyring.gpg
+
+    - name: Create Docker configuration directory
+      ansible.builtin.file:
+        path: /etc/docker
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install Docker Engine and Tailscale without starting services on the boot disk
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+          - tailscale
+        state: present
+        update_cache: true
+        policy_rc_d: 101
+
+    - name: Create encrypted container data directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop:
+        - "{{ inference_docker_root }}"
+        - "{{ inference_containerd_root }}"
+
+    - name: Create runner-owned secret directories on encrypted storage
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ inference_runner_user }}"
+        group: "{{ inference_runner_user }}"
+        mode: "0700"
+      loop:
+        - "{{ inference_runtime_root }}/.ci-secrets"
+        - "{{ inference_runtime_root }}/secrets"
+
+    - name: Generate the packaged containerd default configuration
+      ansible.builtin.shell: containerd config default > /etc/containerd/config.toml
+      args:
+        creates: /etc/containerd/config.toml
+
+    - name: Keep containerd snapshots on the encrypted data volume
+      ansible.builtin.lineinfile:
+        path: /etc/containerd/config.toml
+        regexp: '^root = '
+        line: 'root = "{{ inference_containerd_root }}"'
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart containerd with encrypted storage
+
+    - name: Keep Docker data on the encrypted data volume
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          {
+            "data-root": "{{ inference_docker_root }}"
+          }
+      notify: Restart Docker with encrypted storage
+
+    - name: Create the Docker systemd drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/docker.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Require the encrypted data volume before Docker starts
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/docker.service.d/10-hashpass-inference-volume.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          RequiresMountsFor={{ inference_runtime_root }}
+      notify: Restart Docker with encrypted storage
+
+    - name: Create the containerd systemd drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/containerd.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Require the encrypted data volume before containerd starts
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/containerd.service.d/10-hashpass-inference-volume.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          RequiresMountsFor={{ inference_runtime_root }}
+      notify: Restart containerd with encrypted storage
+
+    - name: Create the Tailscale systemd drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/tailscaled.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Keep transient Tailscale identity state in memory
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/tailscaled.service.d/10-hashpass-inference-ephemeral.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Service]
+          ExecStart=
+          ExecStart=/usr/sbin/tailscaled --state=mem: --socket=/run/tailscale/tailscaled.sock --port=${PORT} $FLAGS
+      notify: Restart Tailscale with memory-only state
+
+    - name: Configure the private Infisical hostname route
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '^.*\s+{{ inference_infisical_hostname | regex_escape }}(?:\s+#.*)?$'
+        line: "{{ inference_infisical_tailnet_ip }} {{ inference_infisical_hostname }} # hashpass-inference-ci"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Reload systemd after installing service drop-ins
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Apply changed storage and Tailscale service configuration
+      ansible.builtin.meta: flush_handlers
+
+    - name: Ensure Tailscale is enabled and running
+      ansible.builtin.systemd:
+        name: tailscaled
+        enabled: true
+        state: started
+
+    - name: Allow only the dedicated runner account to control the Tailscale daemon
+      ansible.builtin.command:
+        argv:
+          - tailscale
+          - set
+          - "--operator={{ inference_runner_user }}"
+      changed_when: false
+
+    - name: Ensure containerd is enabled and running after its storage root is set
+      ansible.builtin.systemd:
+        name: containerd
+        enabled: true
+        state: started
+
+    - name: Ensure Docker is enabled and running after its storage root is set
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Verify Tailscale keeps node identity state in memory only
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - tailscaled
+          - --property=ExecStart
+          - --value
+      register: inference_tailscale_exec_start
+      changed_when: false
+      failed_when: "'--state=mem:' not in inference_tailscale_exec_start.stdout"
+
+    - name: Verify Docker uses the encrypted data volume
+      ansible.builtin.command:
+        argv:
+          - docker
+          - info
+          - --format
+          - "{{ '{{.DockerRootDir}}' }}"
+      register: inference_docker_data_root
+      changed_when: false
+      failed_when: inference_docker_data_root.stdout | trim != inference_docker_root
+
+    - name: Verify containerd uses the encrypted data volume
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -Fx
+          - 'root = "{{ inference_containerd_root }}"'
+          - /etc/containerd/config.toml
+      changed_when: false
+
+    - name: Verify Docker Compose is installed
+      ansible.builtin.command: docker compose version
+      changed_when: false
+
+    - name: Verify the private Infisical hostname resolves to its Tailscale address
+      ansible.builtin.command:
+        argv:
+          - getent
+          - ahostsv4
+          - "{{ inference_infisical_hostname }}"
+      register: inference_infisical_resolution
+      changed_when: false
+      failed_when: inference_infisical_tailnet_ip not in inference_infisical_resolution.stdout
+      no_log: true
+
+  handlers:
+    - name: Restart containerd with encrypted storage
+      ansible.builtin.systemd:
+        name: containerd
+        state: restarted
+        daemon_reload: true
+
+    - name: Restart Docker with encrypted storage
+      ansible.builtin.systemd:
+        name: docker
+        state: restarted
+        daemon_reload: true
+
+    - name: Restart Tailscale with memory-only state
+      ansible.builtin.systemd:
+        name: tailscaled
+        state: restarted
+        daemon_reload: true

@@ -120,5 +120,15 @@ without printing secret values.
 Each deployment checks `/api/health` locally and requires the response version
 to match the tag. A release tag is rejected if its package version differs or
 if the tagged commit is not reachable from `origin/develop`. The job removes
-its temporary secret exports and host-file route when it finishes; the
-root-owned runtime files remain only on the encrypted data volume.
+its temporary secret exports and logs out the ephemeral Tailscale OIDC node
+when it finishes. Final runtime secret files remain mode `0600` under the
+dedicated runner account on the encrypted data volume.
+
+The OVH runner host must be bootstrapped with
+`packages/infra/vm-baseline/ansible/inference-runtime-bootstrap.yml` before a
+tag deployment. The playbook requires the mounted data volume, configures both
+Docker and containerd to store state there, installs the signed Docker and
+Tailscale packages, gives only `inference-runner` access to the Tailscale
+daemon, and pins the private Infisical hostname to its Tailscale IP. The
+workflow uses GitHub OIDC with the system Tailscale daemon and does not need
+sudo on the runner.

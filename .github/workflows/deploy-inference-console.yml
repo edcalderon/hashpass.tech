@@ -137,11 +137,7 @@ jobs:
           PY
 
       - name: Connect to the private Infisical tailnet
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
-        with:
-          oauth-client-id: ${{ env.TAILSCALE_OAUTH_CLIENT_ID }}
-          audience: ${{ env.TAILSCALE_OIDC_AUDIENCE }}
-          tags: ${{ env.TAILSCALE_AUTH_TAG }}
+        run: node apps/inference-console/scripts/tailscale-oidc.mjs connect
 
       - name: Validate Infisical identifiers and encrypted runtime mount
         shell: bash
@@ -155,20 +151,11 @@ jobs:
             echo "::error title=Runtime storage is not isolated::INFERENCE_RUNTIME_ROOT must be a dedicated block-device mount separate from the boot filesystem."
             exit 1
           fi
-          runner_user="$(id -un)"
-          runner_group="$(id -gn)"
-          sudo install -d -o "$runner_user" -g "$runner_group" -m 0700 \
-            "$INFERENCE_RUNTIME_ROOT/.ci-secrets"
+          docker_root="$(docker info --format '{{.DockerRootDir}}')"
+          test "$docker_root" = "$INFERENCE_RUNTIME_ROOT/docker"
+          install -d -m 0700 "$INFERENCE_RUNTIME_ROOT/.ci-secrets"
           rm -f "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
             "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env"
-
-      - name: Route the Infisical hostname over the authenticated tailnet
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo sed -i '/# hashpass-inference-ci$/d' /etc/hosts
-          printf '%s %s # inference-console-ci\n' "$INFISICAL_TAILNET_IP" "$INFISICAL_HOSTNAME" \
-            | sudo tee -a /etc/hosts >/dev/null
 
       - name: Verify private Infisical HTTPS and TLS
         shell: bash
@@ -265,14 +252,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$(findmnt -n -o TARGET --target "$INFERENCE_RUNTIME_ROOT")" = "$INFERENCE_RUNTIME_ROOT"
-          sudo install -d -o root -g docker -m 0750 "$INFERENCE_RUNTIME_ROOT/secrets"
-          sudo install -o root -g docker -m 0640 \
+          install -d -m 0700 "$INFERENCE_RUNTIME_ROOT/secrets"
+          install -m 0600 \
             "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env" \
             "$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env"
-          sudo install -o root -g docker -m 0640 \
+          install -m 0600 \
             "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
             "$INFERENCE_RUNTIME_ROOT/secrets/inference-console.env"
-          sudo install -o root -g root -m 0644 \
+          install -m 0644 \
             ops/self-hosted/inference-relay/config.example.json \
             "$INFERENCE_RUNTIME_ROOT/config.json"
 
@@ -310,14 +297,16 @@ jobs:
           done
           exit 1
 
-      - name: Remove temporary secret files and tailnet hostname mapping
+      - name: Remove temporary secret files and disconnect the ephemeral tailnet identity
         if: always()
         shell: bash
         run: |
-          rm -f \
-            "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
-            "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env"
-          sudo sed -i '/# hashpass-inference-ci$/d' /etc/hosts || true
+          if [[ -n "${INFERENCE_RUNTIME_ROOT:-}" && -d "$INFERENCE_RUNTIME_ROOT/.ci-secrets" ]]; then
+            rm -f \
+              "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
+              "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env"
+          fi
+          node apps/inference-console/scripts/tailscale-oidc.mjs logout
 
       - name: Log out of GitHub Container Registry
         if: always()

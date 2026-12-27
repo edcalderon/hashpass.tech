@@ -57,6 +57,23 @@ identities separate.
 The Ansible baseline is provider-neutral after first boot. Only the
 `ovh/` Terraform adapter and first-boot cloud-init are provider-specific.
 
+## Inference runtime overlay
+
+The internal inference console uses a separate service overlay at
+`ansible/inference-runtime-bootstrap.yml`. Apply it only to the dedicated
+inference VM after confirming that `/srv/hashpass-inference` is the mounted
+encrypted data volume and that `inference-runner` already exists in the
+`docker` group. The playbook installs Docker Engine and Tailscale from their
+signed Debian repositories, puts Docker and containerd state on the data
+volume, and gives the runner account Tailscale operator access without sudo.
+Its Tailscale daemon keeps state in memory; GitHub Actions joins with OIDC as
+an ephemeral node and logs out at the end of each deployment.
+
+Pass `inference_infisical_tailnet_ip` through a mode-`0600` local Ansible vars
+file. Do not put the address or any credential in a tracked inventory. The
+playbook verifies the private hostname route and does not change public DNS,
+the OVH security group, or public web ingress.
+
 ## What the baseline applies
 
 - Debian 12 check and safe package updates during initial configuration.
