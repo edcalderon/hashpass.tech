@@ -68,12 +68,46 @@ creation through that route, then verify the route fails from a device outside
 the tailnet. The SDK fixture `https://inference.hash.technology` is not a
 replacement for this verification.
 
-The OVH host's current Tailscale daemon uses memory-only state. Its persistence
-and restart behavior must be decided before creating the stable Serve node;
-do not remove the ephemeral setting or persist Tailscale node credentials on
-the encrypted volume without a reviewed key-expiry, revocation, and recovery
-procedure. Once that gate is resolved, the Serve target can be configured as
-`tailscale serve --bg 13001` and inspected with `tailscale serve status`.
+The OVH host's current system Tailscale daemon uses `--state=mem:` for the
+ephemeral CI identity. Keep that daemon and its logout behavior unchanged.
+The recommended browser route is a separate `tailscale/tailscale` userspace
+container with its own stable node identity and Serve configuration. Run it
+with host networking so its Serve proxy can reach `127.0.0.1:13001`; publish no
+Docker host ports, use no Funnel, and verify from the host that no wildcard
+listener exposes the console. Validate this topology on the VM before making
+it an automatic deployment dependency because it combines host networking and
+a second Tailscale client on one machine.
+
+Store the serving node's `TS_STATE_DIR` under
+`$INFERENCE_RUNTIME_ROOT/tailscale-serve/state` on the already encrypted data
+volume and set `TS_AUTH_ONCE=true`. This keeps the serving identity across
+container restarts without changing the CI daemon's memory-only identity. The
+state directory contains node credentials: restrict it to root, exclude it
+from GitHub artifacts and ordinary backups, and treat loss or compromise as a
+node re-enrollment event. Bootstrap once with a short-lived, one-use,
+non-ephemeral auth key restricted to `tag:inference-console-serve`; supply it
+through a root-owned mode-0600 temporary file and remove the file after the
+container joins. Do not keep the bootstrap key in the Compose file or GitHub
+environment.
+
+In Tailscale policy, make the serve tag owner-admin-only and grant only the
+internal inference-admin group TCP/443 access to that tag. Tailscale grants
+are additive, so inspect existing broad grants before calling access
+restricted. Explicitly set the node-key expiry policy; tagged devices default
+to having key expiry disabled. Document and rehearse reauthorization and
+revocation before the route is enabled. The container's `TS_SERVE_CONFIG`
+should serve HTTPS on 443 and proxy only to `http://127.0.0.1:13001`. Confirm
+MagicDNS, HTTPS certificates, the resulting exact MagicDNS FQDN, and the
+`tailscale serve status` output before setting the relying-party origin.
+
+Provision the stable service identity and ACL first, then set the exact
+`https://<machine>.<tailnet>.ts.net` origin in the console secret and Hashpass
+Links allowlist. From a separate admin device, verify the certificate, QR
+login, and session creation; repeat with Tailscale disabled and confirm the
+request fails. Only after these checks should a new inference-console tag be
+deployed. The release workflow should check for the pre-enrolled Serve state
+and configured origin, but must not create or re-enroll the long-lived serving
+identity during routine CI releases.
 
 If the tailnet cannot provide a stable serving node, the operator-only
 fallback is an SSH local port forward plus a workstation TLS reverse proxy
@@ -192,3 +226,5 @@ signature, so it must not be used for this self-hosted server.
 - [Tailscale: GitHub Actions OIDC integration](https://tailscale.com/docs/integrations/github/github-action?tab=federated+oidc+identity)
 - [Tailscale: Serve](https://tailscale.com/docs/features/tailscale-serve)
 - [Tailscale: private web server with Docker](https://tailscale.com/docs/solutions/host-private-server-docker)
+- [Tailscale: Docker configuration parameters](https://tailscale.com/docs/features/containers/docker/docker-params)
+- [Tailscale: ephemeral nodes](https://tailscale.com/docs/features/ephemeral-nodes)

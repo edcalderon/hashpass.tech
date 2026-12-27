@@ -108,6 +108,10 @@ identity and an admin-only tailnet grant are verified. The deployment's
 per-run ephemeral Tailscale OIDC identity is for CI-to-Infisical access and
 cannot provide a stable browser hostname. Set the exact Serve HTTPS origin in
 both the console secret path and the Hashpass Links relying-party allowlist.
+Keep the host's memory-only Tailscale daemon dedicated to CI. The serving
+identity must have separate persistent state on the encrypted runtime volume;
+the route and restart behavior are specified in the private deployment
+security report.
 Keep public DNS, Funnel, and app ingress closed. A private Serve route does
 not satisfy the host-recovery, public DNS, TLS, or trusted edge rate-limit
 gates for later public exposure in issue
