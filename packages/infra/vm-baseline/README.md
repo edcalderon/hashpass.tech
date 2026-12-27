@@ -65,14 +65,21 @@ inference VM after confirming that `/srv/hashpass-inference` is the mounted
 encrypted data volume and that `inference-runner` already exists in the
 `docker` group. The playbook installs Docker Engine and Tailscale from their
 signed Debian repositories, puts Docker and containerd state on the data
-volume, and gives the runner account Tailscale operator access without sudo.
-Its Tailscale daemon keeps state in memory; GitHub Actions joins with OIDC as
-an ephemeral node and logs out at the end of each deployment.
+volume, and gives the runner account Tailscale operator access without sudo
+when the selected transport is `tailscale`. Its Tailscale daemon keeps state
+in memory; GitHub Actions joins with OIDC as an ephemeral node and logs out at
+the end of each deployment. In `ovh-vrack` mode the playbook stops and
+disables Tailscale.
 
-Pass `inference_infisical_tailnet_ip` through a mode-`0600` local Ansible vars
-file. Do not put the address or any credential in a tracked inventory. The
-playbook verifies the private hostname route and does not change public DNS,
-the OVH security group, or public web ingress.
+Pass `inference_infisical_transport` (`tailscale` or `ovh-vrack`) and its
+corresponding address variable through a mode-`0600` local Ansible vars file:
+`inference_infisical_tailnet_ip` for Tailscale, or
+`inference_infisical_vrack_ip` plus
+`inference_infisical_vrack_interface` for vRack. Do not put addresses or credentials
+in a tracked inventory. The playbook pins the private Infisical hostname to
+the selected address and verifies the result; it does not change public DNS,
+the OVH security group, or public web ingress. The GitHub environment's
+`INFISICAL_TRANSPORT` and private address must match the host bootstrap mode.
 
 ## What the baseline applies
 

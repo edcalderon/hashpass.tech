@@ -9,7 +9,11 @@
     inference_containerd_root: "{{ inference_runtime_root }}/containerd"
     inference_runner_user: inference-runner
     inference_infisical_hostname: secrets.hashpass.tech
+    inference_infisical_transport: tailscale
     inference_infisical_tailnet_ip: ""
+    inference_infisical_vrack_ip: ""
+    inference_infisical_vrack_interface: ""
+    inference_infisical_route_ip: "{{ inference_infisical_tailnet_ip if inference_infisical_transport == 'tailscale' else inference_infisical_vrack_ip }}"
   tasks:
     - name: Require Debian 12
       ansible.builtin.assert:
@@ -64,18 +68,45 @@
           - inference_data_device.stdout | trim != inference_root_device.stdout | trim
         fail_msg: Docker data must stay on the dedicated inference volume.
 
-    - name: Require the Infisical address to be a Tailscale IPv4 address
+    - name: Require a supported private Infisical transport
+      ansible.builtin.assert:
+        that:
+          - inference_infisical_transport in ["tailscale", "ovh-vrack"]
+          - inference_infisical_route_ip | length > 0
+          - inference_infisical_transport != "ovh-vrack" or inference_infisical_vrack_interface | length > 0
+          - inference_infisical_transport != "ovh-vrack" or inference_infisical_vrack_interface is match("^[A-Za-z0-9_.:-]{1,15}$")
+        fail_msg: Select tailscale with its tailnet IP, or ovh-vrack with its private IP.
+
+    - name: Validate the selected private Infisical address
       ansible.builtin.command:
         argv:
           - python3
           - -c
           - >-
             import ipaddress, sys;
-            address = ipaddress.ip_address(sys.argv[1]);
-            assert address.version == 4 and address in ipaddress.ip_network('100.64.0.0/10')
-          - "{{ inference_infisical_tailnet_ip }}"
+            transport, raw = sys.argv[1:];
+            address = ipaddress.ip_address(raw);
+            rfc1918 = [ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')];
+            assert address.version == 4;
+            assert (address in ipaddress.ip_network('100.64.0.0/10')) if transport == 'tailscale' else (transport == 'ovh-vrack' and any(address in network for network in rfc1918))
+          - "{{ inference_infisical_transport }}"
+          - "{{ inference_infisical_route_ip }}"
       changed_when: false
       no_log: true
+
+    - name: Verify the OVH private route uses the configured vRack interface
+      ansible.builtin.command:
+        argv:
+          - ip
+          - -4
+          - route
+          - get
+          - "{{ inference_infisical_vrack_ip }}"
+      register: inference_vrack_route
+      changed_when: false
+      failed_when: "(' dev ' ~ inference_infisical_vrack_interface ~ ' ') not in (' ' ~ inference_vrack_route.stdout ~ ' ')"
+      no_log: true
+      when: inference_infisical_transport == "ovh-vrack"
 
     - name: Require the dedicated GitHub runner account
       ansible.builtin.command:
@@ -301,6 +332,7 @@
         owner: root
         group: root
         mode: "0755"
+      when: inference_infisical_transport == "tailscale"
 
     - name: Keep transient Tailscale identity state in memory
       ansible.builtin.copy:
@@ -313,12 +345,20 @@
           ExecStart=
           ExecStart=/usr/sbin/tailscaled --state=mem: --socket=/run/tailscale/tailscaled.sock --port=${PORT} $FLAGS
       notify: Restart Tailscale with memory-only state
+      when: inference_infisical_transport == "tailscale"
+
+    - name: Stop and disable Tailscale when OVH vRack is selected
+      ansible.builtin.systemd:
+        name: tailscaled
+        enabled: false
+        state: stopped
+      when: inference_infisical_transport == "ovh-vrack"
 
     - name: Configure the private Infisical hostname route
       ansible.builtin.lineinfile:
         path: /etc/hosts
         regexp: '^.*\s+{{ inference_infisical_hostname | regex_escape }}(?:\s+#.*)?$'
-        line: "{{ inference_infisical_tailnet_ip }} {{ inference_infisical_hostname }} # hashpass-inference-ci"
+        line: "{{ inference_infisical_route_ip }} {{ inference_infisical_hostname }} # hashpass-inference-ci"
         owner: root
         group: root
         mode: "0644"
@@ -335,6 +375,7 @@
         name: tailscaled
         enabled: true
         state: started
+      when: inference_infisical_transport == "tailscale"
 
     - name: Allow only the dedicated runner account to control the Tailscale daemon
       ansible.builtin.command:
@@ -343,6 +384,7 @@
           - set
           - "--operator={{ inference_runner_user }}"
       changed_when: false
+      when: inference_infisical_transport == "tailscale"
 
     - name: Ensure containerd is enabled and running after its storage root is set
       ansible.builtin.systemd:
@@ -367,6 +409,7 @@
       register: inference_tailscale_exec_start
       changed_when: false
       failed_when: "'--state=mem:' not in inference_tailscale_exec_start.stdout"
+      when: inference_infisical_transport == "tailscale"
 
     - name: Verify Docker uses the encrypted data volume
       ansible.builtin.command:
@@ -392,7 +435,7 @@
       ansible.builtin.command: docker compose version
       changed_when: false
 
-    - name: Verify the private Infisical hostname resolves to its Tailscale address
+    - name: Verify the private Infisical hostname resolves to the selected transport address
       ansible.builtin.command:
         argv:
           - getent
@@ -400,7 +443,7 @@
           - "{{ inference_infisical_hostname }}"
       register: inference_infisical_resolution
       changed_when: false
-      failed_when: inference_infisical_tailnet_ip not in inference_infisical_resolution.stdout
+      failed_when: inference_infisical_route_ip not in inference_infisical_resolution.stdout
       no_log: true
 
   handlers:

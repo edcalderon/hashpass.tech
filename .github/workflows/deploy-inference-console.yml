@@ -91,7 +91,10 @@ jobs:
       INFISICAL_CONSOLE_SECRET_PATH: ${{ vars.INFISICAL_CONSOLE_SECRET_PATH }}
       INFISICAL_BIFROST_SECRET_PATH: ${{ vars.INFISICAL_BIFROST_SECRET_PATH }}
       INFISICAL_HOSTNAME: ${{ vars.INFISICAL_HOSTNAME }}
+      INFISICAL_TRANSPORT: ${{ vars.INFISICAL_TRANSPORT || 'tailscale' }}
       INFISICAL_TAILNET_IP: ${{ secrets.INFISICAL_TAILNET_IP }}
+      INFISICAL_VRACK_IP: ${{ vars.INFISICAL_VRACK_IP }}
+      INFISICAL_VRACK_INTERFACE: ${{ vars.INFISICAL_VRACK_INTERFACE }}
       INFERENCE_RUNTIME_ROOT: ${{ vars.INFERENCE_RUNTIME_ROOT }}
       TAILSCALE_AUTH_TAG: ${{ vars.TAILSCALE_AUTH_TAG }}
       TAILSCALE_OAUTH_CLIENT_ID: ${{ vars.TAILSCALE_OAUTH_CLIENT_ID }}
@@ -110,9 +113,7 @@ jobs:
           for name in \
             INFISICAL_PROJECT_SLUG INFISICAL_IDENTITY_ID INFISICAL_ENV_SLUG \
             INFISICAL_OIDC_AUDIENCE INFISICAL_CONSOLE_SECRET_PATH \
-            INFISICAL_BIFROST_SECRET_PATH INFISICAL_HOSTNAME INFISICAL_TAILNET_IP \
-            INFERENCE_RUNTIME_ROOT TAILSCALE_AUTH_TAG TAILSCALE_OAUTH_CLIENT_ID \
-            TAILSCALE_OIDC_AUDIENCE; do
+            INFISICAL_BIFROST_SECRET_PATH INFISICAL_HOSTNAME INFERENCE_RUNTIME_ROOT; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error title=Deployment configuration is incomplete::$name is not configured in the protected inference-production environment."
               exit 1
@@ -126,21 +127,55 @@ jobs:
           [[ "$INFISICAL_BIFROST_SECRET_PATH" == /* && "$INFISICAL_BIFROST_SECRET_PATH" != *..* ]]
           [[ "$INFISICAL_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]
           [[ "$INFISICAL_HOSTNAME" != *..* ]]
-          [[ "$TAILSCALE_AUTH_TAG" =~ ^tag:[a-z0-9-]+$ ]]
-          if [[ "$TAILSCALE_OIDC_AUDIENCE" != "api.tailscale.com/${TAILSCALE_OAUTH_CLIENT_ID}" ]]; then
-            echo "::error title=Tailscale OIDC settings do not match::TAILSCALE_OIDC_AUDIENCE must use the audience generated for TAILSCALE_OAUTH_CLIENT_ID."
+          [[ "$INFERENCE_RUNTIME_ROOT" == /* && "$INFERENCE_RUNTIME_ROOT" != / ]]
+          transport="${INFISICAL_TRANSPORT:-tailscale}"
+          if [[ "$transport" != tailscale && "$transport" != ovh-vrack ]]; then
+            echo "::error title=Unsupported Infisical transport::INFISICAL_TRANSPORT must be tailscale or ovh-vrack."
             exit 1
           fi
-          [[ "$INFERENCE_RUNTIME_ROOT" == /* && "$INFERENCE_RUNTIME_ROOT" != / ]]
-          python3 - "$INFISICAL_TAILNET_IP" <<'PY'
+          if [[ "$transport" == tailscale ]]; then
+            for name in INFISICAL_TAILNET_IP TAILSCALE_AUTH_TAG TAILSCALE_OAUTH_CLIENT_ID TAILSCALE_OIDC_AUDIENCE; do
+              if [[ -z "${!name:-}" ]]; then
+                echo "::error title=Deployment configuration is incomplete::$name is required when INFISICAL_TRANSPORT=tailscale."
+                exit 1
+              fi
+            done
+            [[ "$TAILSCALE_AUTH_TAG" =~ ^tag:[a-z0-9-]+$ ]]
+            if [[ "$TAILSCALE_OIDC_AUDIENCE" != "api.tailscale.com/${TAILSCALE_OAUTH_CLIENT_ID}" ]]; then
+              echo "::error title=Tailscale OIDC settings do not match::TAILSCALE_OIDC_AUDIENCE must use the audience generated for TAILSCALE_OAUTH_CLIENT_ID."
+              exit 1
+            fi
+            route_ip="$INFISICAL_TAILNET_IP"
+          else
+            if [[ -z "${INFISICAL_VRACK_IP:-}" || -z "${INFISICAL_VRACK_INTERFACE:-}" ]]; then
+              echo "::error title=Deployment configuration is incomplete::INFISICAL_VRACK_IP and INFISICAL_VRACK_INTERFACE are required when INFISICAL_TRANSPORT=ovh-vrack."
+              exit 1
+            fi
+            [[ "$INFISICAL_VRACK_INTERFACE" =~ ^[A-Za-z0-9_.:-]{1,15}$ ]]
+            route_ip="$INFISICAL_VRACK_IP"
+          fi
+          python3 - "$transport" "$route_ip" <<'PY'
           import ipaddress
           import sys
-          address = ipaddress.ip_address(sys.argv[1])
-          if address not in ipaddress.ip_network("100.64.0.0/10"):
+          transport, raw_address = sys.argv[1:]
+          address = ipaddress.ip_address(raw_address)
+          if address.version != 4:
+              raise SystemExit("configured Infisical address must be IPv4")
+          if transport == "tailscale" and address not in ipaddress.ip_network("100.64.0.0/10"):
               raise SystemExit("configured Infisical address is outside the Tailscale IPv4 range")
+          rfc1918 = (
+              ipaddress.ip_network("10.0.0.0/8"),
+              ipaddress.ip_network("172.16.0.0/12"),
+              ipaddress.ip_network("192.168.0.0/16"),
+          )
+          if transport == "ovh-vrack" and not any(address in network for network in rfc1918):
+              raise SystemExit("configured Infisical address must be a private IPv4 address")
           PY
+          echo "INFISICAL_TRANSPORT=$transport" >> "$GITHUB_ENV"
+          echo "INFISICAL_ROUTE_IP=$route_ip" >> "$GITHUB_ENV"
 
       - name: Connect to the private Infisical tailnet
+        if: env.INFISICAL_TRANSPORT == 'tailscale'
         run: python3 apps/inference-console/scripts/tailscale-oidc.py connect
 
       - name: Validate Infisical identifiers and encrypted runtime mount
@@ -167,14 +202,48 @@ jobs:
           rm -f "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
             "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env"
 
-      - name: Verify private Infisical HTTPS and TLS
+      - name: Validate the private Infisical route and prepare encrypted secret output
         shell: bash
         run: |
           set -euo pipefail
+          mapfile -t resolved_ips < <(getent ahostsv4 "$INFISICAL_HOSTNAME" | awk '{print $1}' | sort -u)
+          if [[ "${#resolved_ips[@]}" != 1 || "${resolved_ips[0]}" != "$INFISICAL_ROUTE_IP" ]]; then
+            echo "::error title=Infisical route does not match the selected transport::The hostname must resolve only to the configured private address."
+            exit 1
+          fi
+          if [[ "$INFISICAL_TRANSPORT" == ovh-vrack ]]; then
+            route="$(ip -4 route get "$INFISICAL_VRACK_IP")"
+            route_device="$(awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}' <<< "$route")"
+            if [[ "$route_device" != "$INFISICAL_VRACK_INTERFACE" ]]; then
+              echo "::error title=OVH private route is unavailable::The Infisical route does not use the configured vRack interface."
+              exit 1
+            fi
+          else
+            route="$(ip -4 route get "$INFISICAL_TAILNET_IP")"
+            route_device="$(awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}' <<< "$route")"
+            if [[ "$route_device" != tailscale0 ]]; then
+              echo "::error title=Tailscale private route is unavailable::The Infisical route does not use tailscale0."
+              exit 1
+            fi
+          fi
           status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-            --resolve "${INFISICAL_HOSTNAME}:443:${INFISICAL_TAILNET_IP}" \
+            --resolve "${INFISICAL_HOSTNAME}:443:${INFISICAL_ROUTE_IP}" \
             "https://${INFISICAL_HOSTNAME}/api/status")"
           test "$status" = 200
+          case "$GITHUB_WORKSPACE/" in
+            "$INFERENCE_RUNTIME_ROOT/"*) ;;
+            *)
+              echo "::error title=Runner workspace is outside encrypted storage::Secret export cannot proceed outside the dedicated runtime volume."
+              exit 1
+              ;;
+          esac
+          secret_output_link="$GITHUB_WORKSPACE/.infisical-secret-output-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [[ -e "$secret_output_link" || -L "$secret_output_link" ]]; then
+            echo "::error title=Secret output path already exists::The temporary secret output link is not safe to replace."
+            exit 1
+          fi
+          ln -s "$INFERENCE_RUNTIME_ROOT/.ci-secrets" "$secret_output_link"
+          echo "INFISICAL_SECRET_OUTPUT_LINK=$secret_output_link" >> "$GITHUB_ENV"
 
       - name: Retrieve console runtime secrets from Infisical with GitHub OIDC
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
@@ -189,7 +258,7 @@ jobs:
           include-imports: false
           recursive: false
           export-type: file
-          file-output-path: ${{ env.INFERENCE_RUNTIME_ROOT }}/.ci-secrets/inference-console.env
+          file-output-path: /.infisical-secret-output-${{ github.run_id }}-${{ github.run_attempt }}/inference-console.env
 
       - name: Retrieve Bifrost runtime secrets from Infisical with GitHub OIDC
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
@@ -204,7 +273,7 @@ jobs:
           include-imports: false
           recursive: false
           export-type: file
-          file-output-path: ${{ env.INFERENCE_RUNTIME_ROOT }}/.ci-secrets/bifrost.env
+          file-output-path: /.infisical-secret-output-${{ github.run_id }}-${{ github.run_attempt }}/bifrost.env
 
       - name: Validate required runtime settings without printing values
         shell: bash
@@ -322,7 +391,14 @@ jobs:
               "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
               "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env"
           fi
-          python3 apps/inference-console/scripts/tailscale-oidc.py logout
+          if [[ -n "${INFISICAL_SECRET_OUTPUT_LINK:-}" && -L "$INFISICAL_SECRET_OUTPUT_LINK" ]]; then
+            if [[ "$(readlink "$INFISICAL_SECRET_OUTPUT_LINK")" == "$INFERENCE_RUNTIME_ROOT/.ci-secrets" ]]; then
+              rm -f "$INFISICAL_SECRET_OUTPUT_LINK"
+            fi
+          fi
+          if [[ "${INFISICAL_TRANSPORT:-}" == tailscale ]]; then
+            python3 apps/inference-console/scripts/tailscale-oidc.py logout
+          fi
 
       - name: Log out of GitHub Container Registry
         if: always()

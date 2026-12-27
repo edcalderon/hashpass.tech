@@ -83,6 +83,25 @@ logs. Configure these protected environment variables:
 Configure `INFISICAL_TAILNET_IP` as a protected environment secret. Configure
 `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OIDC_AUDIENCE` as protected
 environment variables; Tailscale documents both as non-sensitive identifiers.
+The workflow defaults to `INFISICAL_TRANSPORT=tailscale`. Its alternate
+`ovh-vrack` mode is implemented but must stay disabled until both VMs are
+attached to the same OVH private network, the private Infisical address and
+return route are verified, and TCP/443 is restricted to the inference runner.
+For that mode set `INFISICAL_TRANSPORT=ovh-vrack`,
+`INFISICAL_VRACK_IP=<private IPv4>`, and
+`INFISICAL_VRACK_INTERFACE=<private interface name>` in the protected
+deployment environment.
+The deploy job confirms the Infisical hostname resolves only to that address,
+checks that the kernel route uses the named private interface, and still
+validates HTTPS using the normal hostname and certificate. It never falls back
+to public DNS.
+To switch the host route, apply the Ansible overlay with
+`inference_infisical_transport=ovh-vrack`,
+`inference_infisical_vrack_ip=<private IPv4>`, and
+`inference_infisical_vrack_interface=<private interface name>`; switch both
+the playbook and the GitHub environment together. To roll back, restore
+`tailscale` and the tailnet IP in both places. The detailed comparison and prerequisites are in
+[the private deployment security report](docs/private-deployment-security.md).
 Keep the console and Bifrost administration surfaces private. Access the
 console only through an approved private tunnel while the public DNS, TLS,
 host recovery, and
@@ -128,6 +147,29 @@ See Infisical's [GitHub Actions OIDC setup guide](https://infisical.com/blog/git
 for the machine identity flow. The repo's deployment workflow additionally
 checks the encrypted runtime mount, secret paths, and required secret names
 without printing secret values.
+
+### Programmatic Infisical administration
+
+Do not promote the GitHub deployment identity: it remains project Viewer and
+OIDC-only so CI can read runtime values but cannot change secrets or access
+control. For deliberate local API administration, create a separate project
+machine identity named `inference-console-infisical-maintainer`, assign the
+least-privilege project role that can edit secrets (Member on this isolated
+project), and enable Universal Auth with a short-lived client secret. Store
+that one-time secret in the workstation keyring; never in `.env`, repository
+files, workflow variables, or terminal history. Keep its access limited to
+this project and delete/revoke it after the setup window. Use the existing
+human admin UI for machine-identity/project-role administration if the
+Infisical plan or role permissions do not allow the scoped machine identity to
+create folders. This identity is not a global organization admin.
+
+The local `.env` admin token currently fails signature verification on the
+live self-hosted Infisical instance, so it cannot be used for API changes.
+Do not work around that by trying the human admin password against guessed
+endpoints. Once a valid project-scoped machine identity is available, the API
+can create folders and write individual secrets over the private HTTPS
+endpoint; the automation should print only status and secret names, never
+values. The `inference-console-github-actions` identity stays read-only.
 
 ### Troubleshooting the Tailscale OIDC connection
 
