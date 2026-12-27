@@ -1,10 +1,12 @@
 {
   "groups": {
-    "group:infisical-operators": ["edcalderon@github"]
+    "group:infisical-operators": ["edcalderon@github"],
+    "group:inference-console-admins": ["edcalderon@github"]
   },
   "tagOwners": {
     "tag:infisical": ["group:infisical-operators"],
-    "tag:infisical-ci": ["group:infisical-operators"]
+    "tag:infisical-ci": ["group:infisical-operators"],
+    "tag:inference-console-serve": ["group:infisical-operators"]
   },
   "grants": [
     {
@@ -21,6 +23,11 @@
       "src": ["tag:infisical-ci"],
       "dst": ["tag:infisical"],
       "ip": ["tcp:443"]
+    },
+    {
+      "src": ["group:inference-console-admins"],
+      "dst": ["tag:inference-console-serve"],
+      "ip": ["tcp:443"]
     }
   ],
   "tests": [
@@ -33,6 +40,15 @@
       "src": "tag:infisical-ci",
       "accept": ["tag:infisical:443"],
       "deny": ["tag:infisical:22", "tag:infisical:80"]
+    },
+    {
+      "src": "edcalderon@github",
+      "accept": ["tag:inference-console-serve:443"],
+      "deny": ["tag:inference-console-serve:22", "tag:inference-console-serve:80"]
+    },
+    {
+      "src": "tag:infisical-ci",
+      "deny": ["tag:inference-console-serve:22", "tag:inference-console-serve:80", "tag:inference-console-serve:443"]
     }
   ]
 }

@@ -112,6 +112,26 @@ Keep the host's memory-only Tailscale daemon dedicated to CI. The serving
 identity must have separate persistent state on the encrypted runtime volume;
 the route and restart behavior are specified in the private deployment
 security report.
+The installer creates `hashpass-inference-console-ingress`, an internal
+network shared only by the console and the separate Serve sidecar; the app
+Compose file reuses it as an external network. Tailscale Serve accepts a
+loopback proxy target, so the browser path is Serve → `127.0.0.1:18080` → a
+small TCP relay → the console's fixed address on that isolated network. The
+Serve node never joins the Bifrost network, and the console's host binding
+remains loopback-only. Install the
+operator-only sidecar manifest with
+`ops/self-hosted/inference-relay/install-private-serve-manifest.sh`; it does
+not start a container or enroll a node. The installed `bootstrap.sh` helper
+prompts for a one-use tagged auth key without echo, holds it in a root-only
+temporary file under `/run`, waits for Tailscale and Serve configuration, then
+recreates the container without the file so the consumed key is removed from
+container metadata. The Serve sidecar has no host ports and no host network
+mode; the loopback relay connects to the console over the internal Docker
+network, avoiding the Infisical edge's existing host TCP/443 listener. Apply
+the matching tag, group, and TCP/443 grant from
+`packages/infra/infisical/tailscale/policy.hujson` through the reviewed tailnet
+policy before enrollment. Keep the exact HTTPS origin unset until the node,
+certificate, QR login, and off-tailnet denial are verified.
 Keep public DNS, Funnel, and app ingress closed. A private Serve route does
 not satisfy the host-recovery, public DNS, TLS, or trusted edge rate-limit
 gates for later public exposure in issue
@@ -174,13 +194,21 @@ human admin UI for machine-identity/project-role administration if the
 Infisical plan or role permissions do not allow the scoped machine identity to
 create folders. This identity is not a global organization admin.
 
-The local `.env` admin token currently fails signature verification on the
-live self-hosted Infisical instance, so it cannot be used for API changes.
-Do not work around that by trying the human admin password against guessed
-endpoints. Once a valid project-scoped machine identity is available, the API
-can create folders and write individual secrets over the private HTTPS
-endpoint; the automation should print only status and secret names, never
-values. The `inference-console-github-actions` identity stays read-only.
+The old user token in local configuration still fails signature verification
+on this instance. A separate organization-level Universal Auth machine
+identity named `admin` now logs in successfully and has the organization
+`admin` role. Keep its identity UUID (`INFISCAL_MACHINE_ADMIN_ID`) separate
+from its Universal Auth Client ID and client secret
+(`INFISCAL_MACHINE_ADMIN_CLIENT_ID` and
+`INFISCAL_MACHINE_ADMIN_CLIENT_SECRET`). The identity currently has no
+Secrets Management product access: a read-only lookup of
+`hashpass-inference-console-pv3t` returns HTTP 403. Add the identity to the
+Secrets Management product before using it for project administration. Use
+the product-level Admin role for this one-time global setup identity, then
+recheck the project lookup before changing project configuration. Use that
+broad identity only for bootstrap administration; keep the
+`inference-console-github-actions` identity OIDC-only and read-only. Never
+print client secrets, tokens, or secret values.
 
 ### Troubleshooting the Tailscale OIDC connection
 

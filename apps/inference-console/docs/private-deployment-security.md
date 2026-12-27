@@ -40,19 +40,25 @@ public access or change the provider-subscription restrictions in issue #668.
   the approved one-time operator setting before a later retry if logout has
   reset it. A persistent passwordless-sudo workaround remains rejected; the
   deployment does not grant the runner durable root access.
-- The `.env` Infisical admin token failed signature verification against the
-  live self-hosted instance, indicating it was issued by another instance.
-  The browser's human admin session is not exposed to this process. No
-  programmatic Infisical admin connection is currently available.
+- The previous `.env` user token still fails signature verification against
+  the live self-hosted instance. The new organization-level Universal Auth
+  machine identity now logs in successfully; a read-only membership lookup
+  confirms its `admin` organization role. Its Products section is empty, and
+  a project-slug lookup for `hashpass-inference-console-pv3t` returns HTTP 403.
+  Add the identity to the Secrets Management product before project-level API
+  administration. No project or secret mutation has been made with this
+  identity. Keep the human browser session and all credential values out of
+  this process's output and tracked files.
 
 ## Browser access route (separate from CI secret transport)
 
 The first private browser route should use Tailscale Serve, subject to the
-stable-node gate below. Serve can proxy the loopback-only console port to a
-MagicDNS HTTPS name that is reachable inside the tailnet, and tailnet access
-rules also apply to the served port. HTTPS certificates and MagicDNS must be
-enabled. Do not use Tailscale Funnel. Keep the Compose binding on
-`127.0.0.1:13001` and serve that local port only.
+stable-node gate below. Serve proxies the console through a dedicated internal
+Docker network to a MagicDNS HTTPS name reachable inside the tailnet, and
+tailnet access rules also apply to the served port. HTTPS certificates and
+MagicDNS must be enabled. Do not use Tailscale Funnel. Keep the existing
+`127.0.0.1:13001` binding for local diagnostics; Serve does not use the host
+binding.
 
 The current CI identity cannot provide this stable route. The deployment
 helper gives it a unique `hashpass-inference-ci-<run>-<attempt>` hostname,
@@ -70,13 +76,33 @@ replacement for this verification.
 
 The OVH host's current system Tailscale daemon uses `--state=mem:` for the
 ephemeral CI identity. Keep that daemon and its logout behavior unchanged.
-The recommended browser route is a separate `tailscale/tailscale` userspace
-container with its own stable node identity and Serve configuration. Run it
-with host networking so its Serve proxy can reach `127.0.0.1:13001`; publish no
-Docker host ports, use no Funnel, and verify from the host that no wildcard
-listener exposes the console. Validate this topology on the VM before making
-it an automatic deployment dependency because it combines host networking and
-a second Tailscale client on one machine.
+The browser route uses a separate Tailscale sidecar container with a stable
+node identity. The sidecar has no host networking or published host ports. It
+shares a dedicated internal Docker network only with the console and a
+separate egress network for Tailscale control and relay traffic. Tailscale
+Serve proxies only to `http://127.0.0.1:18080`, which is supported by Serve.
+A small TCP relay shares the Serve container's network namespace and forwards
+that loopback connection to the console's fixed address on the isolated
+network. This avoids Docker DNS assumptions in the shared namespace, keeps
+the sidecar off the Bifrost management network, and avoids conflicting with
+the Infisical edge, which already owns the host's TCP/443 listener.
+
+The operator manifest is
+`ops/self-hosted/inference-relay/inference-console-serve.compose.yaml`; its
+Serve configuration is
+`ops/self-hosted/inference-relay/tailscale-serve/serve.json`. The normal
+inference-console deploy workflow does not start or re-enroll this service.
+The installer creates the internal bridge network
+`hashpass-inference-console-ingress`; the app Compose file treats it as
+external so the operator can start the stable sidecar before the console is
+deployed. Only the console and Serve sidecar join it. The console and Serve
+sidecar receive reserved static addresses, and the relay connects to the
+console address without service discovery. The relay shares the Serve
+sidecar's network namespace but has no capabilities and listens only on
+loopback. The sidecar also joins its own egress network. It uses kernel
+networking inside its own container
+namespace with `/dev/net/tun` and `NET_ADMIN`; it does not share the host's
+network namespace or the host Tailscale daemon.
 
 Store the serving node's `TS_STATE_DIR` under
 `$INFERENCE_RUNTIME_ROOT/tailscale-serve/state` on the already encrypted data
@@ -84,19 +110,23 @@ volume and set `TS_AUTH_ONCE=true`. This keeps the serving identity across
 container restarts without changing the CI daemon's memory-only identity. The
 state directory contains node credentials: restrict it to root, exclude it
 from GitHub artifacts and ordinary backups, and treat loss or compromise as a
-node re-enrollment event. Bootstrap once with a short-lived, one-use,
-non-ephemeral auth key restricted to `tag:inference-console-serve`; supply it
-through a root-owned mode-0600 temporary file and remove the file after the
-container joins. Do not keep the bootstrap key in the Compose file or GitHub
-environment.
+node re-enrollment event. Bootstrap once with a one-use, non-ephemeral auth
+key restricted to `tag:inference-console-serve` using the installed
+`$INFERENCE_RUNTIME_ROOT/tailscale-serve/bootstrap.sh` helper. It prompts
+without echo, creates a root-owned mode-0600 temporary environment file under
+`/run`, verifies authentication and applied Serve config without printing
+status payloads, then recreates the container without that file. Keep the
+persistent state directory; do not put the bootstrap key in Compose, the
+process environment, the repository, or GitHub environment.
 
 In Tailscale policy, make the serve tag owner-admin-only and grant only the
 internal inference-admin group TCP/443 access to that tag. Tailscale grants
 are additive, so inspect existing broad grants before calling access
 restricted. Explicitly set the node-key expiry policy; tagged devices default
 to having key expiry disabled. Document and rehearse reauthorization and
-revocation before the route is enabled. The container's `TS_SERVE_CONFIG`
-should serve HTTPS on 443 and proxy only to `http://127.0.0.1:13001`. Confirm
+revocation before the route is enabled. The sidecar's `TS_SERVE_CONFIG` serves
+HTTPS on 443, explicitly disables Funnel, and proxies only to
+`http://127.0.0.1:18080`. Confirm
 MagicDNS, HTTPS certificates, the resulting exact MagicDNS FQDN, and the
 `tailscale serve status` output before setting the relying-party origin.
 

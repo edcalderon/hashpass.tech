@@ -1,0 +1,53 @@
+services:
+  inference-console-serve:
+    image: ghcr.io/tailscale/tailscale:v1.106.6@sha256:320b8f8a9adcec597b44350b2e7eac78a7d0736b58853c49b9ec1d0da2c4a68b
+    platform: linux/amd64
+    container_name: hashpass-inference-console-serve
+    hostname: ${INFERENCE_CONSOLE_SERVE_HOSTNAME:-hashpass-inference-console-serve}
+    restart: unless-stopped
+    init: true
+    environment:
+      TS_ACCEPT_DNS: "false"
+      TS_AUTHKEY: ${TAILSCALE_SERVE_BOOTSTRAP_KEY:-}
+      TS_AUTH_ONCE: "true"
+      TS_EXTRA_ARGS: --advertise-tags=tag:inference-console-serve
+      TS_HOSTNAME: ${INFERENCE_CONSOLE_SERVE_HOSTNAME:-hashpass-inference-console-serve}
+      TS_SERVE_CONFIG: /etc/tailscale/serve/serve.json
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - type: bind
+        source: ./state
+        target: /var/lib/tailscale
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./config
+        target: /etc/tailscale/serve
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      console-ingress:
+        ipv4_address: ${INFERENCE_CONSOLE_INGRESS_SERVE_IP:?Set the private Serve-node address from ingress.env}
+      serve-egress: {}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+networks:
+  console-ingress:
+    external: true
+    name: hashpass-inference-console-ingress
+  serve-egress:
+    name: hashpass-inference-console-serve-egress
