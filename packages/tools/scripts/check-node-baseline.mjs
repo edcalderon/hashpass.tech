@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -15,11 +15,16 @@ if (json('packages/infra/lambda/package.json').engines?.node !== '24.x') failure
 for (const [profile, config] of Object.entries(json('apps/mobile-app/eas.json').build)) {
   if (config.node !== expected) failures.push(`EAS profile ${profile} differs from .nvmrc`);
 }
-for (const file of readdirSync(path.join(root, '.github/workflows')).filter(file => /\.ya?ml$/.test(file))) {
-  const source = read(`.github/workflows/${file}`);
-  const setups = source.match(/uses:\s*actions\/setup-node@[^\n]+/g) ?? [];
-  const pins = source.match(/node-version-file:\s*['"]?\.nvmrc['"]?\s*$/gm) ?? [];
-  if (setups.length !== pins.length || /\bnode-version:/.test(source)) failures.push(`${file} must select Node through .nvmrc`);
+const workflowsDir = path.join(root, '.github/workflows');
+if (existsSync(workflowsDir)) {
+  for (const file of readdirSync(workflowsDir).filter(file => /\.ya?ml$/.test(file))) {
+    const source = read(`.github/workflows/${file}`);
+    const setups = source.match(/uses:\s*actions\/setup-node@[^\n]+/g) ?? [];
+    const pins = source.match(/node-version-file:\s*['"]?\.nvmrc['"]?\s*$/gm) ?? [];
+    if (setups.length !== pins.length || /\bnode-version:/.test(source)) failures.push(`${file} must select Node through .nvmrc`);
+  }
+} else {
+  console.log('GitHub workflow Node pins are not checked because workflow files are absent from this build context.');
 }
 for (const module of ['aws_pipeline_ec2_worker', 'aws_github_actions_runner']) {
   const file = module === 'aws_pipeline_ec2_worker' ? 'build-worker-user-data.sh.tftpl' : 'runner-user-data.sh.tftpl';
