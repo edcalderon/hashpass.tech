@@ -86,7 +86,8 @@ import os
 target = ipaddress.ip_network("172.29.255.0/29")
 occupied = []
 for network in json.loads(os.environ["EXISTING_NETWORKS_JSON"]):
-    for item in network.get("IPAM", {}).get("Config", []):
+    ipam = network.get("IPAM") or {}
+    for item in (ipam.get("Config") or []):
         value = item.get("Subnet")
         if value:
             occupied.append((f"Docker network {network.get('Name', 'unknown')}", ipaddress.ip_network(value, strict=False)))

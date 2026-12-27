@@ -196,19 +196,26 @@ create folders. This identity is not a global organization admin.
 
 The old user token in local configuration still fails signature verification
 on this instance. A separate organization-level Universal Auth machine
-identity named `admin` now logs in successfully and has the organization
-`admin` role. Keep its identity UUID (`INFISCAL_MACHINE_ADMIN_ID`) separate
-from its Universal Auth Client ID and client secret
+identity named `admin` logs in successfully and has the organization `admin`
+role. Keep its identity UUID (`INFISCAL_MACHINE_ADMIN_ID`) separate from its
+Universal Auth Client ID and client secret
 (`INFISCAL_MACHINE_ADMIN_CLIENT_ID` and
-`INFISCAL_MACHINE_ADMIN_CLIENT_SECRET`). The identity currently has no
-Secrets Management product access: a read-only lookup of
-`hashpass-inference-console-pv3t` returns HTTP 403. Add the identity to the
-Secrets Management product before using it for project administration. Use
-the product-level Admin role for this one-time global setup identity, then
-recheck the project lookup before changing project configuration. Use that
-broad identity only for bootstrap administration; keep the
-`inference-console-github-actions` identity OIDC-only and read-only. Never
-print client secrets, tokens, or secret values.
+`INFISCAL_MACHINE_ADMIN_CLIENT_SECRET`). The identity now has the
+Secrets Management product **Member** role. Read-only lookups of
+`hashpass-inference-console-pv3t` and its machine-identity memberships return
+HTTP 200. Its write permissions have not been verified. Keep the global
+identity limited to one-time bootstrap work; remove unrelated product grants
+if they were added only for this setup. Keep the
+`inference-console-github-actions` identity OIDC-only and project Viewer.
+
+The `inference-production` GitHub environment is configured for project
+`hashpass-inference-console-pv3t`, environment `prod`, the `/inference-console`
+and `/bifrost` paths, and the `inference-console-v*` tag policy. The latest
+tag deployment retrieved both secret files, then stopped at the required
+settings check because `INFERENCE_CONSOLE_ORIGIN` is missing. Keep that value
+unset until the stable private Serve hostname, certificate, QR sign-in, and
+off-tailnet denial are verified. Do not work around this check with a
+placeholder origin. Never print client secrets, tokens, or secret values.
 
 ### Troubleshooting the Tailscale OIDC connection
 
