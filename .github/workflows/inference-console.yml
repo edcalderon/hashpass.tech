@@ -7,6 +7,7 @@ on:
       - "apps/inference-console/**"
       - "packages/sdk/**"
       - "packages/ui/**"
+      - "ops/self-hosted/inference-relay/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -17,6 +18,7 @@ on:
       - "apps/inference-console/**"
       - "packages/sdk/**"
       - "packages/ui/**"
+      - "ops/self-hosted/inference-relay/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -58,3 +60,63 @@ jobs:
 
       - name: Build the inference console
         run: pnpm --filter @hashpass/inference-console build
+
+  relay-compose-smoke:
+    if: github.repository == 'hashpass-tech/hashpass.tech'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Generate ephemeral Bifrost credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          env_file="$RUNNER_TEMP/bifrost-smoke.env"
+          printf '%s=%s\n' BIFROST_ADMIN_USERNAME inference-ci@example.invalid > "$env_file"
+          printf '%s=%s\n' BIFROST_ADMIN_PASSWORD "$(openssl rand -hex 32)" >> "$env_file"
+          printf '%s=%s\n' BIFROST_ENCRYPTION_KEY "$(openssl rand -hex 32)" >> "$env_file"
+          printf '%s=%s\n' VALKEY_PASSWORD "$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Start the relay Compose stack
+        env:
+          BIFROST_ENV_FILE: ${{ runner.temp }}/bifrost-smoke.env
+          BIFROST_CONFIG_FILE: ${{ github.workspace }}/ops/self-hosted/inference-relay/config.example.json
+          BIFROST_LOOPBACK_PORT: "18080"
+        run: >-
+          docker compose
+          --env-file /dev/null
+          --project-name hashpass-inference-relay-smoke
+          --file ops/self-hosted/inference-relay/compose.yaml
+          up -d
+
+      - name: Verify Nginx reaches Bifrost over the private backend network
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..90}; do
+            if curl --fail --silent --show-error --max-time 3 \
+              http://127.0.0.1:18080/health >/dev/null 2>&1; then
+              echo "Nginx loopback health proxy reached Bifrost."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Nginx did not reach Bifrost through the private backend network." >&2
+          exit 1
+
+      - name: Remove the ephemeral relay stack
+        if: always()
+        env:
+          BIFROST_ENV_FILE: ${{ runner.temp }}/bifrost-smoke.env
+          BIFROST_CONFIG_FILE: ${{ github.workspace }}/ops/self-hosted/inference-relay/config.example.json
+          BIFROST_LOOPBACK_PORT: "18080"
+        run: |
+          docker compose \
+            --env-file /dev/null \
+            --project-name hashpass-inference-relay-smoke \
+            --file ops/self-hosted/inference-relay/compose.yaml \
+            down --remove-orphans --volumes || true
+          rm -f "$RUNNER_TEMP/bifrost-smoke.env"
