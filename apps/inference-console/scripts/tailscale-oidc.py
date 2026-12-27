@@ -8,7 +8,12 @@ import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        return None
 
 
 def run_tailscale(arguments, timeout):
@@ -46,9 +51,13 @@ def request_id_token():
     request_token = required_environment("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
     audience = required_environment("TAILSCALE_OIDC_AUDIENCE")
     parsed = urlsplit(request_url)
+    hostname = parsed.hostname or ""
+    is_github_oidc_host = hostname == "actions.githubusercontent.com" or hostname.endswith(
+        ".actions.githubusercontent.com"
+    )
     if (
         parsed.scheme != "https"
-        or parsed.hostname != "pipelines.actions.githubusercontent.com"
+        or not is_github_oidc_host
         or parsed.port not in (None, 443)
         or parsed.username
         or parsed.password
@@ -60,7 +69,8 @@ def request_id_token():
     token_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query), parsed.fragment))
     request = Request(token_url, headers={"Authorization": f"Bearer {request_token}"})
     try:
-        with urlopen(request, timeout=15) as response:
+        opener = build_opener(RejectRedirects())
+        with opener.open(request, timeout=15) as response:
             payload = json.load(response)
     except Exception as error:
         raise RuntimeError("GitHub did not issue the Tailscale OIDC token.") from error
