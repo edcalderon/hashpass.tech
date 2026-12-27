@@ -147,8 +147,12 @@ jobs:
           test "$mount_target" = "$INFERENCE_RUNTIME_ROOT"
           runtime_device="$(findmnt -n -o MAJ:MIN --target "$INFERENCE_RUNTIME_ROOT")"
           root_device="$(findmnt -n -o MAJ:MIN /)"
-          if [[ ! "$runtime_device" =~ ^[0-9]+:[0-9]+$ || "$runtime_device" == "$root_device" ]]; then
-            echo "::error title=Runtime storage is not isolated::INFERENCE_RUNTIME_ROOT must be a dedicated block-device mount separate from the boot filesystem."
+          if [[ ! "$runtime_device" =~ ^[0-9]+:[0-9]+$ ]]; then
+            echo "::error title=Runtime storage device is unavailable::The runner could not resolve INFERENCE_RUNTIME_ROOT to a block-device identifier."
+            exit 1
+          fi
+          if [[ "$runtime_device" == "$root_device" ]]; then
+            echo "::error title=Runtime storage is not isolated::INFERENCE_RUNTIME_ROOT resolves to the same block device as the boot filesystem."
             exit 1
           fi
           docker_root="$(docker info --format '{{.DockerRootDir}}')"
