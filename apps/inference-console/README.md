@@ -100,10 +100,13 @@ trusted edge rate-limit gates in issue
    audience used by the private network step.
 3. In GitHub, open **Settings → Environments → inference-production → Variables**
    and add `INFISICAL_PROJECT_SLUG`, `INFISICAL_IDENTITY_ID`, and
-   `INFISICAL_ENV_SLUG`. Copy each value from the Infisical project, machine
-   identity, and target environment; do not guess the slugs. These are
-   identifiers, not credentials. The other required values are already listed
-   above.
+   `INFISICAL_ENV_SLUG`. In Infisical, find the project slug under the project
+   **Administration → Settings**. On that project's Settings page, inspect
+   **Project environments** and copy the slug for the exact environment that
+   holds the runtime secrets. Use the slug, not the display name; do not assume
+   `prod` unless that is the actual slug. Copy the identity ID from the machine
+   identity details. These are identifiers, not credentials. The other
+   required values are already listed above.
 4. Verify the protected environment still requires its intended reviewer and
    permits only `inference-console-v*` tags before the first release. The first
    tag deploy is the private runtime verification; it does not create public
