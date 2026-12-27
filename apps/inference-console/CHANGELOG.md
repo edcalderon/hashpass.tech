@@ -15,6 +15,11 @@ The version stream is independent from the Hashpass platform and mobile release.
 
 
 
+
+## 0.1.13
+
+- Secure Infisical secret export; add selectable Tailscale/vRack transport
+
 ## 0.1.12
 
 - Fix encrypted runtime-volume block-device detection for findmnt output.
