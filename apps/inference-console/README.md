@@ -35,9 +35,14 @@ runtime settings. The identity should have no organization access, read-only
 access to this project, and trust limited to this repository's protected
 deployment environment and release tags. Do not reuse a local-development
 Universal Auth identity for CI. Runtime files are installed on the encrypted
-volume; the mount path, Infisical project/environment/identity identifiers,
-secret paths, and OIDC audience belong in the protected GitHub environment.
-Network connection settings belong in its protected secrets.
+OVH Block Storage volume. The deploy workflow requires the runtime path to be
+an exact mount on a block device separate from the boot filesystem. OVH's
+managed LUKS encryption is transparent inside the guest, so a guest-level
+`cryptsetup` mapping is not expected. Terraform must keep the data volume's
+`encryption.enabled` setting on. The mount path, Infisical
+project/environment/identity identifiers, secret paths, and OIDC audience
+belong in the protected GitHub environment. Network connection settings belong
+in its protected secrets.
 
 The console env file follows `.env.example`: `INFERENCE_CONSOLE_ORIGIN`,
 `HASH_PASS_LINKS_API_BASE_URL`, `HASHPASS_INFERENCE_AUTH_CLIENT_SECRET`,

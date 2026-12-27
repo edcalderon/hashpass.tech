@@ -149,6 +149,12 @@ jobs:
           set -euo pipefail
           mount_target="$(findmnt -n -o TARGET --target "$INFERENCE_RUNTIME_ROOT")"
           test "$mount_target" = "$INFERENCE_RUNTIME_ROOT"
+          runtime_device="$(findmnt -n -o MAJ:MIN --target "$INFERENCE_RUNTIME_ROOT")"
+          root_device="$(findmnt -n -o MAJ:MIN /)"
+          if [[ ! "$runtime_device" =~ ^[0-9]+:[0-9]+$ || "$runtime_device" == "$root_device" ]]; then
+            echo "::error title=Runtime storage is not isolated::INFERENCE_RUNTIME_ROOT must be a dedicated block-device mount separate from the boot filesystem."
+            exit 1
+          fi
           runner_user="$(id -un)"
           runner_group="$(id -gn)"
           sudo install -d -o "$runner_user" -g "$runner_group" -m 0700 \
