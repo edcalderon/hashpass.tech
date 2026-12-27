@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.request import Request, urlopen
+
+
+def run_tailscale(arguments, timeout):
+    try:
+        result = subprocess.run(
+            ["tailscale", *arguments],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError("Tailscale command failed; command output was suppressed.") from error
+    if result.returncode != 0:
+        raise RuntimeError("Tailscale command failed; command output was suppressed.")
+
+
+def required_environment(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError("Required GitHub OIDC or Tailscale settings are missing.")
+    return value
+
+
+def run_identity():
+    run_id = required_environment("GITHUB_RUN_ID")
+    run_attempt = required_environment("GITHUB_RUN_ATTEMPT")
+    if not re.fullmatch(r"\d+", run_id) or not re.fullmatch(r"\d+", run_attempt):
+        raise RuntimeError("Required GitHub OIDC or Tailscale settings are invalid.")
+    return run_id, run_attempt
+
+
+def request_id_token():
+    request_url = required_environment("ACTIONS_ID_TOKEN_REQUEST_URL")
+    request_token = required_environment("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+    audience = required_environment("TAILSCALE_OIDC_AUDIENCE")
+    parsed = urlsplit(request_url)
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "pipelines.actions.githubusercontent.com"
+        or parsed.port not in (None, 443)
+        or parsed.username
+        or parsed.password
+        or parsed.fragment
+    ):
+        raise RuntimeError("GitHub returned an invalid OIDC token endpoint.")
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query["audience"] = audience
+    token_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query), parsed.fragment))
+    request = Request(token_url, headers={"Authorization": f"Bearer {request_token}"})
+    try:
+        with urlopen(request, timeout=15) as response:
+            payload = json.load(response)
+    except Exception as error:
+        raise RuntimeError("GitHub did not issue the Tailscale OIDC token.") from error
+    token = payload.get("value") if isinstance(payload, dict) else None
+    if not isinstance(token, str) or len(token) < 100:
+        raise RuntimeError("GitHub returned an invalid Tailscale OIDC token.")
+    return token
+
+
+def marker_path(run_id, run_attempt):
+    runner_temp = Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir()))
+    if not runner_temp.is_dir():
+        raise RuntimeError("The GitHub runner temporary directory is unavailable.")
+    return runner_temp / f"hashpass-inference-tailscale-connected-{run_id}-{run_attempt}"
+
+
+def connect():
+    token = request_id_token()
+    client_id = required_environment("TAILSCALE_OAUTH_CLIENT_ID")
+    tag = required_environment("TAILSCALE_AUTH_TAG")
+    run_id, run_attempt = run_identity()
+    if not re.fullmatch(r"tag:[a-z0-9-]+", tag):
+        raise RuntimeError("Required GitHub OIDC or Tailscale settings are invalid.")
+
+    runner_temp = os.environ.get("RUNNER_TEMP")
+    token_directory = Path(tempfile.mkdtemp(prefix="hashpass-tailscale-", dir=runner_temp))
+    os.chmod(token_directory, 0o700)
+    token_path = token_directory / "id-token"
+    marker = marker_path(run_id, run_attempt)
+    try:
+        descriptor = os.open(token_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as token_file:
+            token_file.write(token)
+        hostname = f"hashpass-inference-ci-{run_id}-{run_attempt}"
+        tailscale_client = f"{quote(client_id, safe='')}?preauthorized=true&ephemeral=true"
+        run_tailscale(
+            [
+                "up",
+                f"--advertise-tags={tag}",
+                f"--hostname={hostname}",
+                "--accept-dns=false",
+                f"--client-id={tailscale_client}",
+                f"--id-token=file:{token_path}",
+            ],
+            120,
+        )
+        marker_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            marker_flags |= os.O_NOFOLLOW
+        descriptor = os.open(marker, marker_flags, 0o600)
+        with os.fdopen(descriptor, "w", encoding="ascii") as marker_file:
+            marker_file.write("connected\n")
+        print("Connected to the private Tailscale network with an ephemeral OIDC identity.")
+    finally:
+        try:
+            token_path.unlink(missing_ok=True)
+            token_directory.rmdir()
+        except OSError as error:
+            raise RuntimeError("Could not remove temporary Tailscale identity material.") from error
+
+
+def logout():
+    run_id, run_attempt = run_identity()
+    marker = marker_path(run_id, run_attempt)
+    if not marker.is_file():
+        return
+    run_tailscale(["logout"], 30)
+    marker.unlink()
+    print("Disconnected the ephemeral Tailscale identity.")
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in {"connect", "logout"}:
+        raise RuntimeError("Expected action: connect or logout.")
+    if sys.argv[1] == "connect":
+        connect()
+    else:
+        logout()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)

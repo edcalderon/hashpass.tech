@@ -131,4 +131,5 @@ Docker and containerd to store state there, installs the signed Docker and
 Tailscale packages, gives only `inference-runner` access to the Tailscale
 daemon, and pins the private Infisical hostname to its Tailscale IP. The
 workflow uses GitHub OIDC with the system Tailscale daemon and does not need
-sudo on the runner.
+sudo or Node.js on the runner. Python 3 on the Debian host handles the
+short-lived OIDC token exchange.

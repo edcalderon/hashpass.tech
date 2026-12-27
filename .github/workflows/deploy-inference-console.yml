@@ -137,7 +137,7 @@ jobs:
           PY
 
       - name: Connect to the private Infisical tailnet
-        run: node apps/inference-console/scripts/tailscale-oidc.mjs connect
+        run: python3 apps/inference-console/scripts/tailscale-oidc.py connect
 
       - name: Validate Infisical identifiers and encrypted runtime mount
         shell: bash
@@ -290,7 +290,13 @@ jobs:
           "${compose[@]}" up -d --no-build
           for attempt in $(seq 1 30); do
             if response="$(curl --fail --silent --show-error http://127.0.0.1:13001/api/health 2>/dev/null)"; then
-              node -e 'const data=JSON.parse(process.argv[1]); if(data.status!=="ok" || data.service!=="inference-console" || data.version!==process.argv[2]) process.exit(1)' "$response" "$INFERENCE_CONSOLE_VERSION"
+              python3 - "$response" "$INFERENCE_CONSOLE_VERSION" <<'PY'
+          import json
+          import sys
+          data = json.loads(sys.argv[1])
+          if data.get("status") != "ok" or data.get("service") != "inference-console" or data.get("version") != sys.argv[2]:
+              raise SystemExit(1)
+          PY
               exit 0
             fi
             sleep 2
@@ -306,7 +312,7 @@ jobs:
               "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
               "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env"
           fi
-          node apps/inference-console/scripts/tailscale-oidc.mjs logout
+          python3 apps/inference-console/scripts/tailscale-oidc.py logout
 
       - name: Log out of GitHub Container Registry
         if: always()
