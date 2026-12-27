@@ -63,9 +63,11 @@ delivery are still pending.
   noncritical development secrets after its human access, audit, and workload
   identity gates pass. Keep values disposable, revocable, and isolated by
   project, environment, workload, and path.
-- Existing AWS Secrets Manager and shared CIG Infisical consumers remain in
-  place during a staged migration. No automatic cutover is configured. Do not
-  move production or customer secrets, signing keys, payment credentials,
+- The shared CIG Infisical service is deprecated for new HASHPASS integrations
+  by owner direction dated 2026-12-27. Existing consumers remain a temporary
+  compatibility path until their Hashpass project, scoped identity, secrets,
+  and network route are migrated and verified. No automatic cutover is
+  configured. Do not move production or customer secrets, signing keys, payment credentials,
   control-plane credentials, or Infisical recovery material to the current
   instance.
 - Bootstrap material needed to start or recover Infisical stays outside

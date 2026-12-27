@@ -103,10 +103,17 @@ the playbook and the GitHub environment together. To roll back, restore
 `tailscale` and the tailnet IP in both places. The detailed comparison and prerequisites are in
 [the private deployment security report](docs/private-deployment-security.md).
 Keep the console and Bifrost administration surfaces private. Access the
-console only through an approved private tunnel while the public DNS, TLS,
-host recovery, and
-trusted edge rate-limit gates in issue
-[#667](https://github.com/hashpass-tech/hashpass.tech/issues/667) remain open.
+console through Tailscale Serve only after a separate stable serving-node
+identity and an admin-only tailnet grant are verified. The deployment's
+per-run ephemeral Tailscale OIDC identity is for CI-to-Infisical access and
+cannot provide a stable browser hostname. Set the exact Serve HTTPS origin in
+both the console secret path and the Hashpass Links relying-party allowlist.
+Keep public DNS, Funnel, and app ingress closed. A private Serve route does
+not satisfy the host-recovery, public DNS, TLS, or trusted edge rate-limit
+gates for later public exposure in issue
+[#667](https://github.com/hashpass-tech/hashpass.tech/issues/667).
+If a stable Serve node is unavailable, use the documented operator-only SSH
+plus locally trusted TLS path rather than exposing the OVH host.
 
 ### One-time Infisical and GitHub setup
 

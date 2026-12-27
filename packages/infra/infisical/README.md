@@ -79,8 +79,10 @@ capabilities, and read-only support before production use.
 Outbound SMTP was configured on the prior host using the approved no-reply
 mailbox. Its root-owned mode `0600` `.smtp.env` file remains on the encrypted
 volume; no message was sent. The development bootstrap remains in AWS Secrets
-Manager and CIG Infisical remains in service during migration. No production
-secrets were moved.
+Manager. By owner direction dated 2026-12-27, shared CIG Infisical is
+deprecated for new HASHPASS integrations; existing consumers are temporary
+compatibility paths until their Hashpass identities and secret sets are
+migrated. No production secrets were moved.
 
 Route 53 has A and CAA records for `secrets.hashpass.tech`; the A record points
 to `51.79.94.184` and CAA allows Let's Encrypt while denying wildcard
@@ -469,9 +471,11 @@ Infisical or PostgreSQL upgrades.
 
 ## CIG and AWS coexistence / migration
 
-The owned instance is the long-term target. Existing CIG Infisical and AWS
-Secrets Manager consumers remain operational until each is migrated and
-verified. This package does not clone the CIG database or entire CIG instance:
+The owned instance is the only approved target for new HASHPASS integrations.
+Shared CIG Infisical is deprecated for new use by owner direction dated
+2026-12-27. Existing CIG and AWS Secrets Manager consumers may remain
+temporarily operational until each is migrated and verified. This package does
+not clone the CIG database or entire CIG instance:
 only HASHPASS-owned projects, environments, secret families, identities, and
 policies may be migrated. CIG is a shared service.
 

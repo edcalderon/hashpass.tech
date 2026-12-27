@@ -171,13 +171,24 @@ and an isolated database/Redis restore passed, but recurring and
 provider-independent recovery remain open. Do not use real agent or production
 values until the access and audit gates have been reverified.
 
-AWS Secrets Manager and CIG Infisical remain in use during a staged migration.
-They are compatibility sources until each consumer has been moved, validated,
-and observed. Production values must not be copied to the owned instance until
-it has verified administrator and workload access controls, least-privilege
-identities, independently encrypted backups, and a successful isolated restore
-rehearsal. There is no
-automatic cutover and no deletion of existing values as part of provisioning.
+**Owner direction (2026-12-27):** the shared CIG Infisical service is deprecated
+for HASHPASS workloads. Do not add new integrations or secrets there. Existing
+deployed consumers may retain their old bootstrap temporarily until their
+Hashpass project, path-scoped workload identity, secret set, and network route
+are migrated and verified. The mobile client now rejects the old CIG origin in
+local development. Deployed Lambdas have temporary compatibility only when
+their AWS bootstrap explicitly names that old origin, so an existing consumer
+is not silently redirected or cut off before its credentials are migrated.
+The runtime warns for that legacy path. Verify each stage's bootstrap and move
+it to the Hashpass endpoint before claiming production cutover. No production
+bootstrap values were inspected or changed here, and no production cutover is
+claimed.
+
+Production values must not be copied to the owned instance until it has
+verified administrator and workload access controls, least-privilege
+identities, an approved consumer network path, independently encrypted
+backups, and a successful isolated restore rehearsal. There is no automatic
+cutover and no deletion of existing values as part of provisioning.
 
 This supersedes the 2026-08 hybrid note that designated a permanent AWS-only
 critical tier. Existing critical production values remain in their current

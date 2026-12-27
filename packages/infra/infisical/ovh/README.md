@@ -157,11 +157,13 @@ This is a single-node MVP host, not a high-availability secrets platform.
 The restored Infisical stack is development-only and reachable through an SSH
 tunnel. Its preserved runtime passed the development bootstrap validator. No
 backup destination, snapshot, or restore rehearsal exists.
-Keep CIG Infisical and the current AWS bootstrap active until the owned
-instance has verified boot-disk protection, reviewed administrator and
-workload access paths, independent encrypted backups, and a successful
-isolated restore rehearsal. Do not put production secrets into this instance
-before those checks pass.
+Shared CIG Infisical is deprecated for new HASHPASS integrations by owner
+direction dated 2026-12-27. Keep any existing consumer on its current bootstrap
+only until its project-scoped Hashpass identity, secret set, and approved
+network route are migrated and verified. The owned instance remains
+development-only until boot-disk protection, administrator/workload access,
+independent encrypted backups, and a successful isolated restore rehearsal
+are verified. Do not put production secrets into it before those checks pass.
 
 The Terraform lifecycle blocks protect the host, SSH key, and security group
 from accidental destruction. The intended routine OVH key should be limited to

@@ -14,7 +14,7 @@ Never commit live topology, credentials or state. K3s installation, private acce
 
 ## Development secrets through the owned Infisical instance
 
-The preferred Infisical URL is https://secrets.hashpass.tech. The DNS record and HTTPS edge are being prepared; the service is not exposed there yet. Until the approved route, administrator MFA, closed signup, audit events, and scoped development identity are verified, run only synthetic fixtures and keep connector values out of local files.
+The canonical Infisical URL is https://secrets.hashpass.tech. The owned development service is deployed behind source-allowlisted HTTPS; it is not an open public endpoint. A consumer-specific route and read-only identity still need verification before Agent Core can fetch live values. Until administrator MFA, closed signup, audit events, recovery controls, and that scoped identity are verified, run only synthetic fixtures and keep connector values out of local files. Do not add new HASHPASS integrations to the retired shared CIG service.
 
 After those gates pass, local development can use the Infisical CLI to inject a development-only path into the Agent Core process:
 

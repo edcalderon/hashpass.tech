@@ -39,6 +39,32 @@ interface BootstrapCredentials {
   clientSecret: string;
 }
 
+const APPROVED_INFISICAL_ORIGIN = 'https://secrets.hashpass.tech';
+const LEGACY_CIG_INFISICAL_ORIGIN = 'https://secrets.cig.technology';
+
+function resolveApprovedInfisicalOrigin(
+  value: unknown,
+  allowLegacyCig = false
+): string | null {
+  if (value === undefined || value === null || value === '') {
+    return APPROVED_INFISICAL_ORIGIN;
+  }
+  if (typeof value !== 'string') return null;
+
+  try {
+    const parsed = new URL(value);
+    const validBaseUrl = parsed.pathname === '/' && parsed.search === '' && parsed.hash === '';
+    if (!validBaseUrl) return null;
+    if (parsed.origin === APPROVED_INFISICAL_ORIGIN) return APPROVED_INFISICAL_ORIGIN;
+    if (allowLegacyCig && parsed.origin === LEGACY_CIG_INFISICAL_ORIGIN) {
+      return LEGACY_CIG_INFISICAL_ORIGIN;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function resolveEnvironmentSlug(): string {
   // Lambda bundles run with NODE_ENV=production in every stage. AWS provides
   // the function name at runtime, which is the authoritative stage signal
@@ -76,8 +102,16 @@ async function getBootstrapCredentials(): Promise<BootstrapCredentials | null> {
   const envClientId = process.env.INFISICAL_CLIENT_ID;
   const envClientSecret = process.env.INFISICAL_CLIENT_SECRET;
   if (envProjectId && envClientId && envClientSecret) {
+    const domain = resolveApprovedInfisicalOrigin(envDomain);
+    if (!domain) {
+      console.error(
+        '[infisical] Local bootstrap rejected: only the approved Hashpass Infisical origin is allowed.'
+      );
+      cachedBootstrap = null;
+      return null;
+    }
     cachedBootstrap = {
-      domain: envDomain || 'https://secrets.cig.technology',
+      domain,
       projectId: envProjectId,
       clientId: envClientId,
       clientSecret: envClientSecret,
@@ -98,8 +132,31 @@ async function getBootstrapCredentials(): Promise<BootstrapCredentials | null> {
       cachedBootstrap = null;
       return null;
     }
+    // Existing Lambda bootstrap records may keep their explicit CIG origin
+    // temporarily, until each stage has a Hashpass identity and migrated
+    // secret set. Local development never gets this compatibility path, and
+    // an omitted domain defaults to the owned Hashpass instance.
+    const domain = resolveApprovedInfisicalOrigin(
+      parsed.domain,
+      Boolean(
+        process.env.AWS_LAMBDA_FUNCTION_NAME &&
+          process.env.AWS_EXECUTION_ENV?.startsWith('AWS_Lambda_')
+      )
+    );
+    if (!domain) {
+      console.error(
+        '[infisical] AWS bootstrap rejected: the configured Infisical origin is not approved.'
+      );
+      cachedBootstrap = null;
+      return null;
+    }
+    if (domain === LEGACY_CIG_INFISICAL_ORIGIN) {
+      console.warn(
+        '[infisical] AWS bootstrap still uses the deprecated CIG origin; migrate this stage to Hashpass.'
+      );
+    }
     cachedBootstrap = {
-      domain: parsed.domain || 'https://secrets.cig.technology',
+      domain,
       projectId: parsed.projectId,
       clientId: parsed.clientId,
       clientSecret: parsed.clientSecret,
@@ -128,6 +185,7 @@ async function getAccessToken(bootstrap: BootstrapCredentials): Promise<string |
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
+      redirect: 'error',
     });
     if (!response.ok) {
       console.error('[infisical] universal-auth login failed:', response.status);
@@ -186,7 +244,10 @@ async function fetchAllSecrets(): Promise<Record<string, string>> {
 
   try {
     const url = `${bootstrap.domain}/api/v4/secrets?projectId=${encodeURIComponent(bootstrap.projectId)}&environment=${encodeURIComponent(environment)}`;
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      redirect: 'error',
+    });
     if (!response.ok) {
       console.error('[infisical] secrets fetch failed:', response.status);
       return cached?.values || {};

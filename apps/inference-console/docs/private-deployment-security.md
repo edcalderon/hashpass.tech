@@ -11,25 +11,85 @@ public access or change the provider-subscription restrictions in issue #668.
 - GitHub OIDC authenticates separately to Tailscale and Infisical. Infisical
   returns short-lived credentials; the deployment identity has Viewer access
   to the isolated runtime project.
-- Tailscale is the active private transport. The last deployment reached
-  Infisical, proved the OIDC exchange and TLS, and found the user-created
-  `/inference-console` folder. No application containers were deployed because
-  the pinned Infisical action composed the workspace path with the absolute
-  output path and failed with `ENOENT`.
-- The workflow now routes that action output through a run-specific symlink to
-  the encrypted runtime volume. No secret values are logged or copied to the
-  unencrypted boot filesystem.
+- The `inference-console-v0.1.13` deployment reached the VM, passed Tailscale
+  OIDC, the encrypted-volume check, Infisical HTTPS/TLS, and both Infisical OIDC
+  secret retrieval steps. Runtime validation then failed because
+  `INFERENCE_CONSOLE_ORIGIN` is absent from `/inference-console`. The Bifrost
+  variable loop was not reached, and no application containers were deployed.
+  The earlier v0.1.12 `ENOENT` path issue is fixed by routing action output
+  through a run-specific symlink on the encrypted runtime volume.
+- The deployment workflow's Tailscale connection is for CI access to the
+  private Infisical service. The console container remains bound to loopback;
+  no browser-facing private HTTPS route for the admin UI has been verified.
+  A plain localhost SSH tunnel alone does not satisfy the production HTTPS
+  origin and relying-party checks.
+- The CI Tailscale identity is deliberately ephemeral: its hostname includes
+  the workflow run and attempt, and cleanup logs it out. It must not be reused
+  as the console's stable browser identity or Serve hostname.
+- `INFERENCE_CONSOLE_ORIGIN` must exactly match both the browser's HTTPS origin
+  and the allowed origin registered with Hashpass Links. The SDK contract test
+  uses `https://inference.hash.technology`, but that does not prove the
+  production API allowlist or a private browser route is configured. Verify
+  both before storing the value or retrying deployment. Keep public DNS and
+  ingress closed.
 - The alternate `ovh-vrack` transport is implemented in the workflow and host
   bootstrap, but it is **not provisioned or validated**. Keep Tailscale as the
   selected transport until OVH networking and both endpoints are verified.
-- The Tailscale logout resets the daemon operator to unset on the runtime
-  host. This caused the next run to fail at Tailscale control with `checkprefs
-  access denied`. A persistent passwordless-sudo workaround was rejected; the
+- The Tailscale logout can reset the daemon operator to unset on the runtime
+  host. The v0.1.13 run proves the current connection succeeded, but reapply
+  the approved one-time operator setting before a later retry if logout has
+  reset it. A persistent passwordless-sudo workaround remains rejected; the
   deployment does not grant the runner durable root access.
 - The `.env` Infisical admin token failed signature verification against the
   live self-hosted instance, indicating it was issued by another instance.
   The browser's human admin session is not exposed to this process. No
   programmatic Infisical admin connection is currently available.
+
+## Browser access route (separate from CI secret transport)
+
+The first private browser route should use Tailscale Serve, subject to the
+stable-node gate below. Serve can proxy the loopback-only console port to a
+MagicDNS HTTPS name that is reachable inside the tailnet, and tailnet access
+rules also apply to the served port. HTTPS certificates and MagicDNS must be
+enabled. Do not use Tailscale Funnel. Keep the Compose binding on
+`127.0.0.1:13001` and serve that local port only.
+
+The current CI identity cannot provide this stable route. The deployment
+helper gives it a unique `hashpass-inference-ci-<run>-<attempt>` hostname,
+requests an ephemeral OIDC identity, and logs it out in job cleanup. A Serve
+route on that identity would disappear at cleanup and would not provide a
+stable relying-party origin. Before enabling Serve, provision a separate,
+stable serving-node identity and a tailnet grant that permits only the
+internal admin group to reach its HTTPS port. Record the resulting exact
+`https://<machine>.<tailnet>.ts.net` origin in both the console's
+`INFERENCE_CONSOLE_ORIGIN` secret and the Hashpass Links
+`HASHPASS_INFERENCE_AUTH_ORIGINS` allowlist. Verify QR login and admin session
+creation through that route, then verify the route fails from a device outside
+the tailnet. The SDK fixture `https://inference.hash.technology` is not a
+replacement for this verification.
+
+The OVH host's current Tailscale daemon uses memory-only state. Its persistence
+and restart behavior must be decided before creating the stable Serve node;
+do not remove the ephemeral setting or persist Tailscale node credentials on
+the encrypted volume without a reviewed key-expiry, revocation, and recovery
+procedure. Once that gate is resolved, the Serve target can be configured as
+`tailscale serve --bg 13001` and inspected with `tailscale serve status`.
+
+If the tailnet cannot provide a stable serving node, the operator-only
+fallback is an SSH local port forward plus a workstation TLS reverse proxy
+with a locally trusted certificate and a fixed localhost HTTPS origin. That
+origin must also be explicitly allowed by Hashpass Links. This fallback keeps
+the OVH app port loopback-only, requires per-workstation certificate trust,
+and is not a multi-user ingress design.
+
+The `INFISICAL_TRANSPORT` switch controls only the CI-to-Infisical network
+path (`tailscale` or the already implemented `ovh-vrack` mode); it does not
+configure browser access. Selecting vRack removes Tailscale from that one
+private path, but GitHub Actions/OIDC, OVH, and Infisical remain dependencies.
+A fully third-party-independent build and release system would require a
+separate self-hosted source, CI runner, artifact registry, and workload
+identity design. It is not a variable-only switch and is outside the first
+private deployment.
 
 ## Transport comparison
 
@@ -45,8 +105,9 @@ public access or change the provider-subscription restrictions in issue #668.
 
 ### Recommendation
 
-Use Tailscale to complete the first private deployment after the secret export
-path fix is released. In parallel, provision vRack as the alternate. Do not
+Use Tailscale to complete the first private deployment after the relying-party
+origin and browser-facing private HTTPS route are verified. In parallel,
+provision vRack as the alternate. Do not
 switch to vRack just by changing a GitHub variable: the workflow and Ansible
 host route must change together, and the network must already carry the
 private traffic. The workflow rejects public or mismatched addresses and
@@ -129,3 +190,5 @@ signature, so it must not be used for this self-hosted server.
 - [Infisical: REST API overview](https://infisical.com/docs/api-reference/overview/introduction)
 - [GitHub: Secure use of Actions](https://docs.github.com/en/actions/reference/security/secure-use)
 - [Tailscale: GitHub Actions OIDC integration](https://tailscale.com/docs/integrations/github/github-action?tab=federated+oidc+identity)
+- [Tailscale: Serve](https://tailscale.com/docs/features/tailscale-serve)
+- [Tailscale: private web server with Docker](https://tailscale.com/docs/solutions/host-private-server-docker)

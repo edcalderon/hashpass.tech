@@ -11,16 +11,35 @@ The 2026-08-17 permanent AWS-only critical tier below is historical and is
 superseded as a long-term policy. No existing production value is authorized
 for immediate copy, rotation, or deletion.
 
+## Owner directive 2026-12-27 — retire the CIG endpoint
+
+`https://secrets.hashpass.tech` is the canonical endpoint for new HASHPASS
+Infisical integrations. The shared CIG endpoint is deprecated and must not be
+used for new local or CI integrations. Existing Lambda bootstrap records may
+continue using their explicit legacy endpoint only while each stage is being
+migrated; the mobile client rejects that endpoint outside an AWS Lambda
+runtime and logs a warning for the temporary Lambda compatibility path.
+
+The mobile client and `.env.example` now target Hashpass by default. The
+local `apps/mobile-app` environment files still contain legacy bootstrap
+entries, which the client rejects; their values were not copied, printed, or
+changed. The root `.env` has the Hashpass domain but no complete local
+Universal Auth identity. AWS Secrets Manager was not reachable with the local
+`hashpass` profile, so neither dev nor prod bootstrap was inspected or
+changed. Do not deploy a stage cutover until that stage has a dedicated
+read-only identity in the owned Hashpass project, its exact secret set and
+environment are verified, and its AWS bootstrap is replaced through an
+authorized path.
+
 **Status:** ACTIVE — partially implemented, three-way provider reconciliation
 now required before continuing  
 **Priority:** High (credential integrity and environment isolation) —
 escalated 2026-08-17: real secret duplication confirmed across two live
 Infisical projects, not just a documentation gap
 **Created:** 2026-08-04  
-**Updated:** 2026-08-17 (owner directive: adopt the newly-provisioned
-dedicated Hashpass Infisical org as the default going forward; formalize a
-hybrid AWS/Infisical split for the most critical secrets; a THIRD, previously
-undocumented Infisical reference discovered while auditing this)
+**Updated:** 2026-12-27 (owned Hashpass Infisical is canonical for new
+integrations; shared CIG endpoint retired for new use; stage-scoped consumer
+identity and network cutover remain open)
 
 ## Update 2026-08-17 — a third Infisical reference found, real duplication confirmed
 
@@ -141,7 +160,7 @@ tier** (Supabase prod DB creds, and whatever else the triage below
 determines belongs there) — that tier stays AWS-only by design, not as a
 "legacy compatibility" leftover to eventually migrate away from.
 
-Provider URL: `https://secrets.cig.technology/`  
+Provider URL for current integrations: `https://secrets.hashpass.tech/`
 Provider API credentials must be supplied through the approved CLI/CI
 integration; never commit them to this repository.
 
@@ -195,8 +214,8 @@ from tracked files.
 
 ### Added 2026-08-17 (owner directive — now the primary open work)
 
-- [ ] **Provider capability audit**: does self-hosted Infisical at
-      `secrets.cig.technology` actually offer KMS-equivalent functionality
+- [ ] **Provider capability audit**: does the owned Hashpass Infisical service
+      actually offer KMS-equivalent functionality
       (envelope encryption, key rotation, signing) beyond plain
       secret-at-rest storage, or is "KMS potential" aspirational? Check the
       instance's actual enabled features/plan tier before assuming parity
