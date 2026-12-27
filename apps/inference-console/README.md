@@ -133,6 +133,17 @@ the matching tag, group, and TCP/443 grant from
 policy before enrollment. Keep the exact HTTPS origin unset until the node,
 certificate, QR login, and off-tailnet denial are verified.
 
+To create the bootstrap key, open **Tailscale Admin → Settings → Keys →
+Generate auth key**. Use a **one-off** key (leave reusable off), leave
+**Ephemeral** off, select only `tag:inference-console-serve`, and set a short
+auth-key expiry such as one day. If device approval is enabled for the tailnet,
+select **Pre-approved** for this explicitly authorized server. Generate and
+copy the key, then paste it only into the hidden prompt from the bootstrap
+command below. Do not put it in shell history, `.env`, GitHub settings, or chat.
+This is a standard Tailscale one-off auth key, not a Tailnet Lock pre-signed
+key. Tailscale revokes one-off auth keys after use; the enrolled server's
+persistent node state is kept separately on the encrypted runtime volume.
+
 On 2026-12-27 the OVH runtime mount and isolated ingress network were verified,
 and the operator-only manifest was installed. No Serve container or stable
 Tailscale identity has been enrolled yet. The remaining bootstrap needs a
