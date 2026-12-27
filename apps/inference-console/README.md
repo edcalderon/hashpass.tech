@@ -56,8 +56,9 @@ configured Hashpass auth services while keeping Bifrost administration private.
 
 Create an OIDC-only Infisical machine identity for CI, separate from local
 development identities. Give it read-only access to the dedicated runtime
-project, use short-lived tokens, and keep lockout enabled. For the current
-GitHub OIDC subject format, set issuer to
+project and set its access token TTL and max TTL to one hour. Universal Auth
+lockout does not apply to this OIDC identity. For the current GitHub OIDC
+subject format, set the discovery URL and issuer to
 `https://token.actions.githubusercontent.com`, subject to
 `repo:hashpass-tech/hashpass.tech:environment:inference-production`, and the
 allowed audience to the existing `INFISICAL_OIDC_AUDIENCE` environment
@@ -79,16 +80,19 @@ trusted edge rate-limit gates in issue
 
 1. In the dedicated Infisical runtime project, open **Access Control → Machine
    Identities → Add machine identity**. Create `inference-console-github-actions`
-   with the project-level **Viewer** role. Add **OIDC Auth** as its only auth
-   method; do not reuse the local development identity or create a Universal
-   Auth client secret. The project must contain only inference runtime secrets
-   because Viewer can read the project secrets.
-2. Bind its OIDC auth method to issuer
-   `https://token.actions.githubusercontent.com`, subject
+   with the project-level **Viewer** role. The project must contain only
+   inference runtime secrets because Viewer can read the project secrets.
+2. Infisical adds Universal Auth by default when you create an identity in the
+   UI. In the identity's **Authentication** section, remove Universal Auth and
+   add **OIDC Auth**; do not create a Universal Auth client secret. Set both
+   **OIDC Discovery URL** and **Issuer** to
+   `https://token.actions.githubusercontent.com`, the subject to
    `repo:hashpass-tech/hashpass.tech:environment:inference-production`, and the
-   value of the existing GitHub environment variable
-   `INFISICAL_OIDC_AUDIENCE`. This is the Infisical audience; it is separate
-   from the Tailscale audience used by the private network step.
+   **Audiences** field to the value of the existing GitHub environment
+   variable `INFISICAL_OIDC_AUDIENCE`. Leave the CA certificate and optional
+   claims empty. Set **Access Token TTL** and **Access Token Max TTL** to one
+   hour. This is the Infisical audience; it is separate from the Tailscale
+   audience used by the private network step.
 3. In GitHub, open **Settings → Environments → inference-production → Variables**
    and add `INFISICAL_PROJECT_SLUG`, `INFISICAL_IDENTITY_ID`, and
    `INFISICAL_ENV_SLUG`. Copy each value from the Infisical project, machine
