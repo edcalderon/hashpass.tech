@@ -13,6 +13,11 @@ The version stream is independent from the Hashpass platform and mobile release.
 
 
 
+
+## 0.1.11
+
+- Use the preinstalled Tailscale client and report redacted OIDC diagnostics
+
 ## 0.1.10
 
 - Internal inference console release.
