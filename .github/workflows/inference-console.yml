@@ -107,6 +107,35 @@ jobs:
           echo "Nginx did not reach Bifrost through the private backend network." >&2
           exit 1
 
+      - name: Print redacted relay startup diagnostics
+        if: failure()
+        env:
+          BIFROST_ENV_FILE: ${{ runner.temp }}/bifrost-smoke.env
+          BIFROST_CONFIG_FILE: ${{ github.workspace }}/ops/self-hosted/inference-relay/config.example.json
+          BIFROST_LOOPBACK_PORT: "18080"
+        run: |
+          docker compose \
+            --env-file /dev/null \
+            --project-name hashpass-inference-relay-smoke \
+            --file ops/self-hosted/inference-relay/compose.yaml \
+            logs --no-color --tail=80 > "$RUNNER_TEMP/relay-startup.log" 2>&1 || true
+          python3 - "$RUNNER_TEMP/relay-startup.log" "$RUNNER_TEMP/bifrost-smoke.env" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          log_path, env_path = map(Path, sys.argv[1:])
+          logs = log_path.read_text(errors="replace") if log_path.exists() else "No relay logs were available."
+          if env_path.exists():
+              for line in env_path.read_text(errors="replace").splitlines():
+                  _, separator, value = line.partition("=")
+                  if separator and value:
+                      logs = logs.replace(value, "[redacted]")
+          logs = re.sub(r"\b[a-fA-F0-9]{32,}\b", "[redacted]", logs)
+          print(logs[-8000:])
+          log_path.unlink(missing_ok=True)
+          PY
+
       - name: Remove the ephemeral relay stack
         if: always()
         env:
