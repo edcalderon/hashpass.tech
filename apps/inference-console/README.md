@@ -132,6 +132,15 @@ the matching tag, group, and TCP/443 grant from
 `packages/infra/infisical/tailscale/policy.hujson` through the reviewed tailnet
 policy before enrollment. Keep the exact HTTPS origin unset until the node,
 certificate, QR login, and off-tailnet denial are verified.
+
+On 2026-12-27 the OVH runtime mount and isolated ingress network were verified,
+and the operator-only manifest was installed. No Serve container or stable
+Tailscale identity has been enrolled yet. The remaining bootstrap needs a
+one-use, non-ephemeral auth key for `tag:inference-console-serve`; enter it
+only at the helper's hidden terminal prompt, never in CI variables or chat.
+The latest app tag run stopped at the missing-origin guard before it could
+check or start the Serve sidecar.
+
 Keep public DNS, Funnel, and app ingress closed. A private Serve route does
 not satisfy the host-recovery, public DNS, TLS, or trusted edge rate-limit
 gates for later public exposure in issue
