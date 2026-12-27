@@ -114,6 +114,12 @@ jobs:
           BIFROST_CONFIG_FILE: ${{ github.workspace }}/ops/self-hosted/inference-relay/config.example.json
           BIFROST_LOOPBACK_PORT: "18080"
         run: |
+          set -euo pipefail
+          docker compose \
+            --env-file /dev/null \
+            --project-name hashpass-inference-relay-smoke \
+            --file ops/self-hosted/inference-relay/compose.yaml \
+            config --format json | python3 -c 'import json,sys; d=json.load(sys.stdin); print("resolved_gateway_ports=" + json.dumps(d["services"]["gateway"].get("ports", [])))'
           for service in bifrost gateway; do
             container_id="$(docker compose \
               --env-file /dev/null \
