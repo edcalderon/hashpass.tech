@@ -25,8 +25,12 @@ The tag workflow builds an immutable app image and deploys the published digest
 through a dedicated self-hosted GitHub Actions runner. The runner must be
 registered only for this repository and must not accept untrusted pull-request
 jobs. It needs Docker Compose and outbound HTTPS access to GitHub and GHCR. The
-protected GitHub environment should require the intended release approval
-before the deploy job starts.
+protected GitHub environment is the deployment boundary. During initial
+private-runtime stabilization, its required-reviewer rule is temporarily
+disabled for speed; the tag branch policy remains active. Before declaring
+stable production or opening public access, restore a required reviewer and
+verify the environment rule. This temporary exception does not relax the
+private-network, OIDC, encrypted-volume, or loopback-binding checks.
 
 The tag deploy job joins the private management network and retrieves runtime
 values from Infisical with short-lived GitHub OIDC credentials. Keep these
@@ -67,10 +71,12 @@ subject format, set the discovery URL and issuer to
 `https://token.actions.githubusercontent.com`, subject to
 `repo:hashpass-tech/hashpass.tech:environment:inference-production`, and the
 allowed audience to the existing `INFISICAL_OIDC_AUDIENCE` environment
-variable. The GitHub environment's required reviewer and app-tag policy
-restrict which releases can use this identity. Keep runtime secret files out
-of Git and never print their values in runner logs. Configure these protected
-environment variables: `INFISICAL_PROJECT_SLUG`,
+variable. The app-tag policy restricts which releases can use this identity.
+The required-reviewer rule is temporarily disabled during private-runtime
+stabilization and must be restored before stable production or public access.
+Keep runtime secret files out of Git and never print their values in runner
+logs. Configure these protected environment variables:
+`INFISICAL_PROJECT_SLUG`,
 `INFISICAL_IDENTITY_ID`, `INFISICAL_ENV_SLUG`, `INFISICAL_OIDC_AUDIENCE`,
 `INFISICAL_CONSOLE_SECRET_PATH`, `INFISICAL_BIFROST_SECRET_PATH`,
 `INFISICAL_HOSTNAME`, `TAILSCALE_AUTH_TAG`, and `INFERENCE_RUNTIME_ROOT`.
@@ -107,15 +113,31 @@ trusted edge rate-limit gates in issue
    `prod` unless that is the actual slug. Copy the identity ID from the machine
    identity details. These are identifiers, not credentials. The other
    required values are already listed above.
-4. Verify the protected environment still requires its intended reviewer and
-   permits only `inference-console-v*` tags before the first release. The first
-   tag deploy is the private runtime verification; it does not create public
-   DNS or ingress.
+4. During private-runtime stabilization, verify that the reviewer rule is
+   temporarily disabled and that the environment still permits only
+   `inference-console-v*` tags. Before stable production or public exposure,
+   restore the intended reviewer and verify both controls. The first tag deploy
+   is private runtime verification; it does not create public DNS or ingress.
 
 See Infisical's [GitHub Actions OIDC setup guide](https://infisical.com/blog/github-actions-secrets)
 for the machine identity flow. The repo's deployment workflow additionally
 checks the encrypted runtime mount, secret paths, and required secret names
 without printing secret values.
+
+### Troubleshooting the Tailscale OIDC connection
+
+If the deploy stops while connecting to the private tailnet, open **Tailscale
+Admin → Access controls → Trust credentials**, find the GitHub Actions OIDC
+credential, and inspect its latest token-exchange error. The generic CLI error
+is intentionally not enough to identify a claim mismatch. Check that the
+credential trusts `https://token.actions.githubusercontent.com`, matches the
+GitHub job's repository and `inference-production` environment subject, and
+uses the exact audience configured for its client ID. For node registration,
+the credential needs the `auth_keys` scope, and the tag passed in
+`TAILSCALE_AUTH_TAG` must exactly match the tag selected on the federated
+credential. Do not put the OIDC token or any credential value in issue comments
+or logs. See Tailscale's [workload identity federation guide](https://tailscale.com/docs/features/workload-identity-federation)
+for token-exchange diagnostics and scope requirements.
 
 Each deployment checks `/api/health` locally and requires the response version
 to match the tag. A release tag is rejected if its package version differs or
