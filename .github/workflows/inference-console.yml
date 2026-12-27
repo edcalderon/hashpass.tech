@@ -84,7 +84,6 @@ jobs:
         env:
           BIFROST_ENV_FILE: ${{ runner.temp }}/bifrost-smoke.env
           BIFROST_CONFIG_FILE: ${{ github.workspace }}/ops/self-hosted/inference-relay/config.example.json
-          BIFROST_LOOPBACK_PORT: "18080"
         run: >-
           docker compose
           --env-file /dev/null
@@ -92,19 +91,34 @@ jobs:
           --file ops/self-hosted/inference-relay/compose.yaml
           up -d
 
-      - name: Verify Nginx reaches Bifrost over the private backend network
+      - name: Verify the private gateway route and absence of host ports
         shell: bash
         run: |
           set -euo pipefail
+          gateway_id="$(docker compose \
+            --env-file /dev/null \
+            --project-name hashpass-inference-relay-smoke \
+            --file ops/self-hosted/inference-relay/compose.yaml \
+            ps --quiet gateway)"
+          test -n "$gateway_id"
+          docker inspect "$gateway_id" | python3 -c '
+          import json, sys
+          container = json.load(sys.stdin)[0]
+          bindings = container["HostConfig"].get("PortBindings") or {}
+          assert not bindings, f"gateway unexpectedly publishes host ports: {bindings}"
+          private = container["NetworkSettings"]["Networks"]["hashpass-inference-relay-private"]
+          assert private["IPAddress"] == "172.29.254.2", private["IPAddress"]
+          print("gateway has no host ports and owns private address 172.29.254.2")
+          '
           for attempt in {1..90}; do
-            if curl --noproxy '*' --fail --silent --show-error --max-time 3 \
-              http://127.0.0.1:18080/health >/dev/null 2>&1; then
-              echo "Nginx loopback health proxy reached Bifrost."
+            if docker exec "$gateway_id" wget -q -O /dev/null \
+              http://127.0.0.1:8080/health >/dev/null 2>&1; then
+              echo "Private gateway health proxy reached Bifrost."
               exit 0
             fi
             sleep 2
           done
-          echo "Nginx did not reach Bifrost through the private backend network." >&2
+          echo "Private gateway did not reach Bifrost through the backend network." >&2
           exit 1
 
       - name: Print redacted relay startup diagnostics
@@ -112,14 +126,13 @@ jobs:
         env:
           BIFROST_ENV_FILE: ${{ runner.temp }}/bifrost-smoke.env
           BIFROST_CONFIG_FILE: ${{ github.workspace }}/ops/self-hosted/inference-relay/config.example.json
-          BIFROST_LOOPBACK_PORT: "18080"
         run: |
           set -euo pipefail
           docker compose \
             --env-file /dev/null \
             --project-name hashpass-inference-relay-smoke \
             --file ops/self-hosted/inference-relay/compose.yaml \
-            config --format json | python3 -c 'import json,sys; d=json.load(sys.stdin); print("resolved_gateway_ports=" + json.dumps(d["services"]["gateway"].get("ports", [])))'
+            config --format json | python3 -c 'import json,sys; d=json.load(sys.stdin); g=d["services"]["gateway"]; print("resolved_gateway_ports=" + json.dumps(g.get("ports", []))); print("resolved_private_network=" + json.dumps(d["networks"]["private"]))'
           for service in bifrost gateway; do
             container_id="$(docker compose \
               --env-file /dev/null \
@@ -132,25 +145,6 @@ jobs:
             fi
             docker inspect --format '{{.Name}} state={{.State.Status}} exit={{.State.ExitCode}} restarts={{.RestartCount}} host_bindings={{json .HostConfig.PortBindings}} network_ports={{json .NetworkSettings.Ports}}' "$container_id"
           done
-          docker compose \
-            --env-file /dev/null \
-            --project-name hashpass-inference-relay-smoke \
-            --file ops/self-hosted/inference-relay/compose.yaml \
-            port gateway 8080 2>&1 | sed 's/^/compose_port=/' || true
-          if docker run -d --name hashpass-loopback-port-probe \
-            -p 127.0.0.1:18081:80 \
-            docker.io/library/nginx:1.30.6-alpine3.24@sha256:901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a \
-            >/dev/null 2>&1; then
-            docker inspect --format 'port_probe_host_bindings={{json .HostConfig.PortBindings}} port_probe_network_ports={{json .NetworkSettings.Ports}}' hashpass-loopback-port-probe
-            if curl --noproxy '*' --fail --silent --max-time 3 http://127.0.0.1:18081/ >/dev/null 2>&1; then
-              echo "raw_docker_loopback_publish=ok"
-            else
-              echo "raw_docker_loopback_publish=failed"
-            fi
-            docker rm -f hashpass-loopback-port-probe >/dev/null 2>&1 || true
-          else
-            echo "raw_docker_loopback_publish=container_start_failed"
-          fi
           if docker exec hashpass-inference-relay-smoke-gateway-1 nginx -t >/dev/null 2>&1; then
             echo "nginx_config=valid"
           else
@@ -162,11 +156,11 @@ jobs:
           else
             echo "gateway_to_bifrost=failed"
           fi
-          if curl --noproxy '*' --fail --silent --max-time 3 \
-            http://127.0.0.1:18080/health >/dev/null 2>&1; then
-            echo "host_loopback_proxy=ok"
+          if docker exec hashpass-inference-relay-smoke-gateway-1 \
+            wget -q -O /dev/null http://127.0.0.1:8080/health >/dev/null 2>&1; then
+            echo "gateway_internal_health=ok"
           else
-            echo "host_loopback_proxy=failed"
+            echo "gateway_internal_health=failed"
           fi
           docker compose \
             --env-file /dev/null \
@@ -195,7 +189,6 @@ jobs:
         env:
           BIFROST_ENV_FILE: ${{ runner.temp }}/bifrost-smoke.env
           BIFROST_CONFIG_FILE: ${{ github.workspace }}/ops/self-hosted/inference-relay/config.example.json
-          BIFROST_LOOPBACK_PORT: "18080"
         run: |
           docker compose \
             --env-file /dev/null \

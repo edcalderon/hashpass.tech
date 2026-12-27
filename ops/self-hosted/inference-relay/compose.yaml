@@ -42,11 +42,6 @@ services:
     depends_on:
       bifrost:
         condition: service_started
-    ports:
-      - target: 8080
-        published: "${BIFROST_LOOPBACK_PORT:-18080}"
-        host_ip: 127.0.0.1
-        protocol: tcp
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
     tmpfs:
@@ -54,6 +49,7 @@ services:
     networks:
       backend: {}
       private:
+        ipv4_address: 172.29.254.2
         aliases:
           - bifrost
     logging:
@@ -94,6 +90,10 @@ networks:
   private:
     name: hashpass-inference-relay-private
     internal: true
+    ipam:
+      config:
+        - subnet: 172.29.254.0/29
+          gateway: 172.29.254.1
   backend:
     name: hashpass-inference-relay-backend
     internal: true

@@ -59,9 +59,12 @@ The console env file follows `.env.example`: `INFERENCE_CONSOLE_ORIGIN`,
 the console runtime file, so the console does not receive Bifrost's encryption
 key. Bifrost starts with dashboard and management API authentication enabled
 from its config; no setup-token or first-login bootstrap step is needed. The
-Bifrost loopback port remains `18080`. The compose service joins the Bifrost
-private network and its egress network so it can call the
-configured Hashpass auth services while keeping Bifrost administration private.
+The Bifrost gateway has no host-published port. For direct operator access,
+forward workstation port `18080` to the gateway's fixed address on its internal
+Docker network: `ssh -L 18080:172.29.254.2:8080 <operator>@<ovh-host>`, then open
+`http://127.0.0.1:18080`. The compose service joins the Bifrost private network
+and its egress network so it can call the configured Hashpass auth services
+while keeping Bifrost administration private.
 
 Create an OIDC-only Infisical machine identity for CI, separate from local
 development identities. Give it read-only access to the dedicated runtime
@@ -118,7 +121,9 @@ Compose file reuses it as an external network. Tailscale Serve accepts a
 loopback proxy target, so the browser path is Serve → `127.0.0.1:18080` → a
 small TCP relay → the console's fixed address on that isolated network. The
 Serve node never joins the Bifrost network, and the console's host binding
-remains loopback-only. Install the
+remains loopback-only. The Bifrost dashboard uses a separate internal Docker
+network and the operator SSH tunnel above; neither the dashboard nor Bifrost
+has a host-published port. Install the
 operator-only sidecar manifest with
 `ops/self-hosted/inference-relay/install-private-serve-manifest.sh`; it does
 not start a container or enroll a node. The installed `bootstrap.sh` helper
