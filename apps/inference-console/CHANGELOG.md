@@ -3,6 +3,11 @@
 All notable releases of the internal inference console are recorded here.
 The version stream is independent from the Hashpass platform and mobile release.
 
+
+## 0.1.1
+
+- Internal inference console release.
+
 ## 0.1.0
 
 - Initial internal admin console release baseline.
