@@ -153,7 +153,9 @@ Expected output:
 - TypeScript server adapter for private Bifrost management APIs; no second custom inference proxy.
 - Optional Valkey cache service behind a Compose profile. Bifrost vector-store and cache plugins are disabled until scope-specific cache keys and payload privacy are reviewed.
 
-Remaining before the step is complete: deploy the pinned single-node runtime, verify persistence and Bifrost OSS limits/provider routing, and enforce the d2-4 aggregate upstream concurrency cap at the runtime/reverse-proxy boundary. No inference route is exposed by the Hashpass app in this MVP.
+The runtime scaffold now places Bifrost behind a private Nginx gateway with an aggregate eight-active-request/stream limit, a retryable HTTP 429 plus `Retry-After: 1`, no queue, no direct Bifrost host port, and an internal-only backend network. The console's private Docker network reaches the gateway alias rather than Bifrost directly. `GET /health` bypasses the cap so deployment readiness remains observable during saturation. No inference route is exposed by the Hashpass app in this MVP.
+
+Remaining before the step is complete: deploy the pinned single-node runtime and verify persistence, provider routing, and the eighth/ninth concurrent requests against the exact deployed image. No inference route is exposed by the Hashpass app in this MVP.
 
 #### Verification (critical; panel of two judges, threshold 4.5/5)
 

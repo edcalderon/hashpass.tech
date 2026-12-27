@@ -273,10 +273,10 @@ jobs:
             --file ops/self-hosted/inference-relay/compose.yaml)
           BIFROST_ENV_FILE="$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
             BIFROST_CONFIG_FILE="$INFERENCE_RUNTIME_ROOT/config.json" \
-            "${bifrost_compose[@]}" pull bifrost
+            "${bifrost_compose[@]}" pull bifrost gateway
           BIFROST_ENV_FILE="$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
             BIFROST_CONFIG_FILE="$INFERENCE_RUNTIME_ROOT/config.json" \
-            "${bifrost_compose[@]}" up -d bifrost
+            "${bifrost_compose[@]}" up -d bifrost gateway
           for attempt in $(seq 1 30); do
             if curl --fail --silent --show-error --output /dev/null \
               http://127.0.0.1:18080/health 2>/dev/null; then

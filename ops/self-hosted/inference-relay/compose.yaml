@@ -10,16 +10,47 @@ services:
       APP_DIR: /app/data
       APP_HOST: 0.0.0.0
       APP_PORT: "8080"
-    ports:
-      - "127.0.0.1:${BIFROST_LOOPBACK_PORT:-18080}:8080"
     expose:
       - "8080"
     volumes:
       - bifrost_data:/app/data
       - ${BIFROST_CONFIG_FILE:-./config.example.json}:/app/data/config.json:ro
     networks:
-      - private
+      - backend
+      - cache
       - egress
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+  gateway:
+    image: docker.io/library/nginx:1.30.6-alpine3.24@sha256:901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a
+    restart: unless-stopped
+    user: "101:101"
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: [nginx]
+    command: ["-g", "daemon off;"]
+    depends_on:
+      bifrost:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${BIFROST_LOOPBACK_PORT:-18080}:8080"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    tmpfs:
+      - /tmp:mode=1777,size=32m,noexec,nosuid,nodev
+    networks:
+      backend: {}
+      private:
+        aliases:
+          - bifrost
     logging:
       driver: json-file
       options:
@@ -47,7 +78,7 @@ services:
     expose:
       - "6379"
     networks:
-      - private
+      - cache
     logging:
       driver: json-file
       options:
@@ -57,6 +88,12 @@ services:
 networks:
   private:
     name: hashpass-inference-relay-private
+    internal: true
+  backend:
+    name: hashpass-inference-relay-backend
+    internal: true
+  cache:
+    name: hashpass-inference-relay-cache
     internal: true
   egress:
     name: hashpass-inference-relay-egress
