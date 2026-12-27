@@ -400,17 +400,21 @@ function parseVirtualKeyProviderGrant(value: unknown): BifrostVirtualKeyProvider
 }
 
 function parseVirtualKeys(value: unknown): BifrostVirtualKeysSummary {
-  if (!isRecord(value) || !Array.isArray(value.virtual_keys)) {
-    throw new BifrostAdminAdapterError('invalid_response');
-  }
-  if (value.virtual_keys.length > MAX_VIRTUAL_KEY_ROWS) {
-    throw new BifrostAdminAdapterError('invalid_response');
-  }
+  if (!isRecord(value)) throw new BifrostAdminAdapterError('invalid_response');
   const totalCount = nonNegativeNumber(value.total_count);
-  if (totalCount === null || !Number.isInteger(totalCount) || totalCount < value.virtual_keys.length) {
+  if (totalCount === null || !Number.isInteger(totalCount)) {
     throw new BifrostAdminAdapterError('invalid_response');
   }
-  const keys: BifrostVirtualKeySummary[] = value.virtual_keys.map((row) => {
+
+  // Bifrost v2.9.2 returns `virtual_keys: null` for an empty collection.
+  const virtualKeys = value.virtual_keys === null && totalCount === 0 ? [] : value.virtual_keys;
+  if (!Array.isArray(virtualKeys) || virtualKeys.length > MAX_VIRTUAL_KEY_ROWS) {
+    throw new BifrostAdminAdapterError('invalid_response');
+  }
+  if (totalCount < virtualKeys.length) {
+    throw new BifrostAdminAdapterError('invalid_response');
+  }
+  const keys: BifrostVirtualKeySummary[] = virtualKeys.map((row) => {
     if (!isRecord(row)) throw new BifrostAdminAdapterError('invalid_response');
     const id = boundedString(row.id, 256);
     const name = boundedString(row.name, 256);
