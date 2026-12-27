@@ -26,6 +26,16 @@ public access or change the provider-subscription restrictions in issue #668.
 - The CI Tailscale identity is deliberately ephemeral: its hostname includes
   the workflow run and attempt, and cleanup logs it out. It must not be reused
   as the console's stable browser identity or Serve hostname.
+- The stable Serve bootstrap was rejected twice by the active Tailscale
+  control plane with `requested tags [tag:inference-console-serve] are invalid
+  or not permitted`. The operator helper removed the container and temporary
+  auth file after each failed verification. The candidate policy in
+  `packages/infra/infisical/tailscale/policy.hujson` assigns the tag to
+  `group:infisical-operators`, which includes `edcalderon@github`, but that
+  owner mapping and Serve grant must be present in the active tailnet policy.
+  Merge those entries into the existing policy before retrying; do not replace
+  unrelated tailnet rules. Check whether the one-off key remains active, and
+  generate a fresh one after the policy fix if it is used or revoked.
 - `INFERENCE_CONSOLE_ORIGIN` must exactly match both the browser's HTTPS origin
   and the allowed origin registered with Hashpass Links. The SDK contract test
   uses `https://inference.hash.technology`, but that does not prove the

@@ -112,15 +112,17 @@ container_started=true
 docker compose --project-name "$project_name" --env-file "$env_file" -f "$compose_file" up -d "$service_name"
 
 ready=false
+verification_reason="The private Serve verifier did not return a diagnostic."
 for _ in {1..45}; do
-  if "$verify_script" "$container_name" >/dev/null 2>&1; then
+  if verification_reason="$("$verify_script" "$container_name" 2>&1)"; then
     ready=true
     break
   fi
   sleep 2
 done
 if [[ "$ready" != true ]]; then
-  echo "The serving node did not become authenticated with Serve configured; container cleanup will remove the bootstrap key." >&2
+  printf '%s\n' "$verification_reason" >&2
+  echo "Private Serve verification did not pass; container cleanup will remove the bootstrap key." >&2
   exit 1
 fi
 

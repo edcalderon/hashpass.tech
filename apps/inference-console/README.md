@@ -144,13 +144,27 @@ This is a standard Tailscale one-off auth key, not a Tailnet Lock pre-signed
 key. Tailscale revokes one-off auth keys after use; the enrolled server's
 persistent node state is kept separately on the encrypted runtime volume.
 
+If bootstrap reports `requested tags [tag:inference-console-serve] are invalid
+or not permitted`, fix the active tailnet policy before retrying. In **Access
+controls → JSON editor**, merge the `groups`, `tagOwners`, and Serve TCP/443
+grant from `packages/infra/infisical/tailscale/policy.hujson` into the existing
+policy; preserve the other tailnet rules. The auth-key creator must be a member
+of the owner group. The candidate policy maps `tag:inference-console-serve` to
+`group:infisical-operators`, which includes `edcalderon@github`. After saving
+and confirming the tag owner in **Definitions → Tags**, generate a new one-off
+key if the prior key is shown as used or revoked. This error is a tailnet
+policy rejection, not a TLS, Serve, or Infisical-origin failure.
+
 On 2026-12-27 the OVH runtime mount and isolated ingress network were verified,
-and the operator-only manifest was installed. No Serve container or stable
-Tailscale identity has been enrolled yet. The remaining bootstrap needs a
-one-use, non-ephemeral auth key for `tag:inference-console-serve`; enter it
-only at the helper's hidden terminal prompt, never in CI variables or chat.
-The latest app tag run stopped at the missing-origin guard before it could
-check or start the Serve sidecar.
+and the operator-only manifest was installed. The first Serve bootstrap was
+rejected by the live Tailscale policy with `requested tags
+[tag:inference-console-serve] are invalid or not permitted`; the helper
+removed the container and temporary auth file. A retry with the saved key
+received the same policy rejection. Apply the tag owner and admin TCP/443
+grant to the active tailnet policy before another attempt. Check whether the
+one-off key is still active, and generate a fresh one after the policy fix if
+it has been used or revoked. The console is still undeployed, and the app tag
+workflow remains stopped at the missing-origin guard.
 
 Keep public DNS, Funnel, and app ingress closed. A private Serve route does
 not satisfy the host-recovery, public DNS, TLS, or trusted edge rate-limit
