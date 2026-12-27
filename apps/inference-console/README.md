@@ -132,7 +132,10 @@ credential, and inspect its latest token-exchange error. The generic CLI error
 is intentionally not enough to identify a claim mismatch. Check that the
 credential trusts `https://token.actions.githubusercontent.com`, matches the
 GitHub job's repository and `inference-production` environment subject, and
-uses the exact audience configured for its client ID. For node registration,
+uses the Tailscale-generated audience `api.tailscale.com/<client ID>` for that
+credential as `TAILSCALE_OIDC_AUDIENCE`. The workflow asks GitHub for this
+audience and passes the resulting ID token to Tailscale; it is separate from
+`INFISICAL_OIDC_AUDIENCE`. For node registration,
 the credential needs the `auth_keys` scope, and the tag passed in
 `TAILSCALE_AUTH_TAG` must exactly match the tag selected on the federated
 credential. Do not put the OIDC token or any credential value in issue comments
