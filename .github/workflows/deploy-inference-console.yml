@@ -141,7 +141,13 @@ jobs:
           PY
 
       - name: Connect to the private Infisical tailnet
-        run: python3 apps/inference-console/scripts/tailscale-oidc.py connect
+        uses: tailscale/github-action@53acf823325fe9ca47f4cdaa951f90b4b0de5bb9 # v4.1.1
+        with:
+          oauth-client-id: ${{ vars.TAILSCALE_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TAILSCALE_OIDC_AUDIENCE }}
+          tags: ${{ vars.TAILSCALE_AUTH_TAG }}
+          ping: ${{ secrets.INFISICAL_TAILNET_IP }}
+          log-mode: normal
 
       - name: Validate Infisical identifiers and encrypted runtime mount
         shell: bash
@@ -311,7 +317,7 @@ jobs:
           done
           exit 1
 
-      - name: Remove temporary secret files and disconnect the ephemeral tailnet identity
+      - name: Remove temporary secret files
         if: always()
         shell: bash
         run: |
@@ -320,7 +326,6 @@ jobs:
               "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
               "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env"
           fi
-          python3 apps/inference-console/scripts/tailscale-oidc.py logout
 
       - name: Log out of GitHub Container Registry
         if: always()
