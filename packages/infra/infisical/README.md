@@ -496,11 +496,22 @@ Cut over incrementally:
    update application bootstrap to the owned endpoint. Never log values or
    place exports in CI artifacts.
 
-The production application currently reads its Infisical bootstrap through
-AWS Secrets Manager and uses the CIG endpoint. Changing that runtime path is a
-separate cutover after the owned endpoint is reachable through an approved
-private/authenticated route; this package does not change that application
-behavior.
+The production application reads each stage's Infisical bootstrap through
+AWS Secrets Manager. Its runtime requires an explicit
+`https://secrets.hashpass.tech` origin; missing origins and any other origin
+are rejected. Before deploying the updated client,
+create separate read-only Hashpass identities for development and production,
+validate their project/environment/path scopes, and replace the corresponding
+AWS bootstrap records through an authenticated `hashpass` account session.
+Never reuse a CIG client ID or secret against the Hashpass endpoint, and never
+print bootstrap values during verification. Read-only verification on
+2026-12-27 confirmed both development and production AWS bootstrap records
+still use the deprecated CIG origin. Their values were not printed or
+changed. The organization-level admin machine identity now authenticates, but
+its Secrets Management product membership is empty and the inference project
+lookup returns 403. Grant the identity Secrets Management product access,
+then provision and validate the stage-scoped identities before either AWS
+record is rotated. This repository change does not claim a completed cutover.
 
 ## Reusable base OS blueprint
 

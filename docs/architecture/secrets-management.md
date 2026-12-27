@@ -173,16 +173,26 @@ values until the access and audit gates have been reverified.
 
 **Owner direction (2026-12-27):** the shared CIG Infisical service is deprecated
 for HASHPASS workloads. Do not add new integrations or secrets there. Existing
-deployed consumers may retain their old bootstrap temporarily until their
-Hashpass project, path-scoped workload identity, secret set, and network route
-are migrated and verified. The mobile client now rejects the old CIG origin in
-local development. Deployed Lambdas have temporary compatibility only when
-their AWS bootstrap explicitly names that old origin, so an existing consumer
-is not silently redirected or cut off before its credentials are migrated.
-The runtime warns for that legacy path. Verify each stage's bootstrap and move
-it to the Hashpass endpoint before claiming production cutover. No production
-bootstrap values were inspected or changed here, and no production cutover is
-claimed.
+deployed consumers must be migrated with a Hashpass project, path-scoped
+read-only machine identity, secret set, and approved network route before
+deployment. The mobile runtime requires the explicit origin
+`https://secrets.hashpass.tech` in local configuration and AWS bootstrap
+records; missing origins and any other origin are rejected. Update the `dev`
+and `prod` bootstrap records separately with their matching Hashpass
+credentials before deploying the code change.
+Do not redirect an old CIG client ID/secret to the Hashpass hostname: create
+new identities on the owned instance, validate each stage's scope, then
+rotate the corresponding AWS bootstrap. A read-only verification on
+2026-12-27 confirmed that both development and production bootstrap records
+exist in the validated Hashpass AWS account and still name the deprecated CIG
+origin. Their values were inspected only in memory and were not printed or
+changed. The previous local Infisical user token has an invalid instance
+signature. A separate organization-level Universal Auth machine identity now
+authenticates successfully with the `admin` organization role, but has no
+Secrets Management product membership; the inference project read still
+returns 403. Add that identity to the Secrets Management product before
+creating the replacement stage identities. No AWS bootstrap was rotated and
+no production cutover is claimed.
 
 Production values must not be copied to the owned instance until it has
 verified administrator and workload access controls, least-privilege

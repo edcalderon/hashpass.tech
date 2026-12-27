@@ -40,25 +40,20 @@ interface BootstrapCredentials {
 }
 
 const APPROVED_INFISICAL_ORIGIN = 'https://secrets.hashpass.tech';
-const LEGACY_CIG_INFISICAL_ORIGIN = 'https://secrets.cig.technology';
 
-function resolveApprovedInfisicalOrigin(
-  value: unknown,
-  allowLegacyCig = false
-): string | null {
-  if (value === undefined || value === null || value === '') {
-    return APPROVED_INFISICAL_ORIGIN;
-  }
-  if (typeof value !== 'string') return null;
+function resolveApprovedInfisicalOrigin(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length === 0 || value.trim() !== value) return null;
 
   try {
     const parsed = new URL(value);
-    const validBaseUrl = parsed.pathname === '/' && parsed.search === '' && parsed.hash === '';
+    const validBaseUrl =
+      parsed.pathname === '/' &&
+      parsed.search === '' &&
+      parsed.hash === '' &&
+      parsed.username === '' &&
+      parsed.password === '';
     if (!validBaseUrl) return null;
     if (parsed.origin === APPROVED_INFISICAL_ORIGIN) return APPROVED_INFISICAL_ORIGIN;
-    if (allowLegacyCig && parsed.origin === LEGACY_CIG_INFISICAL_ORIGIN) {
-      return LEGACY_CIG_INFISICAL_ORIGIN;
-    }
     return null;
   } catch {
     return null;
@@ -128,32 +123,25 @@ async function getBootstrapCredentials(): Promise<BootstrapCredentials | null> {
       return null;
     }
     const parsed = JSON.parse(response.SecretString);
-    if (!parsed?.projectId || !parsed?.clientId || !parsed?.clientSecret) {
+    if (
+      !parsed?.projectId ||
+      !parsed?.clientId ||
+      !parsed?.clientSecret ||
+      typeof parsed?.domain !== 'string'
+    ) {
       cachedBootstrap = null;
       return null;
     }
-    // Existing Lambda bootstrap records may keep their explicit CIG origin
-    // temporarily, until each stage has a Hashpass identity and migrated
-    // secret set. Local development never gets this compatibility path, and
-    // an omitted domain defaults to the owned Hashpass instance.
-    const domain = resolveApprovedInfisicalOrigin(
-      parsed.domain,
-      Boolean(
-        process.env.AWS_LAMBDA_FUNCTION_NAME &&
-          process.env.AWS_EXECUTION_ENV?.startsWith('AWS_Lambda_')
-      )
-    );
+    // AWS bootstrap records must explicitly identify the owned Hashpass
+    // origin. Never infer a destination for credentials from a legacy or
+    // incomplete record.
+    const domain = resolveApprovedInfisicalOrigin(parsed.domain);
     if (!domain) {
       console.error(
         '[infisical] AWS bootstrap rejected: the configured Infisical origin is not approved.'
       );
       cachedBootstrap = null;
       return null;
-    }
-    if (domain === LEGACY_CIG_INFISICAL_ORIGIN) {
-      console.warn(
-        '[infisical] AWS bootstrap still uses the deprecated CIG origin; migrate this stage to Hashpass.'
-      );
     }
     cachedBootstrap = {
       domain,
