@@ -8,6 +8,7 @@ on:
     paths:
       - "packages/infra/**"
       - "!packages/infra/terraform/stacks/hashpass-wordpress-multisite/**"
+      - "!packages/infra/vm-baseline/**"
       - "apps/mobile-app/app/api/**"
       - "apps/mobile-app/lib/**"
       - "apps/mobile-app/config/**"
