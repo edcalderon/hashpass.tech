@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in {1..90}; do
-            if curl --fail --silent --show-error --max-time 3 \
+            if curl --noproxy '*' --fail --silent --show-error --max-time 3 \
               http://127.0.0.1:18080/health >/dev/null 2>&1; then
               echo "Nginx loopback health proxy reached Bifrost."
               exit 0
@@ -114,6 +114,35 @@ jobs:
           BIFROST_CONFIG_FILE: ${{ github.workspace }}/ops/self-hosted/inference-relay/config.example.json
           BIFROST_LOOPBACK_PORT: "18080"
         run: |
+          for service in bifrost gateway; do
+            container_id="$(docker compose \
+              --env-file /dev/null \
+              --project-name hashpass-inference-relay-smoke \
+              --file ops/self-hosted/inference-relay/compose.yaml \
+              ps --all --quiet "$service")"
+            if [[ -z "$container_id" ]]; then
+              echo "${service}_container=absent"
+              continue
+            fi
+            docker inspect --format '{{.Name}} state={{.State.Status}} exit={{.State.ExitCode}} restarts={{.RestartCount}} ports={{json .NetworkSettings.Ports}}' "$container_id"
+          done
+          if docker exec hashpass-inference-relay-smoke-gateway-1 nginx -t >/dev/null 2>&1; then
+            echo "nginx_config=valid"
+          else
+            echo "nginx_config=invalid"
+          fi
+          if docker exec hashpass-inference-relay-smoke-gateway-1 \
+            wget -q -O /dev/null http://bifrost-origin:8080/health >/dev/null 2>&1; then
+            echo "gateway_to_bifrost=ok"
+          else
+            echo "gateway_to_bifrost=failed"
+          fi
+          if curl --noproxy '*' --fail --silent --max-time 3 \
+            http://127.0.0.1:18080/health >/dev/null 2>&1; then
+            echo "host_loopback_proxy=ok"
+          else
+            echo "host_loopback_proxy=failed"
+          fi
           docker compose \
             --env-file /dev/null \
             --project-name hashpass-inference-relay-smoke \
