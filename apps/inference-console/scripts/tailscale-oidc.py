@@ -22,13 +22,25 @@ def run_tailscale(arguments, timeout):
             ["tailscale", *arguments],
             check=False,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
             timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise RuntimeError("Tailscale command failed; command output was suppressed.") from error
     if result.returncode != 0:
-        raise RuntimeError("Tailscale command failed; command output was suppressed.")
+        diagnostic = result.stderr.lower()
+        if any(term in diagnostic for term in ("permission denied", "not permitted", "access denied")):
+            reason = "the runner lacks Tailscale daemon access or the requested tag is not permitted"
+        elif any(term in diagnostic for term in ("unauthorized", "forbidden", "invalid token", "401", "403")):
+            reason = "Tailscale rejected the OIDC credential or client policy"
+        elif any(term in diagnostic for term in ("timed out", "timeout", "deadline exceeded")):
+            reason = "the Tailscale command timed out"
+        elif any(term in diagnostic for term in ("tailscaled", "connection refused", "no such file or directory")):
+            reason = "the local Tailscale daemon is unavailable"
+        else:
+            reason = "the cause is unclassified; inspect the runner's Tailscale service journal"
+        raise RuntimeError(f"Tailscale command failed (exit {result.returncode}): {reason}.")
 
 
 def required_environment(name):
