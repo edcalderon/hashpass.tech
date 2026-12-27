@@ -137,6 +137,20 @@ jobs:
             --project-name hashpass-inference-relay-smoke \
             --file ops/self-hosted/inference-relay/compose.yaml \
             port gateway 8080 2>&1 | sed 's/^/compose_port=/' || true
+          if docker run -d --name hashpass-loopback-port-probe \
+            -p 127.0.0.1:18081:80 \
+            docker.io/library/nginx:1.30.6-alpine3.24@sha256:901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a \
+            >/dev/null 2>&1; then
+            docker inspect --format 'port_probe_host_bindings={{json .HostConfig.PortBindings}} port_probe_network_ports={{json .NetworkSettings.Ports}}' hashpass-loopback-port-probe
+            if curl --noproxy '*' --fail --silent --max-time 3 http://127.0.0.1:18081/ >/dev/null 2>&1; then
+              echo "raw_docker_loopback_publish=ok"
+            else
+              echo "raw_docker_loopback_publish=failed"
+            fi
+            docker rm -f hashpass-loopback-port-probe >/dev/null 2>&1 || true
+          else
+            echo "raw_docker_loopback_publish=container_start_failed"
+          fi
           if docker exec hashpass-inference-relay-smoke-gateway-1 nginx -t >/dev/null 2>&1; then
             echo "nginx_config=valid"
           else
