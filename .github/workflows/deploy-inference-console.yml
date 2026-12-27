@@ -149,8 +149,10 @@ jobs:
           set -euo pipefail
           mount_target="$(findmnt -n -o TARGET --target "$INFERENCE_RUNTIME_ROOT")"
           test "$mount_target" = "$INFERENCE_RUNTIME_ROOT"
-          runtime_device="$(findmnt -n -o MAJ:MIN --target "$INFERENCE_RUNTIME_ROOT")"
-          root_device="$(findmnt -n -o MAJ:MIN /)"
+          # findmnt's table output pads MAJ:MIN with whitespace. Use raw output
+          # so the block-device guard compares the actual identifiers.
+          runtime_device="$(findmnt --raw -n -o MAJ:MIN --target "$INFERENCE_RUNTIME_ROOT")"
+          root_device="$(findmnt --raw -n -o MAJ:MIN /)"
           if [[ ! "$runtime_device" =~ ^[0-9]+:[0-9]+$ ]]; then
             echo "::error title=Runtime storage device is unavailable::The runner could not resolve INFERENCE_RUNTIME_ROOT to a block-device identifier."
             exit 1
