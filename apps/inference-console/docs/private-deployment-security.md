@@ -11,28 +11,26 @@ public access or change provider-subscription restrictions.
 - GitHub OIDC authenticates separately to Tailscale and Infisical. Infisical
   returns short-lived credentials; the deployment identity has Viewer access
   to the isolated runtime project.
-- The `inference-console-v0.1.15` image build and publish passed. Its first
-  deploy attempt failed because the runner lacked Tailscale daemon socket
-  access. A time-limited operator grant allowed a retry to pass Tailscale,
-  encrypted-volume, private-route, and both Infisical OIDC secret retrieval
-  checks. Runtime installation then failed because the runner could not write
-  to the existing `secrets` directory. After explicit approval, only that
-  directory was made runner-owned with mode `0700`; the encrypted mount root
-  stayed protected.
-- A subsequent deploy retry passed Tailscale and Infisical again, then failed
-  when it tried to install the non-secret Bifrost config at the encrypted mount
-  root. The deployment workflow now places that config under
+- The `inference-console-v0.1.16` image built and published, and the private
+  deployment passed on retry. The first attempt failed at Tailscale
+  `checkprefs` because the runner's temporary daemon-operator grant was not
+  active when the job connected. Retrying with a 15-minute grant already
+  active passed Tailscale, encrypted-volume and private-route validation, both
+  Infisical OIDC secret retrievals, runtime validation, deployment, and the
+  private health/version check. The grant was revoked and its rollback timer
+  cleared afterward.
+- After explicit approval, only the runtime `secrets` directory was made
+  runner-owned with mode `0700`; the encrypted mount root stayed protected.
+  The workflow stores the non-secret Bifrost config under
   `runner-work/.runtime/inference-console` on the same encrypted volume, where
-  the runner has write access. This change needs a new tag and deployment run.
-  The v0.1.15 image is built, but the console containers have not been deployed.
-- The private origin, Serve certificate, and matching Links API allowlist were
-  previously verified. Recheck the route and exact origin after deployment;
-  until then, the console is not healthy. Public DNS, host ingress, and Funnel
-  remain disabled.
-- Each CI job currently needs a short-lived Tailscale operator grant because
-  logout resets `OperatorUser`. The grant was reset after the failed runs, and
-  its temporary rollback timer was removed. A deterministic least-privilege
-  daemon-access design is still needed for routine deployments.
+  the runner has write access.
+- The private origin, Serve certificate, and matching Links API allowlist are
+  verified, and the app health/version check now passes over the private
+  route. Public DNS, host ingress, and Funnel remain disabled. QR sign-in and
+  denial from outside the tailnet remain unverified.
+- Current deployments need a short-lived Tailscale operator grant for the
+  self-hosted runner because logout resets `OperatorUser`. A deterministic
+  least-privilege daemon-access design is still needed for routine deploys.
 - The workflow's Tailscale connection is for CI access to private Infisical.
   Its identity is deliberately ephemeral: its hostname includes the workflow
   run and attempt, and cleanup logs it out. It must not be reused as the
@@ -40,13 +38,13 @@ public access or change provider-subscription restrictions.
 - The stable serving container is running on the encrypted OVH runtime mount.
   Its node is authenticated, Serve is configured for HTTPS on port 443 with
   Funnel disabled, and the private certificate verifies from an authorized
-  tailnet workstation. The last app check returned 502 because the console
-  app is not deployed. Public DNS and host ingress remain unchanged.
+  tailnet workstation. The v0.1.16 deployment health/version check passed.
+  Public DNS and host ingress remain unchanged.
 - The exact private Serve origin is set in the production
   `/inference-console` path and the matching Links API allowlist. Release
-  v0.1.15 corrects the Bifrost health check to probe the gateway inside its
-  Compose network rather than an unpublished host port. After deploy, verify
-  QR sign-in and session creation, then test denial from outside the tailnet.
+  v0.1.16 corrects the Bifrost health check to probe the gateway inside its
+  Compose network rather than an unpublished host port. QR sign-in and
+  session creation, then denial from outside the tailnet, remain unverified.
 - A user-provided policy screenshot shows `group:inference-console-admins`
   owning the Serve tag and a TCP/443 grant to that tag. The live policy has not
   been read back through the API. Add Serve-specific tests for the admin
@@ -64,10 +62,10 @@ public access or change provider-subscription restrictions.
 
 The checked-in Serve manifest uses an isolated internal Docker network and
 HTTPS on port 443. The stable Serve container is authenticated and its TLS
-certificate verifies over the tailnet. Its request currently reaches the
-configured proxy but returns 502 because the console app is not deployed.
-Keep the existing `127.0.0.1:13001` binding for local diagnostics; Serve does
-not use the host binding. Funnel must remain disabled.
+certificate verifies over the tailnet. The v0.1.16 deployment health and
+version check passed over the private route. Keep the existing
+`127.0.0.1:13001` binding for local diagnostics; Serve does not use the host
+binding. Funnel must remain disabled.
 
 The CI identity cannot provide this stable route. The deployment helper gives
 it a unique `hashpass-inference-ci-<run>-<attempt>` hostname, requests an

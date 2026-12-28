@@ -170,10 +170,10 @@ Tailscale policy did not yet allow the serving tag. After the tag owner and
 admin TCP/443 grant were saved, the stable Serve container enrolled and passed
 the private verifier. Its HTTPS certificate verifies from the tailnet. The
 origin is now set in Infisical and the matching Links API allowlist. The route
-returns 502 until the console is deployed. The next dedicated app tag release
-also fixes the workflow's Bifrost health check, which previously targeted an
-unpublished host port. QR sign-in and off-tailnet denial remain post-deploy
-checks.
+was verified by the v0.1.16 deployment's private health and version check. The
+release also fixes the workflow's Bifrost health check, which previously
+targeted an unpublished host port. QR sign-in and off-tailnet denial remain
+post-deploy checks.
 
 Keep public DNS, Funnel, and app ingress closed. A private Serve route does
 not satisfy the host-recovery, public DNS, TLS, or trusted edge rate-limit
@@ -253,16 +253,16 @@ if they were added only for this setup. Keep the
 
 The `inference-production` GitHub environment is configured for project
 `hashpass-inference-console-pv3t`, environment `prod`, the `/inference-console`
-and `/bifrost` paths, and the `inference-console-v*` tag policy. The v0.1.15
-image build passed. Its first deploy attempt lacked Tailscale daemon socket
-access; a time-limited operator grant let a retry pass Tailscale, Infisical
-OIDC, and secret retrieval. CI then required the runner-owned `secrets`
-directory, which is now mode `0700`. The next retry failed when the workflow
-tried to write Bifrost config at the encrypted mount root. A follow-up release
-moves that non-secret config into the runner-owned encrypted workspace while
-keeping the mount root protected. The stable Serve node and origin checks
-pass, but the console has not deployed. After deployment, verify the
-health/version endpoint, QR sign-in, and denial from outside the tailnet.
+and `/bifrost` paths, and the `inference-console-v*` tag policy. The v0.1.16
+image built and deployed successfully. Its first attempt failed at Tailscale
+`checkprefs` because the runner's temporary daemon-operator grant was not
+active when the job connected. Retrying with a 15-minute grant already active
+passed encrypted-volume and private-route validation, both Infisical OIDC
+secret retrievals, runtime validation, deployment, and the private health and
+version check. The grant was revoked and its rollback timer cleared afterward.
+The non-secret Bifrost config is stored in the runner-writable directory on
+the encrypted volume; the mount root remains protected. Still verify QR
+sign-in and denial from outside the tailnet.
 Never use a placeholder or public origin, and never print client secrets,
 tokens, or secret values.
 
@@ -282,7 +282,11 @@ the credential needs the `auth_keys` scope, and the tag passed in
 `TAILSCALE_AUTH_TAG` must exactly match the tag selected on the federated
 credential. Do not put the OIDC token or any credential value in issue comments
 or logs. See Tailscale's [workload identity federation guide](https://tailscale.com/docs/features/workload-identity-federation)
-for token-exchange diagnostics and scope requirements.
+for token-exchange diagnostics and scope requirements. If the error is
+`checkprefs access denied`, enable the short-lived Tailscale operator grant for
+the self-hosted runner service account before rerunning the job. The current
+daemon's logout resets that grant; keep an automatic expiry armed and clear
+the grant after the run.
 
 Each deployment checks `/api/health` locally and requires the response version
 to match the tag. A release tag is rejected if its package version differs or
