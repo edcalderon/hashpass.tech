@@ -23,7 +23,7 @@ jobs:
       digest: ${{ steps.publish.outputs.digest }}
     steps:
       - name: Checkout the tagged release
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
@@ -40,10 +40,10 @@ jobs:
           echo "version=$tag_version" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -56,7 +56,7 @@ jobs:
 
       - name: Build and publish immutable release image
         id: publish
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: apps/inference-console/Dockerfile
@@ -102,7 +102,7 @@ jobs:
       BIFROST_LOOPBACK_PORT: "18080"
     steps:
       - name: Checkout the tagged deployment manifest
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.ref }}
 
@@ -327,7 +327,7 @@ jobs:
           grep -E '^BIFROST_ADMIN_(USERNAME|PASSWORD)=' "$bifrost_env" >> "$console_env"
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -459,12 +459,28 @@ jobs:
         run: |
           set -euo pipefail
           landing_file="$(mktemp)"
+          headers_file="$(mktemp)"
           health_file="$(mktemp)"
           qr_file="$(mktemp)"
-          trap 'rm -f "$landing_file" "$health_file" "$qr_file"' EXIT
-          curl --fail --silent --show-error --location --max-time 20 \
-            https://hash.technology/ --output "$landing_file"
+          trap 'rm -f "$landing_file" "$headers_file" "$health_file" "$qr_file"' EXIT
+          curl --fail --silent --show-error --max-time 20 \
+            --dump-header "$headers_file" https://hash.technology/ --output "$landing_file"
           grep -q 'HASHPASS Inference Console' "$landing_file"
+          grep -q "v${EXPECTED_VERSION}" "$landing_file"
+          python3 - "$headers_file" <<'PY'
+          import pathlib
+          import sys
+
+          headers = {}
+          for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+              if ":" in line:
+                  name, value = line.split(":", 1)
+                  headers[name.strip().lower()] = value.strip().lower()
+          if headers.get("x-frame-options") != "deny":
+              raise SystemExit("The public dashboard is missing X-Frame-Options: DENY.")
+          if "frame-ancestors 'none'" not in headers.get("content-security-policy", ""):
+              raise SystemExit("The public dashboard is missing a restrictive frame-ancestors policy.")
+          PY
           curl --fail --silent --show-error --max-time 10 \
             https://hash.technology/api/health --output "$health_file"
           python3 - "$health_file" "$EXPECTED_VERSION" <<'PY'
@@ -492,4 +508,4 @@ jobs:
           if data.get("status") != "pending" or not data.get("qrUrl") or relying_party.get("origin") != "https://hash.technology":
               raise SystemExit("The public QR sign-in endpoint did not start a flow for the configured dashboard origin.")
           PY
-          echo "Public landing, tagged health version, and QR sign-in start verified."
+          echo "Public landing, footer and health versions, anti-framing headers, and QR sign-in start verified."

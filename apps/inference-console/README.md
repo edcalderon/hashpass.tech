@@ -31,11 +31,16 @@ through a dedicated self-hosted GitHub Actions runner. The runner must be
 registered only for this repository and must not accept untrusted pull-request
 jobs. It needs Docker Compose and outbound HTTPS access to GitHub and GHCR. The
 protected GitHub environment is the deployment boundary. During initial
-private-runtime stabilization, its required-reviewer rule is temporarily
-disabled for speed; the tag branch policy remains active. Before declaring
-stable production or opening public access, restore a required reviewer and
-verify the environment rule. This temporary exception does not relax the
-private-network, OIDC, encrypted-volume, or loopback-binding checks.
+runtime stabilization, its required-reviewer rule is temporarily disabled for
+speed; the tag branch policy remains active. The dashboard now has an approved
+public HTTPS sign-in front door, while workspace operations remain
+authenticated and the inference API remains private. Restore and verify a
+required reviewer before declaring stable production. This temporary exception
+does not relax the private-network, OIDC, encrypted-volume, or loopback-binding
+checks.
+The deploy workflow pins its external checkout and Docker Actions to verified
+full commit SHAs because the build and deployment jobs handle OIDC and runtime
+secret access.
 
 The tag deploy job joins the private management network and retrieves runtime
 values from Infisical with short-lived GitHub OIDC credentials. Keep these
@@ -84,8 +89,8 @@ subject format, set the discovery URL and issuer to
 `repo:hashpass-tech/hashpass.tech:environment:inference-production`, and the
 allowed audience to the existing `INFISICAL_OIDC_AUDIENCE` environment
 variable. The app-tag policy restricts which releases can use this identity.
-The required-reviewer rule is temporarily disabled during private-runtime
-stabilization and must be restored before stable production or public access.
+The required-reviewer rule is temporarily disabled during runtime stabilization
+and must be restored before stable production.
 Keep runtime secret files out of Git and never print their values in runner
 logs. Configure these protected environment variables:
 `INFISICAL_PROJECT_SLUG`,
@@ -179,26 +184,25 @@ owner in **Definitions → Tags**, generate a new one-off key if the prior key i
 shown as used or revoked. This error is a tailnet policy rejection, not a TLS,
 Serve, or Infisical-origin failure.
 
-On 2026-12-27 the first Serve bootstrap was rejected because the active
-Tailscale policy did not yet allow the serving tag. After the tag owner and
-admin TCP/443 grant were saved, the stable Serve container enrolled and passed
-the private verifier. Its HTTPS certificate verifies from the tailnet. The
-public origin is set in Infisical and the matching Links API allowlist. The
-route was verified by the v0.1.16 deployment's private health and version
-check. That release also fixes the workflow's Bifrost health check, which
-previously targeted an unpublished host port. At v0.1.16, public QR start
-returned 403 because the running console origin did not exactly match the
-apex browser origin; the next release guards the Infisical value and checks
-public QR start.
+On 2026-12-28, `inference-console-v0.1.18` built, deployed, and passed the
+GitHub-hosted public reachability job. The apex landing page, exact tagged
+`/api/health` version, and public QR sign-in start all passed. The QR start
+route now responds successfully for the configured `https://hash.technology`
+origin. A complete HASHPASS approval and session creation, plus denial of
+other identities, still needs an end-to-end operator check.
 
 The public route is `https://hash.technology/` through the Nginx overlay in
 `packages/infra/vm-baseline/ansible/inference-dashboard-public.yml`. Only
 TCP/80 and TCP/443 are public on the OVH security group. TLS private keys live
 on the encrypted runtime volume, Nginx rate-limits public API requests, and
 the renewal timer reloads Nginx after successful certificate renewal.
+The edge sends `X-Frame-Options: DENY` and a CSP `frame-ancestors 'none'`
+policy. The next tag workflow also requires both headers, the footer version,
+and the health version to match before it reports success.
 Tailscale Serve remains a separate, non-Funnel private route. The tag workflow
 also runs a GitHub-hosted public check that requires the landing page, exact
-tagged version from `/api/health`, and a successful public QR sign-in start; a
+tagged version in the footer and `/api/health`, anti-framing headers, and a
+successful public QR sign-in start; a
 successful private container health check alone is not a successful
 deployment.
 
@@ -231,11 +235,11 @@ deployment.
 4. In the same GitHub environment, add the public Tailscale values as
    `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OIDC_AUDIENCE` variables. The
    audience must be exactly `api.tailscale.com/<client ID>`. During
-   private-runtime stabilization, verify that the reviewer rule is temporarily
+   runtime stabilization, verify that the reviewer rule is temporarily
    disabled and that the environment still permits only `inference-console-v*`
-   tags. The temporary reviewer exception remains documented until the first
-   public deployment stabilizes; it does not relax OIDC trust, admin identity
-   checks, encrypted-volume guards, or the public reachability/version check.
+   tags. Restore the required reviewer before stable production; the temporary
+   exception does not relax OIDC trust, identity checks, encrypted-volume
+   guards, anti-framing headers, or the public reachability/version check.
 
 See Infisical's [GitHub Actions OIDC setup guide](https://infisical.com/blog/github-actions-secrets)
 for the machine identity flow. The repo's deployment workflow additionally
@@ -273,19 +277,14 @@ if they were added only for this setup. Keep the
 
 The `inference-production` GitHub environment is configured for project
 `hashpass-inference-console-pv3t`, environment `prod`, the `/inference-console`
-and `/bifrost` paths, and the `inference-console-v*` tag policy. The v0.1.16
-image built and deployed successfully. Its first attempt failed at Tailscale
-`checkprefs` because the runner's temporary daemon-operator grant was not
-active when the job connected. Retrying with a 15-minute grant already active
-passed encrypted-volume and private-route validation, both Infisical OIDC
-secret retrievals, runtime validation, deployment, and the private health and
-version check. The grant was revoked and its rollback timer cleared afterward.
-The non-secret Bifrost config is stored in the runner-writable directory on
-the encrypted volume; the mount root remains protected. At v0.1.16, a public
-QR-start request returned 403 because the running console origin did not match
-the browser's apex origin. The next release adds an exact-origin pre-deploy
-guard and a public QR-start check. A complete HASHPASS app approval and session
-creation still needs an end-to-end operator check.
+and `/bifrost` paths, and the `inference-console-v*` tag policy. The current
+public release is `inference-console-v0.1.18`; build, deployment, and public
+landing/version/QR-start checks passed. The first successful deployment had
+needed a 15-minute Tailscale daemon-operator grant; cleanup revoked the grant
+and cleared its rollback timer. The non-secret Bifrost config stays in the
+runner-writable directory on the encrypted volume, while the mount root
+remains protected. A complete HASHPASS approval and session creation, identity
+denial check, and restoration of the GitHub required-reviewer gate remain open.
 Never use a placeholder or public origin, and never print client secrets,
 tokens, or secret values.
 

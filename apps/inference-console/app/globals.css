@@ -12,6 +12,35 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+.console-shell {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+}
+
+.console-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.console-version-footer {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid;
+  padding: 12px 24px;
+}
+
+@media (max-width: 480px) {
+  .console-version-footer {
+    flex-wrap: wrap;
+    padding-inline: 16px;
+  }
+}
+
 button {
   font: inherit;
 }

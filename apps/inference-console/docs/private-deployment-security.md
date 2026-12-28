@@ -11,22 +11,26 @@ does not change provider-subscription restrictions or permit customer use.
 - GitHub OIDC authenticates separately to Tailscale and Infisical. Infisical
   returns short-lived credentials; the deployment identity has Viewer access
   to the isolated runtime project.
-- The `inference-console-v0.1.16` image built and published, and the private
-  deployment passed on retry. The first attempt failed at Tailscale
-  `checkprefs` because the runner's temporary daemon-operator grant was not
-  active when the job connected. Retrying with a 15-minute grant already
-  active passed Tailscale, encrypted-volume and private-route validation, both
-  Infisical OIDC secret retrievals, runtime validation, deployment, and the
-  private health/version check. The grant was revoked and its rollback timer
-  cleared afterward.
+- The public `inference-console-v0.1.18` image built and deployed. GitHub's
+  public reachability job passed the landing page, exact tagged health version,
+  and QR sign-in start checks. Earlier deployment setup required a 15-minute
+  Tailscale daemon-operator grant; cleanup revoked that grant and cleared its
+  rollback timer.
+- The next release candidate adds a shared runtime-version footer to the
+  sign-in and workspace pages, checks the footer against the release tag, and
+  pins the deployment workflow's checkout and Docker actions to verified full
+  commit SHAs.
 - After explicit approval, only the runtime `secrets` directory was made
   runner-owned with mode `0700`; the encrypted mount root stayed protected.
   The workflow stores the non-secret Bifrost config under
   `runner-work/.runtime/inference-console` on the same encrypted volume, where
   the runner has write access.
-- At v0.1.16 the private Serve certificate and health/version check passed.
-  The public Nginx edge now serves the dashboard at the apex domain with TLS
-  termination on the OVH host; it does not expose Infisical or Bifrost.
+- The Nginx edge serves the dashboard at the apex domain with TLS termination
+  on the OVH host; it does not expose Infisical or Bifrost. A fresh security
+  review found the edge lacked an anti-framing policy. The Nginx template now
+  sends `X-Frame-Options: DENY` and CSP `frame-ancestors 'none'`. A live local
+  HTTPS readback confirmed both after Nginx reload. The next tag release will
+  require both headers in the public reachability check.
 - The self-hosted runner now receives Tailscale operator access through an
   exact sudo wrapper with a root-owned 15-minute rollback timer. CI cleanup
   logs out the ephemeral OIDC node and clears the grant.
@@ -41,12 +45,11 @@ does not change provider-subscription restrictions or permit customer use.
   host. OVH and guest firewalls allow TCP/80 for ACME and redirects and TCP/443
   for the public dashboard; the app remains bound to loopback.
 - The public browser origin is `https://hash.technology` in the production
-  `/inference-console` path and matching Links API allowlist. The running
-  v0.1.16 container did not have that exact origin, so QR start returned 403
-  before authentication began. The release workflow now rejects a non-exact
-  Infisical origin before rollout and checks QR start over public HTTPS.
-  v0.1.16 also corrected the Bifrost health check to probe the gateway inside
-  its Compose network rather than an unpublished host port.
+  `/inference-console` path and matching Links API allowlist. The current
+  deployment's QR start succeeds over public HTTPS. The workflow rejects a
+  non-exact Infisical origin before rollout and checks QR start. A complete
+  HASHPASS approval/session and denial of non-admin identities still needs an
+  end-to-end operator check.
 - A user-provided policy screenshot shows `group:inference-console-admins`
   owning the Serve tag and a TCP/443 grant to that tag. The live policy has not
   been read back through the API. Add Serve-specific tests for the admin
@@ -64,8 +67,8 @@ does not change provider-subscription restrictions or permit customer use.
 
 The checked-in Serve manifest uses an isolated internal Docker network and
 HTTPS on port 443. The stable Serve container is authenticated and its TLS
-certificate verifies over the tailnet. The v0.1.16 deployment health and
-version check passed over the private route. Keep the existing
+certificate verifies over the tailnet. The public v0.1.18 deployment has
+passed the exact tagged health and version check. Keep the existing
 `127.0.0.1:13001` binding for local diagnostics. Funnel remains disabled. The
 public dashboard is a separate Nginx edge terminating HTTPS on host ports
 80/443 and forwarding to the loopback app; it does not forward traffic to
