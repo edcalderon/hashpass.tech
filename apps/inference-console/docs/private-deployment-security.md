@@ -83,9 +83,12 @@ does not change provider-subscription restrictions or permit customer use.
   [52259062488](https://github.com/hashpass-tech/hashpass.tech/actions/runs/52259062488)
   additionally created an active virtual key with `allow_all_providers=false`
   and no provider grants, confirmed it appeared in the management listing with
-  no grants, and removed the ephemeral Compose stack and volume. These are
-  ephemeral integration checks; they do not verify production Bifrost, provider
-  operations, or production key revocation.
+  no grants. Follow-up CI run
+  [52260209169](https://github.com/hashpass-tech/hashpass.tech/actions/runs/52260209169)
+  deleted that key through Bifrost's management API and confirmed no active
+  copy remained in the listing, then removed the ephemeral Compose stack and
+  volume. These are ephemeral integration checks; they do not verify production
+  Bifrost, provider operations, or production key revocation.
 - The global layout renders the runtime package version in a shared footer on
   both sign-in and workspace pages. The deployment workflow checks parsed
   footer text against the exact tagged version and pins checkout and Docker
