@@ -61,7 +61,7 @@ nginx_port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",
 
 sed \
   -e "s|server bifrost-origin:8080;|server 127.0.0.1:${upstream_port};|" \
-  -e "s|listen 8080;|listen ${nginx_port};|" \
+  -e "s|listen 8080;|listen 127.0.0.1:${nginx_port};|" \
   "$gateway_config" > "$tmp_dir/nginx.conf"
 chmod 0644 "$tmp_dir/nginx.conf"
 
