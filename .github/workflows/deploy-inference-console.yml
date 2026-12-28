@@ -302,8 +302,9 @@ jobs:
               exit 1
             }
           done
+          # Infisical/secrets-action writes file exports as KEY='value'.
           if [[ "$(grep -c '^INFERENCE_CONSOLE_ORIGIN=' "$console_env")" != 1 ]] || \
-            ! grep -Fxq 'INFERENCE_CONSOLE_ORIGIN=https://hash.technology' "$console_env"; then
+            ! grep -Fxq "INFERENCE_CONSOLE_ORIGIN='https://hash.technology'" "$console_env"; then
             echo "::error title=Invalid console origin::Set INFERENCE_CONSOLE_ORIGIN to the exact public origin https://hash.technology in Infisical."
             exit 1
           fi
