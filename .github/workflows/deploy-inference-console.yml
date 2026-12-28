@@ -66,7 +66,7 @@ jobs:
           build-args: |
             INFERENCE_CONSOLE_VERSION=${{ steps.version.outputs.version }}
           labels: |
-            org.opencontainers.image.title=Hashpass Inference Console
+            org.opencontainers.image.title=HASHPASS Inference Console
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=inference-console
@@ -176,7 +176,11 @@ jobs:
 
       - name: Connect to the private Infisical tailnet
         if: env.INFISICAL_TRANSPORT == 'tailscale'
-        run: python3 apps/inference-console/scripts/tailscale-oidc.py connect
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n /usr/local/sbin/hashpass-inference-runner-tailscale-operator enable
+          python3 apps/inference-console/scripts/tailscale-oidc.py connect
 
       - name: Validate Infisical identifiers and encrypted runtime mount
         shell: bash
@@ -298,6 +302,11 @@ jobs:
               exit 1
             }
           done
+          if [[ "$(grep -c '^INFERENCE_CONSOLE_ORIGIN=' "$console_env")" != 1 ]] || \
+            ! grep -Fxq 'INFERENCE_CONSOLE_ORIGIN=https://hash.technology' "$console_env"; then
+            echo "::error title=Invalid console origin::Set INFERENCE_CONSOLE_ORIGIN to the exact public origin https://hash.technology in Infisical."
+            exit 1
+          fi
           for key in BIFROST_ADMIN_USERNAME BIFROST_ADMIN_PASSWORD BIFROST_ENCRYPTION_KEY; do
             grep -q "^${key}=" "$bifrost_env" || {
               echo "::error title=Incomplete Bifrost secret set::Missing $key in the Infisical /bifrost path."
@@ -410,6 +419,7 @@ jobs:
         if: always()
         shell: bash
         run: |
+          set +e
           if [[ -n "${INFERENCE_RUNTIME_ROOT:-}" && -d "$INFERENCE_RUNTIME_ROOT/.ci-secrets" ]]; then
             rm -f \
               "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
@@ -422,8 +432,63 @@ jobs:
           fi
           if [[ "${INFISICAL_TRANSPORT:-}" == tailscale ]]; then
             python3 apps/inference-console/scripts/tailscale-oidc.py logout
+            logout_status=$?
+            sudo -n /usr/local/sbin/hashpass-inference-runner-tailscale-operator disable
+            operator_status=$?
+            if [[ "$logout_status" != 0 || "$operator_status" != 0 ]]; then
+              echo "::error title=Tailnet cleanup failed::The temporary inference runner operator grant or OIDC tailnet session could not be cleared."
+              exit 1
+            fi
           fi
 
       - name: Log out of GitHub Container Registry
         if: always()
         run: docker logout ghcr.io
+
+  public-reachability:
+    needs: [build, deploy]
+    if: github.repository == 'hashpass-tech/hashpass.tech'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the public dashboard landing and deployed version
+        env:
+          EXPECTED_VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          landing_file="$(mktemp)"
+          health_file="$(mktemp)"
+          qr_file="$(mktemp)"
+          trap 'rm -f "$landing_file" "$health_file" "$qr_file"' EXIT
+          curl --fail --silent --show-error --location --max-time 20 \
+            https://hash.technology/ --output "$landing_file"
+          grep -q 'HASHPASS Inference Console' "$landing_file"
+          curl --fail --silent --show-error --max-time 10 \
+            https://hash.technology/api/health --output "$health_file"
+          python3 - "$health_file" "$EXPECTED_VERSION" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          data = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          if data.get("status") != "ok" or data.get("service") != "inference-console" or data.get("version") != sys.argv[2]:
+              raise SystemExit("The public inference dashboard is reachable but is not serving the tagged version.")
+          PY
+          curl --fail --silent --show-error --max-time 20 \
+            --request POST \
+            --header 'Origin: https://hash.technology' \
+            --header 'Content-Type: application/json' \
+            --data '{}' \
+            https://hash.technology/api/auth/qr/start --output "$qr_file"
+          python3 - "$qr_file" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          data = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          relying_party = data.get("relyingParty") or {}
+          if data.get("status") != "pending" or not data.get("qrUrl") or relying_party.get("origin") != "https://hash.technology":
+              raise SystemExit("The public QR sign-in endpoint did not start a flow for the configured dashboard origin.")
+          PY
+          echo "Public landing, tagged health version, and QR sign-in start verified."

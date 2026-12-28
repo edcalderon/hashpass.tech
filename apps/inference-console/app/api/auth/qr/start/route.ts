@@ -22,6 +22,6 @@ export async function POST(request: Request) {
     response.cookies.set(flowCookieName(), flowId, sessionCookieOptions(180));
     return response;
   } catch {
-    return NextResponse.json({ error: 'Hashpass sign-in could not start' }, { status: 503 });
+    return NextResponse.json({ error: 'HASHPASS sign-in could not start' }, { status: 503 });
   }
 }

@@ -13,7 +13,7 @@ const REVALIDATE_AFTER_MS = 5 * 60 * 1000;
 
 export class InferenceAdminAccessDeniedError extends Error {
   constructor() {
-    super('This Hashpass account is not authorized for the internal inference console');
+    super('This HASHPASS account is not authorized for the inference console');
     this.name = 'InferenceAdminAccessDeniedError';
   }
 }
@@ -27,10 +27,10 @@ function authClient() {
 
 function decodeClaims(accessToken: string): JwtClaims {
   const segments = accessToken.split('.');
-  if (segments.length !== 3) throw new Error('Hashpass access token is malformed');
+  if (segments.length !== 3) throw new Error('HASHPASS access token is malformed');
   const decoded = Buffer.from(segments[1]!, 'base64url').toString('utf8');
   const value = JSON.parse(decoded) as unknown;
-  if (!value || typeof value !== 'object') throw new Error('Hashpass access token claims are invalid');
+  if (!value || typeof value !== 'object') throw new Error('HASHPASS access token claims are invalid');
   return value as JwtClaims;
 }
 
@@ -99,9 +99,9 @@ export async function createInferenceSession(
   csrfToken: string;
 }> {
   const registeredContext = registeredInferenceContext(clientContext);
-  if (!registeredContext) throw new Error('Hashpass Inference relying-party context is invalid');
+  if (!registeredContext) throw new Error('HASHPASS Inference relying-party context is invalid');
   const verified = await verifyQrSession(session);
-  if (!verified) throw new Error('Hashpass identity validation failed');
+  if (!verified) throw new Error('HASHPASS identity validation failed');
 
   const id = randomBytes(32).toString('base64url');
   const now = new Date();

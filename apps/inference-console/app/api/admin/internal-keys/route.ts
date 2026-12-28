@@ -131,7 +131,7 @@ export async function POST(request: Request) {
   try {
     created = await createBifrostVirtualKey({
       name: `hashpass-${projectSlug}-${name}`,
-      description: `Internal Hashpass scope ${projectSlug}; internal use only; not for customer or commercial use.`,
+      description: `Internal HASHPASS scope ${projectSlug}; internal use only; not for customer or commercial use.`,
       is_active: true,
       allow_all_providers: false,
       provider_configs: providerConfigs,
@@ -196,7 +196,7 @@ export async function POST(request: Request) {
   } catch {
     await client.query('ROLLBACK').catch(() => undefined);
     await deleteBifrostVirtualKey(created.id).catch(() => undefined);
-    return NextResponse.json({ error: 'Bifrost created the key, but Hashpass could not save its audit record; the Bifrost key was removed' }, { status: 503 });
+    return NextResponse.json({ error: 'Bifrost created the key, but HASHPASS could not save its audit record; the Bifrost key was removed' }, { status: 503 });
   } finally {
     client.release();
   }
@@ -261,7 +261,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ status: 'revoked' }, { headers: { 'cache-control': 'no-store' } });
   } catch {
     await client.query('ROLLBACK').catch(() => undefined);
-    return NextResponse.json({ error: 'Bifrost revoked the key but its Hashpass record could not be updated' }, { status: 503 });
+    return NextResponse.json({ error: 'Bifrost revoked the key but its HASHPASS record could not be updated' }, { status: 503 });
   } finally {
     client.release();
   }

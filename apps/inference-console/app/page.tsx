@@ -26,7 +26,7 @@ export default async function HomePage() {
     const requestHeaders = await headers();
     session = await resolveInferenceSession(new Request('http://localhost/', { headers: new Headers(requestHeaders) }));
   } catch {
-    return <Unavailable title="Console temporarily unavailable" message="Hashpass identity or internal admin storage could not be checked. Try again shortly." />;
+    return <Unavailable title="Console temporarily unavailable" message="HASHPASS identity or workspace storage could not be checked. Try again shortly." />;
   }
 
   if (!session) return <SignInPanel />;
@@ -40,6 +40,6 @@ export default async function HomePage() {
       />
     );
   } catch {
-    return <Unavailable title="Admin state is temporarily unavailable" message="Your Hashpass admin session is active, but the internal database could not be read. Try again shortly." />;
+    return <Unavailable title="Workspace temporarily unavailable" message="Your HASHPASS session is active, but workspace data could not be read. Try again shortly." />;
   }
 }

@@ -1,0 +1,54 @@
+---
+- name: Provision a time-limited Tailscale operator grant for inference deploys
+  hosts: inference
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Require the dedicated inference runner account
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/id
+          - -u
+          - inference-runner
+      changed_when: false
+
+    - name: Require the Tailscale system daemon
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/systemctl
+          - is-active
+          - --quiet
+          - tailscaled.service
+      changed_when: false
+
+    - name: Install the fixed-action operator grant helper
+      ansible.builtin.copy:
+        src: ../scripts/hashpass-inference-runner-tailscale-operator
+        dest: /usr/local/sbin/hashpass-inference-runner-tailscale-operator
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Permit the runner to call only the operator helper actions
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/inference-runner-tailscale-operator
+        owner: root
+        group: root
+        mode: "0440"
+        content: |
+          inference-runner ALL=(root) NOPASSWD: /usr/local/sbin/hashpass-inference-runner-tailscale-operator enable, /usr/local/sbin/hashpass-inference-runner-tailscale-operator disable
+
+    - name: Validate the exact inference runner sudo rule
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/visudo
+          - -cf
+          - /etc/sudoers.d/inference-runner-tailscale-operator
+      changed_when: false
+
+    - name: Clear any existing operator grant and expiry timer
+      ansible.builtin.command:
+        argv:
+          - /usr/local/sbin/hashpass-inference-runner-tailscale-operator
+          - disable
+      changed_when: false

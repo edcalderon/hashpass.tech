@@ -1,0 +1,76 @@
+server {
+    listen 80;
+    server_name {{ inference_dashboard_domain }} {{ inference_dashboard_www_domain }};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+    }
+
+    location / {
+        return 308 https://{{ inference_dashboard_domain }}$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name {{ inference_dashboard_www_domain }};
+
+    ssl_certificate {{ inference_dashboard_cert_root }}/live/{{ inference_dashboard_domain }}/fullchain.pem;
+    ssl_certificate_key {{ inference_dashboard_cert_root }}/live/{{ inference_dashboard_domain }}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:INFERENCE_TLS:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+    server_tokens off;
+
+    return 308 https://{{ inference_dashboard_domain }}$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name {{ inference_dashboard_domain }};
+
+    ssl_certificate {{ inference_dashboard_cert_root }}/live/{{ inference_dashboard_domain }}/fullchain.pem;
+    ssl_certificate_key {{ inference_dashboard_cert_root }}/live/{{ inference_dashboard_domain }}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:INFERENCE_TLS:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+    server_tokens off;
+
+    add_header Strict-Transport-Security "max-age=86400" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    access_log /var/log/nginx/hashpass-inference-console-access.log hashpass_console_public;
+    error_log /var/log/nginx/hashpass-inference-console-error.log warn;
+
+    client_max_body_size 1m;
+    limit_conn inference_console_connections 20;
+    limit_req_status 429;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header Connection "";
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 75s;
+
+    location = /api/auth/qr/start {
+        limit_req zone=inference_console_api burst=30 nodelay;
+        limit_req zone=inference_console_qr_start burst=2 nodelay;
+        proxy_pass {{ inference_dashboard_origin }};
+    }
+
+    location /api/ {
+        limit_req zone=inference_console_api burst=30 nodelay;
+        proxy_pass {{ inference_dashboard_origin }};
+    }
+
+    location / {
+        proxy_pass {{ inference_dashboard_origin }};
+    }
+}

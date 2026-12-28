@@ -1,8 +1,13 @@
-# Hashpass Inference Console
+# HASHPASS Inference Console
 
 **INTERNAL USE ONLY · NOT FOR CUSTOMER OR COMMERCIAL USE.** This app has an
 independent semantic version and release stream. Its releases do not change the
 root platform or mobile version.
+
+The dashboard is available at <https://hash.technology/>. The landing page
+uses HASHPASS sign-in; workspace access still requires a valid, verified
+HASHPASS session. The `www` host redirects to the apex. The site is not a
+customer inference API or a commercial service.
 
 ## Release
 
@@ -67,7 +72,7 @@ The Bifrost gateway has no host-published port. For direct operator access,
 forward workstation port `18080` to the gateway's fixed address on its internal
 Docker network: `ssh -L 18080:172.29.254.2:8080 <operator>@<ovh-host>`, then open
 `http://127.0.0.1:18080`. The compose service joins the Bifrost private network
-and its egress network so it can call the configured Hashpass auth services
+and its egress network so it can call the configured HASHPASS auth services
 while keeping Bifrost administration private.
 
 Create an OIDC-only Infisical machine identity for CI, separate from local
@@ -109,23 +114,32 @@ To switch the host route, apply the Ansible overlay with
 the playbook and the GitHub environment together. To roll back, restore
 `tailscale` and the tailnet IP in both places. The detailed comparison and prerequisites are in
 [the private deployment security report](docs/private-deployment-security.md).
-Keep the console and Bifrost administration surfaces private. Access the
-console through Tailscale Serve only after a separate stable serving-node
-identity and an admin-only tailnet grant are verified. The deployment's
-per-run ephemeral Tailscale OIDC identity is for CI-to-Infisical access and
-cannot provide a stable browser hostname. Set the exact Serve HTTPS origin in
-both the console secret path and the Hashpass Links relying-party allowlist.
-Keep the host's memory-only Tailscale daemon dedicated to CI. The serving
-identity must have separate persistent state on the encrypted runtime volume;
-the route and restart behavior are specified in the private deployment
-security report.
+The app container remains bound to loopback. Browser access uses the public
+Nginx edge at `https://hash.technology/`; `www.hash.technology` redirects to
+the apex. The edge accepts only HTTP for ACME challenges and redirects, and
+HTTPS for the dashboard. It applies per-IP limits to `/api/` and a stricter
+limit to QR sign-in starts, then proxies to `127.0.0.1:13001`. Bifrost stays on
+its private Docker network. Tailscale Funnel remains disabled; Tailscale OIDC
+is still used for CI-to-Infisical access.
+
+Set `INFERENCE_CONSOLE_ORIGIN` in Infisical and
+`HASHPASS_INFERENCE_AUTH_ORIGINS` in the Links API runtime to the exact
+`https://hash.technology` origin. The landing page is public, while workspace
+data and actions require a valid HASHPASS session and the configured access
+grant. Keep every unauthorized identity denied. The public origin is enabled
+with Route 53, the OVH 80/443 security-group rules, the TLS certificate, Nginx
+rate limits, and an external reachability check in place. The tag workflow
+fails before rollout if the Infisical origin is not the exact public origin,
+then verifies the landing page, tagged health version, and QR sign-in start
+over HTTPS.
 The installer creates `hashpass-inference-console-ingress`, an internal
 network shared only by the console and the separate Serve sidecar; the app
-Compose file reuses it as an external network. Tailscale Serve accepts a
-loopback proxy target, so the browser path is Serve → `127.0.0.1:18080` → a
-small TCP relay → the console's fixed address on that isolated network. The
-Serve node never joins the Bifrost network, and the console's host binding
-remains loopback-only. The Bifrost dashboard uses a separate internal Docker
+Compose file reuses it as an external network. The public browser path is
+Nginx → `127.0.0.1:13001` → the console. The private Tailscale Serve route
+remains separately available to authorized operators through its loopback
+relay and is not the public relying-party origin. The Serve node never joins
+the Bifrost network, and the console's host binding remains loopback-only. The
+Bifrost dashboard uses a separate internal Docker
 network and the operator SSH tunnel above; neither the dashboard nor Bifrost
 has a host-published port. Install the
 operator-only sidecar manifest with
@@ -169,18 +183,24 @@ On 2026-12-27 the first Serve bootstrap was rejected because the active
 Tailscale policy did not yet allow the serving tag. After the tag owner and
 admin TCP/443 grant were saved, the stable Serve container enrolled and passed
 the private verifier. Its HTTPS certificate verifies from the tailnet. The
-origin is now set in Infisical and the matching Links API allowlist. The route
-was verified by the v0.1.16 deployment's private health and version check. The
-release also fixes the workflow's Bifrost health check, which previously
-targeted an unpublished host port. QR sign-in and off-tailnet denial remain
-post-deploy checks.
+public origin is set in Infisical and the matching Links API allowlist. The
+route was verified by the v0.1.16 deployment's private health and version
+check. That release also fixes the workflow's Bifrost health check, which
+previously targeted an unpublished host port. At v0.1.16, public QR start
+returned 403 because the running console origin did not exactly match the
+apex browser origin; the next release guards the Infisical value and checks
+public QR start.
 
-Keep public DNS, Funnel, and app ingress closed. A private Serve route does
-not satisfy the host-recovery, public DNS, TLS, or trusted edge rate-limit
-gates for later public exposure in issue
-[#667](https://github.com/hashpass-tech/hashpass.tech/issues/667).
-If a stable Serve node is unavailable, use the documented operator-only SSH
-plus locally trusted TLS path rather than exposing the OVH host.
+The public route is `https://hash.technology/` through the Nginx overlay in
+`packages/infra/vm-baseline/ansible/inference-dashboard-public.yml`. Only
+TCP/80 and TCP/443 are public on the OVH security group. TLS private keys live
+on the encrypted runtime volume, Nginx rate-limits public API requests, and
+the renewal timer reloads Nginx after successful certificate renewal.
+Tailscale Serve remains a separate, non-Funnel private route. The tag workflow
+also runs a GitHub-hosted public check that requires the landing page, exact
+tagged version from `/api/health`, and a successful public QR sign-in start; a
+successful private container health check alone is not a successful
+deployment.
 
 ### One-time Infisical and GitHub setup
 
@@ -213,9 +233,9 @@ plus locally trusted TLS path rather than exposing the OVH host.
    audience must be exactly `api.tailscale.com/<client ID>`. During
    private-runtime stabilization, verify that the reviewer rule is temporarily
    disabled and that the environment still permits only `inference-console-v*`
-   tags. Before stable production or public exposure, restore the intended
-   reviewer and verify both controls. The first tag deploy is private runtime
-   verification; it does not create public DNS or ingress.
+   tags. The temporary reviewer exception remains documented until the first
+   public deployment stabilizes; it does not relax OIDC trust, admin identity
+   checks, encrypted-volume guards, or the public reachability/version check.
 
 See Infisical's [GitHub Actions OIDC setup guide](https://infisical.com/blog/github-actions-secrets)
 for the machine identity flow. The repo's deployment workflow additionally
@@ -261,8 +281,11 @@ passed encrypted-volume and private-route validation, both Infisical OIDC
 secret retrievals, runtime validation, deployment, and the private health and
 version check. The grant was revoked and its rollback timer cleared afterward.
 The non-secret Bifrost config is stored in the runner-writable directory on
-the encrypted volume; the mount root remains protected. Still verify QR
-sign-in and denial from outside the tailnet.
+the encrypted volume; the mount root remains protected. At v0.1.16, a public
+QR-start request returned 403 because the running console origin did not match
+the browser's apex origin. The next release adds an exact-origin pre-deploy
+guard and a public QR-start check. A complete HASHPASS app approval and session
+creation still needs an end-to-end operator check.
 Never use a placeholder or public origin, and never print client secrets,
 tokens, or secret values.
 

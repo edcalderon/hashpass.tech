@@ -377,12 +377,12 @@
         state: started
       when: inference_infisical_transport == "tailscale"
 
-    - name: Allow only the dedicated runner account to control the Tailscale daemon
+    - name: Keep Tailscale operator access disabled outside deployment windows
       ansible.builtin.command:
         argv:
           - tailscale
           - set
-          - "--operator={{ inference_runner_user }}"
+          - --operator=
       changed_when: false
       when: inference_infisical_transport == "tailscale"
 

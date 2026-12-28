@@ -46,6 +46,26 @@ resource "aws_route53_record" "mcp" {
   records = [var.mcp_ipv4_address]
 }
 
+resource "aws_route53_record" "inference_console" {
+  count = var.inference_console_ipv4_address == null ? 0 : 1
+
+  zone_id = aws_route53_zone.inference.zone_id
+  name    = trim(var.inference_zone_name, ".")
+  type    = "A"
+  ttl     = 300
+  records = [var.inference_console_ipv4_address]
+}
+
+resource "aws_route53_record" "inference_console_www" {
+  count = var.inference_console_ipv4_address == null ? 0 : 1
+
+  zone_id = aws_route53_zone.inference.zone_id
+  name    = "www.${trim(var.inference_zone_name, ".")}"
+  type    = "CNAME"
+  ttl     = 300
+  records = [aws_route53_record.inference_console[0].fqdn]
+}
+
 # hpass.id and hashp.link back the multi-domain QR/short-link redirect
 # (see packages/infra/terraform/stacks/hashpass-links-api) -- both are
 # registered at Spaceship and, as of this stack's last apply, still on

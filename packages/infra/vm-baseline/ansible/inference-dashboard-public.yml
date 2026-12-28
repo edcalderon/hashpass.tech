@@ -1,0 +1,359 @@
+---
+- name: Publish the internal inference dashboard over HTTPS
+  hosts: inference
+  become: true
+  gather_facts: true
+  vars:
+    inference_runtime_root: /srv/hashpass-inference
+    inference_dashboard_domain: hash.technology
+    inference_dashboard_www_domain: www.hash.technology
+    inference_dashboard_origin: http://127.0.0.1:13001
+    inference_dashboard_cert_root: "{{ inference_runtime_root }}/public-tls"
+    inference_dashboard_cert_work: "{{ inference_runtime_root }}/public-tls-work"
+  pre_tasks:
+    - name: Require explicit authorization for public dashboard ingress
+      ansible.builtin.assert:
+        that:
+          - inference_dashboard_public_access_authorized | default(false) | bool
+        fail_msg: Re-run with inference_dashboard_public_access_authorized=true after approving public dashboard access.
+
+    - name: Require Debian 12
+      ansible.builtin.assert:
+        that:
+          - ansible_facts["distribution"] == "Debian"
+          - ansible_facts["distribution_major_version"] == "12"
+        fail_msg: The inference dashboard public overlay supports Debian 12 only.
+
+    - name: Require the dedicated encrypted inference volume
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --noheadings
+          - --raw
+          - --output
+          - TARGET
+          - --target
+          - "{{ inference_runtime_root }}"
+      register: inference_dashboard_mount
+      changed_when: false
+      failed_when: inference_dashboard_mount.stdout | trim != inference_runtime_root
+
+    - name: Read the root filesystem device
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --noheadings
+          - --raw
+          - --output
+          - MAJ:MIN
+          - --target
+          - /
+      register: inference_dashboard_root_device
+      changed_when: false
+
+    - name: Read the encrypted inference volume device
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --noheadings
+          - --raw
+          - --output
+          - MAJ:MIN
+          - --target
+          - "{{ inference_runtime_root }}"
+      register: inference_dashboard_data_device
+      changed_when: false
+
+    - name: Require TLS private keys to be stored on the encrypted volume
+      ansible.builtin.assert:
+        that:
+          - inference_dashboard_data_device.stdout | trim != inference_dashboard_root_device.stdout | trim
+        fail_msg: The dashboard TLS keys must stay on the dedicated encrypted inference volume.
+
+  tasks:
+    - name: Install Nginx and Certbot from Debian packages
+      ansible.builtin.apt:
+        name:
+          - nginx
+          - certbot
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Require the existing Hashpass host firewall service
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/systemctl
+          - is-active
+          - --quiet
+          - hashpass-host-firewall.service
+      changed_when: false
+
+    - name: Require the existing Hashpass firewall helper
+      ansible.builtin.stat:
+        path: /usr/local/sbin/hashpass-host-firewall
+      register: inference_dashboard_firewall_helper
+
+    - name: Validate the existing firewall helper before extending its web ingress
+      ansible.builtin.assert:
+        that:
+          - inference_dashboard_firewall_helper.stat.exists
+          - inference_dashboard_firewall_helper.stat.isreg
+          - inference_dashboard_firewall_helper.stat.pw_name == "root"
+          - inference_dashboard_firewall_helper.stat.mode == "0750"
+        fail_msg: The existing root-owned firewall helper is missing or has an unexpected mode.
+
+    - name: Add the dashboard web ports before the host firewall drop rule
+      ansible.builtin.lineinfile:
+        path: /usr/local/sbin/hashpass-host-firewall
+        line: "$IPT -A HASHPASS-INPUT -p tcp --dport {{ item }} -j ACCEPT"
+        insertbefore: '^\$IPT -A HASHPASS-INPUT -j DROP$'
+        state: present
+        owner: root
+        group: root
+        mode: "0750"
+        validate: /bin/bash -n %s
+      loop:
+        - 80
+        - 443
+      register: inference_dashboard_firewall_rules
+
+    - name: Reload only the existing Hashpass host firewall policy
+      ansible.builtin.systemd:
+        name: hashpass-host-firewall.service
+        state: restarted
+      when: inference_dashboard_firewall_rules is changed
+
+    - name: Verify the dashboard ports are accepted by the host firewall
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/iptables
+          - -C
+          - HASHPASS-INPUT
+          - -p
+          - tcp
+          - --dport
+          - "{{ item }}"
+          - -j
+          - ACCEPT
+      changed_when: false
+      loop:
+        - 80
+        - 443
+
+    - name: Create the ACME challenge webroot
+      ansible.builtin.file:
+        path: /var/www/letsencrypt
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create encrypted TLS certificate directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop:
+        - "{{ inference_dashboard_cert_root }}"
+        - "{{ inference_dashboard_cert_work }}"
+
+    - name: Install public edge rate limits and access-log format
+      ansible.builtin.copy:
+        dest: /etc/nginx/conf.d/hashpass-inference-console-limits.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          limit_req_zone $binary_remote_addr zone=inference_console_api:10m rate=120r/m;
+          limit_req_zone $binary_remote_addr zone=inference_console_qr_start:10m rate=5r/m;
+          limit_conn_zone $binary_remote_addr zone=inference_console_connections:10m;
+          log_format hashpass_console_public '$remote_addr $status $request_method $uri $body_bytes_sent $request_time';
+
+    - name: Install temporary HTTP configuration for ACME validation
+      ansible.builtin.copy:
+        dest: /etc/nginx/sites-available/hashpass-inference-console
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          server {
+              listen 80;
+              server_name {{ inference_dashboard_domain }} {{ inference_dashboard_www_domain }};
+
+              location ^~ /.well-known/acme-challenge/ {
+                  root /var/www/letsencrypt;
+                  default_type text/plain;
+              }
+
+              location / {
+                  return 503;
+              }
+          }
+
+    - name: Enable the dashboard Nginx site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/hashpass-inference-console
+        dest: /etc/nginx/sites-enabled/hashpass-inference-console
+        state: link
+        owner: root
+        group: root
+
+    - name: Remove the default Nginx site
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+
+    - name: Validate and start the ACME-only Nginx configuration
+      ansible.builtin.shell: |
+        set -euo pipefail
+        /usr/sbin/nginx -t
+        /usr/bin/systemctl enable nginx.service
+        if /usr/bin/systemctl is-active --quiet nginx.service; then
+          /usr/bin/systemctl reload nginx.service
+        else
+          /usr/bin/systemctl start nginx.service
+        fi
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Request the public dashboard certificate
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/certbot
+          - certonly
+          - --webroot
+          - --webroot-path
+          - /var/www/letsencrypt
+          - --config-dir
+          - "{{ inference_dashboard_cert_root }}"
+          - --work-dir
+          - "{{ inference_dashboard_cert_work }}"
+          - --logs-dir
+          - /var/log/letsencrypt
+          - --cert-name
+          - "{{ inference_dashboard_domain }}"
+          - --domain
+          - "{{ inference_dashboard_domain }}"
+          - --domain
+          - "{{ inference_dashboard_www_domain }}"
+          - --agree-tos
+          - --register-unsafely-without-email
+          - --non-interactive
+          - --expand
+      register: inference_dashboard_certificate
+      changed_when: "'Congratulations' in inference_dashboard_certificate.stdout or 'Successfully received certificate' in inference_dashboard_certificate.stdout"
+
+    - name: Install the HTTPS dashboard proxy and trusted request limits
+      ansible.builtin.template:
+        src: templates/inference-dashboard-public.nginx.conf.j2
+        dest: /etc/nginx/sites-available/hashpass-inference-console
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Create the Nginx systemd override directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/nginx.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Ensure Nginx starts after the encrypted certificate volume is mounted
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/nginx.service.d/inference-volume.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          RequiresMountsFor={{ inference_runtime_root }}
+
+    - name: Install the Nginx certificate renewal hook
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/hashpass-inference-console-reload-nginx
+        owner: root
+        group: root
+        mode: "0750"
+        content: |
+          #!/bin/sh
+          set -eu
+          /usr/bin/systemctl reload nginx.service
+
+    - name: Install the encrypted-volume-aware certificate renewal service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/hashpass-inference-console-cert-renew.service
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Renew the Hashpass Inference Console public TLS certificate
+          RequiresMountsFor={{ inference_runtime_root }}
+          After=network-online.target nginx.service
+          Wants=network-online.target
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/bin/certbot renew --quiet --config-dir {{ inference_dashboard_cert_root }} --work-dir {{ inference_dashboard_cert_work }} --logs-dir /var/log/letsencrypt --deploy-hook /usr/local/sbin/hashpass-inference-console-reload-nginx
+
+    - name: Install the certificate renewal timer
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/hashpass-inference-console-cert-renew.timer
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Check the Hashpass Inference Console certificate twice daily
+
+          [Timer]
+          OnCalendar=*-*-* 03,15:00:00
+          RandomizedDelaySec=1h
+          Persistent=true
+
+          [Install]
+          WantedBy=timers.target
+
+    - name: Validate public proxy configuration and load systemd units
+      ansible.builtin.shell: |
+        set -euo pipefail
+        /usr/sbin/nginx -t
+        /usr/bin/systemctl daemon-reload
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Reload Nginx with the HTTPS dashboard route
+      ansible.builtin.systemd:
+        name: nginx.service
+        state: reloaded
+        enabled: true
+
+    - name: Enable the certificate renewal timer
+      ansible.builtin.systemd:
+        name: hashpass-inference-console-cert-renew.timer
+        state: started
+        enabled: true
+
+    - name: Verify Nginx is active
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/systemctl
+          - is-active
+          - --quiet
+          - nginx.service
+      changed_when: false
+
+    - name: Verify certificate renewal is scheduled
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/systemctl
+          - is-enabled
+          - --quiet
+          - hashpass-inference-console-cert-renew.timer
+      changed_when: false

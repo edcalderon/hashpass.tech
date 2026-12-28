@@ -26,7 +26,7 @@ export function SignInPanel() {
     let active = true;
     void fetch('/api/auth/session', { cache: 'no-store' })
       .then(async (response) => {
-        if (!response.ok) throw new Error('Hashpass session check failed');
+        if (!response.ok) throw new Error('HASHPASS session check failed');
         return response.json() as Promise<SessionResponse>;
       })
       .then((result) => {
@@ -42,7 +42,7 @@ export function SignInPanel() {
       .catch(() => {
         if (active) {
           setPanelState('error');
-          setMessage('Hashpass sign-in is temporarily unavailable. Try again shortly.');
+          setMessage('HASHPASS sign-in is temporarily unavailable. Try again shortly.');
         }
       });
     return () => {
@@ -74,7 +74,7 @@ export function SignInPanel() {
         if (result.status === 'denied' && result.reason === 'internal_admin_only') {
           setPending(null);
           setPanelState('signed-out');
-          setMessage('This Hashpass account is not authorized. The console is restricted to its verified global administrator.');
+          setMessage('This HASHPASS account does not have access to this workspace.');
           return;
         }
         if (!response.ok) throw new Error('Sign-in status could not be checked');
@@ -118,7 +118,7 @@ export function SignInPanel() {
       setPending(result);
       setPanelState('signed-out');
     } catch {
-      setMessage('Hashpass sign-in could not start. Try again shortly.');
+      setMessage('HASHPASS sign-in could not start. Try again shortly.');
     } finally {
       setBusy(false);
     }
@@ -148,56 +148,103 @@ export function SignInPanel() {
 
   return (
     <View style={{ flex: 1, minHeight: '100%', justifyContent: 'center', padding: uiTokens.space.lg, backgroundColor: palette.canvas }}>
-      <Surface mode="light" style={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: uiTokens.space.xl, gap: uiTokens.space.lg, borderRadius: uiTokens.radius.card }}>
-        <View style={{ gap: uiTokens.space.sm }}>
-          <Text style={{ color: palette.accent, fontSize: uiTokens.type.label, fontWeight: '700', letterSpacing: 1.2 }}>HASHPASS</Text>
-          <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.heading, lineHeight: 40, fontWeight: '800' }}>Inference Console</Text>
-          <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>
-            Sign in with Hashpass to manage internal inference providers. Access is limited to the verified global administrator.
-          </Text>
+      <View style={{ width: '100%', maxWidth: 1080, alignSelf: 'center', gap: uiTokens.space.lg }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: uiTokens.space.md, paddingHorizontal: uiTokens.space.xs }}>
+          <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '800', letterSpacing: 1.4 }}>HASHPASS</Text>
+          <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, fontWeight: '700', letterSpacing: 1 }}>INFERENCE / WORKSPACE</Text>
         </View>
 
-        {panelState === 'checking' ? (
-          <Text style={{ color: palette.muted, fontSize: uiTokens.type.body }}>Checking your Hashpass session…</Text>
-        ) : null}
-
-        {panelState === 'signed-in' && user ? (
-          <View style={{ gap: uiTokens.space.md }}>
-            <View style={{ gap: uiTokens.space.xs }}>
-              <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>SIGNED IN</Text>
-              <Text style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>{user.email ?? 'Hashpass account'}</Text>
-              {user.globalAdmin ? <Text style={{ color: palette.success, fontSize: uiTokens.type.label }}>Global administrator</Text> : null}
-            </View>
-            <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>
-              Your Hashpass identity is verified and this internal administration console is available to you.
+        <Surface
+          mode="light"
+          style={{
+            width: '100%',
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: uiTokens.space.xxl,
+            padding: uiTokens.space.xl,
+            borderRadius: uiTokens.radius.card,
+          }}
+        >
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 300, gap: uiTokens.space.md }}>
+            <View style={{ width: 40, height: 4, borderRadius: uiTokens.radius.pill, backgroundColor: palette.accent }} />
+            <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, fontWeight: '700', letterSpacing: 1 }}>PROVIDER CONTROL PLANE</Text>
+            <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.display, lineHeight: 48, fontWeight: '800', letterSpacing: -1 }}>
+              Inference Console
             </Text>
-            <ActionButton label="Sign out" variant="secondary" loading={busy} onPress={signOut} />
-          </View>
-        ) : null}
+            <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24, maxWidth: 480 }}>
+              Bring provider connections, model profiles, project access, and service health together in one workspace.
+            </Text>
 
-        {panelState === 'signed-out' ? (
-          <View style={{ gap: uiTokens.space.md }}>
-            {pending ? (
-              <View style={{ alignItems: 'center', gap: uiTokens.space.md, padding: uiTokens.space.lg, backgroundColor: palette.raised, borderColor: palette.border, borderWidth: 1, borderRadius: uiTokens.radius.media }}>
-                <QRCode value={pending.qrUrl} size={220} bgColor={palette.raised} fgColor={palette.text} />
-                <View style={{ alignItems: 'center', gap: uiTokens.space.xs }}>
-                  <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>{pending.relyingParty.displayName}</Text>
-                  <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>{pending.relyingParty.origin}</Text>
-                  <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, textAlign: 'center' }}>
-                    Scan this code with the Hashpass app and approve the sign-in request.
-                  </Text>
-                </View>
+            <View style={{ gap: uiTokens.space.sm, marginTop: uiTokens.space.md }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiTokens.space.md, borderTopWidth: 1, borderTopColor: palette.border, paddingTop: uiTokens.space.md }}>
+                <Text style={{ color: palette.accent, fontSize: uiTokens.type.caption, fontWeight: '700' }}>01</Text>
+                <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Provider connections</Text>
               </View>
-            ) : (
-              <ActionButton label="Continue with Hashpass" loading={busy} onPress={startSignIn} />
-            )}
-            {pending ? <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, textAlign: 'center' }}>Waiting for approval…</Text> : null}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiTokens.space.md, borderTopWidth: 1, borderTopColor: palette.border, paddingTop: uiTokens.space.md }}>
+                <Text style={{ color: palette.accent, fontSize: uiTokens.type.caption, fontWeight: '700' }}>02</Text>
+                <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Model profiles</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiTokens.space.md, borderTopWidth: 1, borderTopColor: palette.border, paddingTop: uiTokens.space.md }}>
+                <Text style={{ color: palette.accent, fontSize: uiTokens.type.caption, fontWeight: '700' }}>03</Text>
+                <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Projects and access</Text>
+              </View>
+            </View>
           </View>
-        ) : null}
 
-        {message ? <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: uiTokens.type.label }}>{message}</Text> : null}
-        {panelState === 'error' ? <ActionButton label="Check again" variant="secondary" onPress={() => window.location.reload()} /> : null}
-      </Surface>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, maxWidth: 360, gap: uiTokens.space.lg }}>
+            <View style={{ gap: uiTokens.space.xs }}>
+              <Text style={{ color: palette.accent, fontSize: uiTokens.type.caption, fontWeight: '700', letterSpacing: 1 }}>SIGN IN</Text>
+              <Text style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Continue to your workspace</Text>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.label, lineHeight: 21 }}>Use your HASHPASS account to continue.</Text>
+            </View>
+
+            {panelState === 'checking' ? (
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body }}>Checking your HASHPASS session…</Text>
+            ) : null}
+
+            {panelState === 'signed-in' && user ? (
+              <View style={{ gap: uiTokens.space.md }}>
+                <View style={{ gap: uiTokens.space.xs }}>
+                  <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>SIGNED IN</Text>
+                  <Text style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>{user.email ?? 'HASHPASS account'}</Text>
+                  {user.globalAdmin ? <Text style={{ color: palette.success, fontSize: uiTokens.type.label }}>Access verified</Text> : null}
+                </View>
+                <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>
+                  Your HASHPASS identity is verified and your workspace is ready.
+                </Text>
+                <ActionButton label="Sign out" variant="secondary" loading={busy} onPress={signOut} />
+              </View>
+            ) : null}
+
+            {panelState === 'signed-out' ? (
+              <View style={{ gap: uiTokens.space.md }}>
+                {pending ? (
+                  <View style={{ alignItems: 'center', gap: uiTokens.space.md, padding: uiTokens.space.lg, backgroundColor: palette.raised, borderColor: palette.border, borderWidth: 1, borderRadius: uiTokens.radius.media }}>
+                    <QRCode value={pending.qrUrl} size={220} bgColor={palette.raised} fgColor={palette.text} />
+                    <View style={{ alignItems: 'center', gap: uiTokens.space.xs }}>
+                      <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>{pending.relyingParty.displayName}</Text>
+                      <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>{pending.relyingParty.origin}</Text>
+                      <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, textAlign: 'center' }}>
+                        Scan with the HASHPASS app and approve the sign-in request.
+                      </Text>
+                    </View>
+                  </View>
+                ) : (
+                  <ActionButton label="Continue with HASHPASS" loading={busy} onPress={startSignIn} />
+                )}
+                {pending ? <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, textAlign: 'center' }}>Waiting for approval…</Text> : null}
+              </View>
+            ) : null}
+
+            {message ? <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: uiTokens.type.label }}>{message}</Text> : null}
+            {panelState === 'error' ? <ActionButton label="Try again" variant="secondary" onPress={() => window.location.reload()} /> : null}
+          </View>
+        </Surface>
+        <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, textAlign: 'right', paddingHorizontal: uiTokens.space.xs }}>
+          HASHPASS · INFERENCE
+        </Text>
+      </View>
     </View>
   );
 }

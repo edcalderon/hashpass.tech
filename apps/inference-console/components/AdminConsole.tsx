@@ -78,7 +78,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
       if (!response.ok) throw new Error('Internal status could not be refreshed');
       setSnapshot(await response.json() as AdminConsoleSnapshot);
     } catch {
-      setMessage('The admin snapshot could not be refreshed. Check the service status and try again.');
+      setMessage('Workspace data could not be refreshed. Check the service status and try again.');
     } finally {
       setBusy(false);
     }
@@ -145,7 +145,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
       if (!response.ok) throw new Error(result.error ?? 'Provider connection could not be saved');
       setConnectionName(''); setProviderCode(''); setTermsReference(''); setTermsReviewed(false);
       await refresh();
-      setMessage('Bifrost accepted the provider API key. Hashpass stored only safe connection metadata.');
+      setMessage('Bifrost accepted the provider API key. HASHPASS stored only safe connection metadata.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Provider connection could not be saved');
     } finally {
@@ -166,7 +166,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Provider key could not be revoked');
       await refresh();
-      setMessage('Provider key removed from Bifrost and its Hashpass connection disabled.');
+      setMessage('Provider key removed from Bifrost and its HASHPASS connection disabled.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Provider key could not be revoked');
     } finally {
@@ -300,7 +300,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
     models: 'Model profiles',
     'internal-keys': 'Internal Bifrost keys',
     scopes: 'Internal project scopes',
-    audit: 'Recent admin activity',
+    audit: 'Recent activity',
   }[tab];
 
   return (
@@ -309,8 +309,8 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: uiTokens.space.md }}>
           <View style={{ gap: uiTokens.space.xs }}>
             <Text style={{ color: palette.accent, fontSize: uiTokens.type.caption, fontWeight: '700', letterSpacing: 1.2 }}>HASHPASS · OPERATIONS</Text>
-            <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.heading, fontWeight: '800' }}>Inference administration</Text>
-            <Text style={{ color: palette.muted, fontSize: uiTokens.type.body }}>{user.email ?? 'Verified Hashpass administrator'}</Text>
+            <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.heading, fontWeight: '800' }}>Inference Console</Text>
+            <Text style={{ color: palette.muted, fontSize: uiTokens.type.body }}>{user.email ?? 'Verified HASHPASS account'}</Text>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.sm }}>
             <ActionButton label="Refresh status" variant="secondary" loading={busy} onPress={refresh} />
@@ -340,7 +340,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
           onChange={setTab}
           fullWidth
           scrollable
-          accessibilityLabel="Inference administration sections"
+          accessibilityLabel="Inference Console sections"
         />
 
         {tab === 'overview' ? (
@@ -359,7 +359,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
               <Surface mode="light" style={{ flexGrow: 1, flexBasis: 220, padding: uiTokens.space.lg, gap: uiTokens.space.sm }}>
                 <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>MODEL ALIASES</Text>
                 <Text style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>{snapshot.profiles.length}</Text>
-                <Text style={{ color: palette.muted, fontSize: uiTokens.type.body }}>Internal profiles in Hashpass</Text>
+                <Text style={{ color: palette.muted, fontSize: uiTokens.type.body }}>Internal profiles in HASHPASS</Text>
               </Surface>
               <Surface mode="light" style={{ flexGrow: 1, flexBasis: 220, padding: uiTokens.space.lg, gap: uiTokens.space.sm }}>
                 <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>INTERNAL SCOPES</Text>
@@ -375,7 +375,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Operations boundary</Text>
               <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>
-                Hashpass stores internal scopes, safe connector metadata, model profile records and audit events. Bifrost owns provider credentials, routing, virtual keys and gateway limits. This console can create and revoke internal Bifrost keys with explicit provider, model and rate-limit settings; the raw key is shown once at creation.
+                HASHPASS stores internal scopes, safe connector metadata, model profile records and audit events. Bifrost owns provider credentials, routing, virtual keys and gateway limits. This console can create and revoke internal Bifrost keys with explicit provider, model and rate-limit settings; the raw key is shown once at creation.
               </Text>
               <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>
                 BYOK connections must use provider-approved credentials and authorization flows. Do not pool consumer subscription quotas.
@@ -398,7 +398,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
           <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
             <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>{sectionTitle}</Text>
             <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>
-              Add a provider API key through the private Bifrost management API. The credential is submitted once, forwarded server-to-server, and never stored or returned by Hashpass. Consumer subscription tokens are not supported.
+              Add a provider API key through the private Bifrost management API. The credential is submitted once, forwarded server-to-server, and never stored or returned by HASHPASS. Consumer subscription tokens are not supported.
             </Text>
             <View style={{ padding: uiTokens.space.md, backgroundColor: palette.raised, borderColor: palette.border, borderWidth: 1, borderRadius: uiTokens.radius.media, gap: uiTokens.space.xs }}>
               <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>Private Bifrost dashboard</Text>
@@ -414,10 +414,10 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                 <Badge mode="light" tone={provider.enabled === true ? 'accent' : 'neutral'}>{provider.enabled === null ? 'STATUS UNKNOWN' : provider.enabled ? 'ENABLED' : 'DISABLED'}</Badge>
               </View>
             ))}
-            {snapshot.gateway.providersAvailable && snapshot.gateway.providers.length === 0 ? <EmptyState title="No provider configured" body="Add an approved provider-issued API key through this internal admin panel, then return here to review model profiles." /> : null}
+            {snapshot.gateway.providersAvailable && snapshot.gateway.providers.length === 0 ? <EmptyState title="No provider configured" body="Add an approved provider-issued API key through this workspace, then return here to review model profiles." /> : null}
             {!snapshot.gateway.providersAvailable ? <EmptyState title="Provider inventory unavailable" body="Bifrost is reachable, but provider inventory could not be read through its management API." /> : null}
-            <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Hashpass tracks connection names, provider identifiers, credential class and terms-review references only. It does not store provider keys.</Text>
-            <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Terms approval is a manual administrator attestation. Hashpass does not automatically verify the provider terms or whether a Bifrost key ID is configured.</Text>
+            <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>HASHPASS tracks connection names, provider identifiers, credential class and terms-review references only. It does not store provider keys.</Text>
+            <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Terms approval is a manual service-owner attestation. HASHPASS does not automatically verify the provider terms or whether a Bifrost key ID is configured.</Text>
             <View style={{ height: 1, backgroundColor: palette.border, marginVertical: uiTokens.space.sm }} />
             <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Register safe connection metadata</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.md }}>
@@ -450,7 +450,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                 <Badge mode="light" tone={key.active ? 'accent' : 'neutral'}>{key.active ? 'ACTIVE' : 'INACTIVE'}</Badge>
                 {key.expiresAt ? <KeyValue label="Expires" value={new Date(key.expiresAt).toLocaleString()} /> : null}
               </View>
-            )) : <EmptyState title="Virtual-key inventory unavailable" body="Bifrost did not return safe virtual-key metadata for this admin snapshot." />}
+            )) : <EmptyState title="Virtual-key inventory unavailable" body="Bifrost did not return safe virtual-key metadata for this workspace." />}
             {snapshot.gateway.virtualKeysTruncated ? <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Showing the first 100 entries of {snapshot.gateway.virtualKeyCount} virtual keys.</Text> : null}
           </Surface>
         ) : null}
@@ -459,7 +459,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
           <View style={{ gap: uiTokens.space.md }}>
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Create an internal model profile</Text>
-              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Profiles record a Hashpass internal alias for a model currently visible in Bifrost. Internal virtual keys use the exact provider model ID and key allowlist selected in the Internal keys section.</Text>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Profiles record a HASHPASS internal alias for a model currently visible in Bifrost. Internal virtual keys use the exact provider model ID and key allowlist selected in the Internal keys section.</Text>
               {snapshot.connections.length ? (
                 <>
                   <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Select an approved provider connection</Text>
@@ -479,7 +479,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                 <View style={{ minWidth: 220, flexGrow: 1 }}><FormField mode="light" label="Capabilities (comma separated)" value={profileCapabilities} onChangeText={setProfileCapabilities} placeholder="chat,tools,vision" maxLength={400} /></View>
               </View>
               <ActionButton label="Save model profile" loading={busy} disabled={!snapshot.connections.length || !snapshot.gateway.modelsAvailable} onPress={createModelProfile} />
-              <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Context and output limits should come from the selected provider model documentation. Hashpass does not infer commercial pricing or expose a customer model catalog.</Text>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Context and output limits should come from the selected provider model documentation. HASHPASS does not infer commercial pricing or expose a customer model catalog.</Text>
             </Surface>
 
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
@@ -502,7 +502,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                   if (match) setProfileConnectionId(match.id);
                 }} />
               )) : null}
-              {snapshot.gateway.modelsAvailable && snapshot.gateway.models.length === 0 ? <EmptyState title="No models visible" body="Configure a provider and model in Bifrost before adding a Hashpass alias." /> : null}
+              {snapshot.gateway.modelsAvailable && snapshot.gateway.models.length === 0 ? <EmptyState title="No models visible" body="Configure a provider and model in Bifrost before adding a HASHPASS alias." /> : null}
               {!snapshot.gateway.modelsAvailable ? <EmptyState title="Model inventory unavailable" body="The private Bifrost model-list endpoint is unavailable or not configured." /> : null}
             </Surface>
           </View>
@@ -512,7 +512,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
           <View style={{ gap: uiTokens.space.md }}>
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Create an internal Bifrost key</Text>
-              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>This key is for an approved internal Hashpass service only. It is not a customer key, commercial credential or subscription-sharing mechanism. The raw key is returned once and is never stored by Hashpass.</Text>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>This key is for an approved internal HASHPASS service only. It is not a customer key, commercial credential or subscription-sharing mechanism. The raw key is returned once and is never stored by HASHPASS.</Text>
               <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Internal project scope</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
                 {snapshot.projects.filter((project) => project.status === 'active').map((project) => (
@@ -541,7 +541,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
             {oneTimeKey ? (
               <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
                 <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Save this key now</Text>
-                <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>This is the only time Hashpass can show the raw value. Store it in the approved internal secret manager, then clear it from this page.</Text>
+                <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>This is the only time HASHPASS can show the raw value. Store it in the approved internal secret manager, then clear it from this page.</Text>
                 <KeyValue label="Name" value={oneTimeKey.name} />
                 <KeyValue label="Bifrost key ID" value={oneTimeKey.keyId} />
                 <Text selectable accessibilityLabel="One-time internal Bifrost API key" style={{ color: palette.text, backgroundColor: palette.raised, borderColor: palette.border, borderWidth: 1, borderRadius: uiTokens.radius.input, padding: uiTokens.space.md, fontSize: uiTokens.type.label, fontFamily: 'monospace' }}>{oneTimeKey.apiKey}</Text>
@@ -587,7 +587,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                   <KeyValue label="App key" value={project.appKey} />
                   <Badge mode="light" tone={statusTone(project.status)}>{project.status.toUpperCase()}</Badge>
                 </View>
-              )) : <EmptyState title="No internal scopes registered" body="Use this form to add an internal Hashpass service or project boundary." />}
+              )) : <EmptyState title="No internal scopes registered" body="Use this form to add an internal HASHPASS service or project boundary." />}
             </Surface>
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Explicit model access</Text>
@@ -628,7 +628,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                 <KeyValue label="Actor" value={event.actorEmail ?? 'System'} />
                 <KeyValue label="Time" value={new Date(event.occurredAt).toLocaleString()} />
               </View>
-            )) : <EmptyState title="No admin activity recorded yet" body="Internal scope creation and other protected changes will appear here." />}
+            )) : <EmptyState title="No activity recorded yet" body="Internal scope creation and other protected changes will appear here." />}
           </Surface>
         ) : null}
 

@@ -3,6 +3,7 @@ aws_region = "us-east-2"
 
 # Set privately at apply time; do not commit the live VPS address.
 # mcp_ipv4_address = "192.0.2.10"
+# inference_console_ipv4_address = "192.0.2.20"
 
 tech_zone_name = "hashpass.tech"
 inference_zone_name = "hash.technology"

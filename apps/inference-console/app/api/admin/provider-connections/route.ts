@@ -189,7 +189,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ status: 'disabled' }, { headers: { 'cache-control': 'no-store' } });
   } catch {
     await client.query('ROLLBACK').catch(() => undefined);
-    return NextResponse.json({ error: 'Provider connection was revoked in Bifrost but its Hashpass record could not be updated' }, { status: 503 });
+    return NextResponse.json({ error: 'Provider connection was revoked in Bifrost but its HASHPASS record could not be updated' }, { status: 503 });
   } finally {
     client.release();
   }

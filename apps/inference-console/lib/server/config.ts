@@ -47,14 +47,14 @@ export function supabaseConfig(): { url: string; anonKey: string; issuer: string
   const url = requiredEnv('SUPABASE_URL').replace(/\/$/, '');
   const issuer = requiredEnv('HASHPASS_AUTH_ISSUER').replace(/\/$/, '');
   if (issuer !== `${url}/auth/v1`) {
-    throw new Error('HASHPASS_AUTH_ISSUER does not match the configured Hashpass Supabase issuer');
+    throw new Error('HASHPASS_AUTH_ISSUER does not match the configured HASHPASS Supabase issuer');
   }
   return {
     url,
     anonKey: requiredEnv('SUPABASE_ANON_KEY'),
     issuer,
     // This validates the Supabase access-token `aud` claim. The separate
-    // Hashpass Inference relying-party audience is bound to the QR challenge.
+    // HASHPASS Inference relying-party audience is bound to the QR challenge.
     supabaseTokenAudience: process.env.HASHPASS_AUTH_TOKEN_AUDIENCE?.trim() || 'authenticated',
   };
 }

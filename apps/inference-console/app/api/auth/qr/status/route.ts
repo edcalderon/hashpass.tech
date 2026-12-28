@@ -71,7 +71,7 @@ export async function POST(request: Request) {
       response.cookies.set(flowCookieName(), '', sessionCookieOptions(0));
       return response;
     }
-    const response = NextResponse.json({ error: 'Hashpass sign-in could not be completed' }, { status: 502 });
+    const response = NextResponse.json({ error: 'HASHPASS sign-in could not be completed' }, { status: 502 });
     response.cookies.set(flowCookieName(), '', sessionCookieOptions(0));
     return response;
   }

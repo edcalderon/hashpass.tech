@@ -36,7 +36,7 @@ export async function beginInferenceQrLogin(): Promise<{
   const relyingParty = result.challenge.relyingParty;
   const clientContext = registeredInferenceContext(relyingParty);
   if (!relyingParty || !clientContext || relyingParty.origin !== consoleOrigin()) {
-    throw new Error('Hashpass Inference relying-party registration does not match this console');
+    throw new Error('HASHPASS Inference relying-party registration does not match this console');
   }
 
   const flowId = randomBytes(32).toString('base64url');

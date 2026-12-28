@@ -196,10 +196,15 @@ creates a scoped release commit/tag on `develop`, and pushes to `origin` and
 the dedicated `inference-production` self-hosted runner on the OVH VM. Do not
 run the root release command to publish an inference-console-only change.
 
-The deployment binds only to `127.0.0.1:13001`; public DNS/TLS and ingress stay
-gated on issue #667's host hardening, recovery, and trusted rate-limit checks.
-The runner must be isolated to this repository and must not run pull-request
-jobs from untrusted branches. Bifrost remains a separate pinned service.
+The app container binds only to `127.0.0.1:13001`. The public dashboard origin
+is `https://hash.technology/`, served by the OVH host's Nginx edge with
+Let's Encrypt TLS, encrypted-volume certificate storage, and trusted per-IP
+limits on API and QR sign-in requests. Route 53 and the OVH security group are
+managed separately from the app image. The tag workflow must pass a public
+landing check and an exact `/api/health` version check before deployment is
+reported successful. The runner must be isolated to this repository and must
+not run pull-request jobs from untrusted branches. Bifrost remains private and
+is a separate pinned service.
 
 ### Mobile Android Release Workflow
 

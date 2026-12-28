@@ -64,12 +64,12 @@ The internal inference console uses a separate service overlay at
 inference VM after confirming that `/srv/hashpass-inference` is the mounted
 encrypted data volume and that `inference-runner` already exists in the
 `docker` group. The playbook installs Docker Engine and Tailscale from their
-signed Debian repositories, puts Docker and containerd state on the data
-volume, and gives the runner account Tailscale operator access without sudo
-when the selected transport is `tailscale`. Its Tailscale daemon keeps state
-in memory; GitHub Actions joins with OIDC as an ephemeral node and logs out at
-the end of each deployment. In `ovh-vrack` mode the playbook stops and
-disables Tailscale.
+signed Debian repositories and puts Docker and containerd state on the data
+volume. Its Tailscale daemon keeps state in memory; GitHub Actions joins with
+OIDC as an ephemeral node and logs out at the end of each deployment. The
+operator permission is cleared by this bootstrap and provisioned separately
+as a 15-minute sudo-wrapped grant for each deployment. In `ovh-vrack` mode the
+playbook stops and disables Tailscale.
 
 Pass `inference_infisical_transport` (`tailscale` or `ovh-vrack`) and its
 corresponding address variable through a mode-`0600` local Ansible vars file:
@@ -80,6 +80,23 @@ in a tracked inventory. The playbook pins the private Infisical hostname to
 the selected address and verifies the result; it does not change public DNS,
 the OVH security group, or public web ingress. The GitHub environment's
 `INFISICAL_TRANSPORT` and private address must match the host bootstrap mode.
+
+The public dashboard overlay is
+`ansible/inference-dashboard-public.yml`. It requires the explicit
+`inference_dashboard_public_access_authorized=true` variable, the encrypted
+runtime mount, a public Route 53 A record, and the OVH adapter's
+`public_tcp_ports = [80, 443]`. Nginx proxies to the app's loopback port,
+stores certificate private keys on the encrypted volume, renews them with a
+systemd timer, and rate-limits QR sign-in requests. The overlay adds only TCP
+80/443 to the existing root-owned `hashpass-host-firewall` helper before its
+drop rule, then reloads that policy; it preserves the existing SSH restriction.
+It does not publish Bifrost or another app port.
+
+The runner operator overlay is `ansible/inference-runner-operator.yml`. It
+installs a root-owned helper and permits the runner to call only its fixed
+`enable` and `disable` actions. `enable` schedules a root systemd rollback
+after 15 minutes; deploy cleanup logs out the ephemeral OIDC node and then
+clears the operator grant.
 
 ## What the baseline applies
 
