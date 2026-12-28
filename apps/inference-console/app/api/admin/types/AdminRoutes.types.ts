@@ -3,6 +3,16 @@ export type ProjectInput = {
   displayName?: unknown;
   appKey?: unknown;
   description?: unknown;
+  projectKind?: unknown;
+  partnerApprovalReference?: unknown;
+};
+
+export type ProviderKeyLinkInput = {
+  connectionName?: unknown;
+  providerCode?: unknown;
+  bifrostProviderKeyId?: unknown;
+  termsReviewed?: unknown;
+  termsReviewReference?: unknown;
 };
 
 export type ProviderInput = {

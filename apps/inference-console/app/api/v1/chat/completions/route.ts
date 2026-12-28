@@ -1,0 +1,93 @@
+import { NextResponse } from 'next/server';
+import { inferenceDb } from '@/lib/server/database';
+import { forwardBifrostChatCompletion } from '@/lib/server/bifrost-admin';
+import { authenticateInferenceApiKey } from '@/lib/server/inference-api';
+import {
+  InferenceApiBodyTooLargeError,
+  parseChatCompletionInput,
+  providerQualifiedModel,
+  readBoundedInferenceJson,
+} from '@/lib/server/inference-api-utils';
+import type { InferenceApiResolvedModel } from '@/lib/server/types/InferenceApi.types';
+
+export const runtime = 'nodejs';
+
+function unauthorized() {
+  return NextResponse.json(
+    { error: { message: 'A valid HASHPASS inference API bearer key is required', type: 'authentication_error' } },
+    { status: 401, headers: { 'www-authenticate': 'Bearer', 'cache-control': 'no-store' } },
+  );
+}
+
+function errorResponse(message: string, status: number) {
+  return NextResponse.json({ error: { message, type: 'invalid_request_error' } }, { status, headers: { 'cache-control': 'no-store' } });
+}
+
+export async function POST(request: Request) {
+  let auth: Awaited<ReturnType<typeof authenticateInferenceApiKey>>;
+  try {
+    auth = await authenticateInferenceApiKey(request.headers.get('authorization'));
+  } catch {
+    return errorResponse('Inference API authentication is unavailable', 503);
+  }
+  if (!auth) return unauthorized();
+
+  if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+    return errorResponse('JSON content type is required', 415);
+  }
+
+  let input: unknown;
+  try {
+    input = await readBoundedInferenceJson(request);
+  } catch (error) {
+    if (error instanceof InferenceApiBodyTooLargeError) return errorResponse('Request body exceeds the 1 MiB limit', 413);
+    return errorResponse('A valid JSON chat completion request is required', 400);
+  }
+  const parsed = parseChatCompletionInput(input);
+  if (!parsed) {
+    return errorResponse('Use a valid model alias and between 1 and 100 messages', 400);
+  }
+
+  let model: InferenceApiResolvedModel | undefined;
+  try {
+    const selected = await inferenceDb().query<InferenceApiResolvedModel>(
+      `SELECT m.public_alias, c.provider_code, m.provider_model_id
+       FROM inference_relay.internal_virtual_keys k
+       JOIN inference_relay.projects p ON p.project_id = k.project_id AND p.status = 'active'
+       JOIN inference_relay.model_profiles m ON m.public_alias = $2 AND m.status = 'active'
+       JOIN inference_relay.project_model_grants g ON g.project_id = k.project_id
+         AND g.profile_id = m.profile_id AND g.status = 'active'
+       JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
+         AND c.status = 'active' AND c.terms_review_status = 'approved'
+       WHERE k.binding_id = $1 AND k.status = 'active' AND $2 = ANY(k.allowed_model_aliases)
+       LIMIT 1`,
+      [auth.key.binding_id, parsed.alias],
+    );
+    model = selected.rows[0];
+  } catch {
+    return errorResponse('Inference model access could not be loaded', 503);
+  }
+  if (!model) return errorResponse('The requested model is not available to this API key', 403);
+
+  const body = { ...parsed.body, model: providerQualifiedModel(model.provider_code, model.provider_model_id) };
+  try {
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]);
+    const upstream = await forwardBifrostChatCompletion(auth.token, JSON.stringify(body), signal);
+    const contentType = upstream.headers.get('content-type')?.toLowerCase() ?? '';
+    if (!contentType.includes('application/json') && !contentType.includes('text/event-stream') && !contentType.includes('+json')) {
+      await upstream.body?.cancel().catch(() => undefined);
+      return errorResponse('Bifrost returned an unsupported response format', 502);
+    }
+
+    const headers = new Headers({ 'cache-control': 'no-store', 'content-type': contentType, 'x-accel-buffering': 'no' });
+    const requestId = upstream.headers.get('x-request-id');
+    if (requestId && /^[A-Za-z0-9._:-]{1,128}$/.test(requestId)) headers.set('x-request-id', requestId);
+    const retryAfter = upstream.headers.get('retry-after');
+    if (retryAfter && (/^\d{1,5}$/.test(retryAfter) || Number.isFinite(Date.parse(retryAfter)))) headers.set('retry-after', retryAfter);
+
+    return new Response(upstream.body, { status: upstream.status, headers });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') return errorResponse('Inference request timed out', 504);
+    return errorResponse('Inference gateway is unavailable', 503);
+  }
+}

@@ -18,11 +18,13 @@ export async function loadAdminConsoleSnapshot(): Promise<AdminConsoleSnapshot> 
       slug: string;
       display_name: string;
       app_key: string;
+      project_kind: 'first_party' | 'partner';
+      partner_approval_reference: string | null;
       description: string;
       status: string;
       created_at: Date;
     }>(
-      `SELECT project_id, slug, display_name, app_key, description, status, created_at
+      `SELECT project_id, slug, display_name, app_key, project_kind, partner_approval_reference, description, status, created_at
        FROM inference_relay.projects ORDER BY created_at DESC LIMIT 100`,
     ),
     pool.query<{
@@ -107,6 +109,8 @@ export async function loadAdminConsoleSnapshot(): Promise<AdminConsoleSnapshot> 
     slug: row.slug,
     displayName: row.display_name,
     appKey: row.app_key,
+    projectKind: row.project_kind,
+    partnerApprovalReference: row.partner_approval_reference,
     description: row.description,
     status: row.status,
     createdAt: row.created_at.toISOString(),

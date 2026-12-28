@@ -1,13 +1,72 @@
 # HASHPASS Inference Console
 
-**INTERNAL USE ONLY · NOT FOR CUSTOMER OR COMMERCIAL USE.** This app has an
-independent semantic version and release stream. Its releases do not change the
-root platform or mobile version.
+**ADMIN CONSOLE · RESTRICTED SERVICE API.** The console is for HASHPASS
+administrators. Its inference API serves HASHPASS first-party applications and
+individually approved partner projects with issued private credentials. There
+is no customer signup or self-service access. This app has an independent
+semantic version and release stream; its releases do not change the root
+platform or mobile version.
 
 The dashboard is available at <https://hash.technology/>. The landing page
 uses HASHPASS sign-in; workspace access still requires a valid, verified
-HASHPASS session. The `www` host redirects to the apex. The site is not a
-customer inference API or a commercial service.
+HASHPASS session. The `www` host redirects to the apex. Releases containing the
+service API expose it at `https://hash.technology/api/v1`; it requires an active
+HASHPASS-issued Bifrost virtual key.
+
+## Restricted inference API
+
+The service API exposes only OpenAI-compatible `GET /models` and
+`POST /chat/completions` under `/api/v1`. Clients send a model alias granted to
+their project. HASHPASS resolves that alias to its configured provider model,
+checks that the project, grant, provider connection and key are still active,
+then forwards the request to Bifrost over the private Docker network. The
+client never receives the provider's OpenAI key, Bifrost's admin credential,
+or access to arbitrary Bifrost paths. Bifrost enforces the per-key request and
+token limits; its virtual key is configured with content logging disabled.
+
+Operators can link the provider key already configured in Bifrost without
+copying its secret into HASHPASS again. The global-admin route
+`GET /api/admin/provider-connections/link?providerCode=openai` lists enabled,
+unlinked provider key IDs and safe metadata. `POST` to the same route records
+the chosen key and the provider-terms review reference. Creating a project
+defaults to `projectKind: "first_party"`; creating a partner project requires
+`projectKind: "partner"` and a `partnerApprovalReference`. Both operations
+require the existing global-admin session and CSRF checks.
+
+After an operator links the provider key, creates an active model profile,
+grants it to the project, and creates a project key at
+`POST /api/admin/internal-keys`, the response returns the API bearer secret
+once. Store it in that service's secret manager. HASHPASS stores only a
+domain-separated HMAC fingerprint, and Bifrost owns the virtual key. The
+`INFERENCE_SESSION_ENCRYPTION_KEY` must stay stable across app instances;
+rotating it invalidates project-key fingerprints and requires reissuing those
+keys. The previous Bifrost provider credential named `inference` is an upstream provider
+credential; it is not a client API key. Existing virtual keys created before
+the fingerprint migration must be revoked and reissued before they can call
+this API.
+
+Client smoke check (use a small prompt and an alias returned by `/models`):
+
+```bash
+read -r -s -p 'Project API key: ' HASHPASS_INFERENCE_API_KEY && export HASHPASS_INFERENCE_API_KEY
+printf '\n'
+curl --fail-with-body --max-time 125 \
+  https://hash.technology/api/v1/models \
+  -H "Authorization: Bearer $HASHPASS_INFERENCE_API_KEY"
+
+curl --fail-with-body --max-time 125 \
+  https://hash.technology/api/v1/chat/completions \
+  -H "Authorization: Bearer $HASHPASS_INFERENCE_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"approved-model-alias","messages":[{"role":"user","content":"Reply with OK."}],"max_tokens":8}'
+```
+
+The chat request may use JSON or `"stream": true`. API key creation and
+revocation are controlled by the admin console; model aliases are restricted
+per key. Production request testing requires a deployed V193 schema, a linked
+approved provider connection, an active project grant, and a newly issued
+virtual key. The OpenAI-compatible route shape is provided by Bifrost's
+[official OpenAI SDK integration](https://docs.getbifrost.ai/integrations/openai-sdk/overview).
 
 ## Release
 
@@ -32,9 +91,10 @@ registered only for this repository and must not accept untrusted pull-request
 jobs. It needs Docker Compose and outbound HTTPS access to GitHub and GHCR. The
 protected GitHub environment is the deployment boundary. During initial
 runtime stabilization, its required-reviewer rule is temporarily disabled for
-speed; the tag branch policy remains active. The dashboard now has an approved
+speed; the tag branch policy remains active. The dashboard has an approved
 public HTTPS sign-in front door, while workspace operations remain
-authenticated and the inference API remains private. Restore and verify a
+authenticated. This code adds a restricted bearer-key API that becomes live only
+after the schema migration and app release. Restore and verify a
 required reviewer before declaring stable production. This temporary exception
 does not relax the private-network, OIDC, encrypted-volume, or loopback-binding
 checks.

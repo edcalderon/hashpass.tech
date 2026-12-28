@@ -641,3 +641,22 @@ export async function deleteBifrostVirtualKey(keyId: string): Promise<void> {
   const config = readConfig();
   await deleteResource(config, `/api/governance/virtual-keys/${encodeURIComponent(keyId)}`);
 }
+
+/** Forward one OpenAI-compatible request through the private Bifrost gateway. */
+export async function forwardBifrostChatCompletion(
+  apiKey: string,
+  body: string,
+  signal: AbortSignal,
+): Promise<Response> {
+  const config = readConfig();
+  return fetch(endpointUrl(config, '/bifrost/openai/v1/chat/completions'), {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${apiKey}`,
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+    },
+    body,
+    signal,
+  });
+}

@@ -1153,3 +1153,20 @@ describe('external ticket ownership and report migration', () => {
     expect(migration).toMatch(/'revoked'/i);
   });
 });
+
+describe('restricted inference service API migration', () => {
+  it('applies partner approval and API key fingerprint schema to both core environments after V192', () => {
+    const config = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
+    const group = config.groups['inference-relay-domain'];
+    const migration = fs.readFileSync(path.join(root, 'db/migrations/V193__inference_service_api.sql'), 'utf8');
+
+    expect(config.profileGroups['core-development']).toContain('inference-relay-domain');
+    expect(config.profileGroups['core-production']).toContain('inference-relay-domain');
+    expect(group.indexOf('db/migrations/V193__inference_service_api.sql'))
+      .toBeGreaterThan(group.indexOf('db/migrations/V192__inference_relay_domain.sql'));
+    expect(migration).toMatch(/partner_approval_reference text/i);
+    expect(migration).toMatch(/partner_approved_by_user_id uuid/i);
+    expect(migration).toMatch(/api_key_fingerprint text/i);
+    expect(migration).toMatch(/CREATE UNIQUE INDEX inference_internal_virtual_keys_api_fingerprint_idx/i);
+  });
+});

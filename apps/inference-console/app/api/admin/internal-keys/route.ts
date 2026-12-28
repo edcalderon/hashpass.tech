@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { inferenceApiKeyFingerprint, parseInferenceBearer } from '@/lib/server/inference-api-utils';
+import { sessionEncryptionKey } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
 import { readBoundedJson, requireAdminRequest } from '@/lib/server/admin-http';
 import {
@@ -52,7 +54,7 @@ export async function POST(request: Request) {
   const requestsPerMinute = positiveLimit(input.requestsPerMinute, 100_000);
   const tokensPerMinute = positiveLimit(input.tokensPerMinute, 100_000_000);
   if (!projectId || !uuidPattern.test(projectId) || !name || !requestsPerMinute || !tokensPerMinute) {
-    return NextResponse.json({ error: 'Choose an internal project, a key name, and positive request and token limits' }, { status: 400 });
+    return NextResponse.json({ error: 'Choose an active project, a key name, and positive request and token limits' }, { status: 400 });
   }
   if (!Array.isArray(input.profileIds) || input.profileIds.length < 1 || input.profileIds.length > 50) {
     return NextResponse.json({ error: 'Choose between 1 and 50 active model profiles' }, { status: 400 });
@@ -83,7 +85,7 @@ export async function POST(request: Request) {
     [projectId, profileIds],
   );
   if (selected.rowCount !== profileIds.length) {
-    return NextResponse.json({ error: 'Every selected profile must be active, granted to this internal project, and connected to an approved provider key' }, { status: 400 });
+    return NextResponse.json({ error: 'Every selected profile must be active, granted to this project, and connected to an approved provider key' }, { status: 400 });
   }
 
   const gateway = await getBifrostAdminSnapshot().catch(() => null);
@@ -131,7 +133,7 @@ export async function POST(request: Request) {
   try {
     created = await createBifrostVirtualKey({
       name: `hashpass-${projectSlug}-${name}`,
-      description: `Internal HASHPASS scope ${projectSlug}; internal use only; not for customer or commercial use.`,
+      description: `HASHPASS project API scope ${projectSlug}; first-party or approved partner use only.`,
       is_active: true,
       allow_all_providers: false,
       provider_configs: providerConfigs,
@@ -145,6 +147,10 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     return failureResponse(error);
+  }
+  if (!parseInferenceBearer(`Bearer ${created.value}`)) {
+    await deleteBifrostVirtualKey(created.id).catch(() => undefined);
+    return NextResponse.json({ error: 'Bifrost returned a key format that cannot be used with the HASHPASS API' }, { status: 502 });
   }
 
   let bindingId: string | null = null;
@@ -169,13 +175,13 @@ export async function POST(request: Request) {
     }
     const inserted = await client.query<{ binding_id: string }>(
       `INSERT INTO inference_relay.internal_virtual_keys
-        (project_id, display_name, bifrost_virtual_key_id, allowed_model_aliases, status, created_by_user_id)
-       SELECT p.project_id, $2, $3, $4, 'active', u.user_id
+        (project_id, display_name, bifrost_virtual_key_id, allowed_model_aliases, status, created_by_user_id, api_key_fingerprint)
+       SELECT p.project_id, $2, $3, $4, 'active', u.user_id, $5
        FROM inference_relay.projects p
-       JOIN inference_relay.users u ON u.hashpass_user_id = $5 AND u.status = 'active'
+       JOIN inference_relay.users u ON u.hashpass_user_id = $6 AND u.status = 'active'
        WHERE p.project_id = $1 AND p.status = 'active'
        RETURNING binding_id`,
-      [projectId, name, created.id, selected.rows.map((row) => row.public_alias), access.session.userId],
+      [projectId, name, created.id, selected.rows.map((row) => row.public_alias), inferenceApiKeyFingerprint(created.value, sessionEncryptionKey()), access.session.userId],
     );
     if (inserted.rowCount !== 1) throw new Error('Internal project or admin record was not found');
     bindingId = inserted.rows[0]!.binding_id;

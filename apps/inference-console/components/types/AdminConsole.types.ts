@@ -1,5 +1,7 @@
 export type AdminTab = 'overview' | 'providers' | 'models' | 'internal-keys' | 'scopes' | 'audit';
 export type ConsoleUser = { email: string | null; globalAdmin: boolean };
+export type ProjectKind = 'first_party' | 'partner';
+export type BifrostProviderKeyOption = { id: string; name: string; models: string[] };
 export type AdminConsoleProps = {
   initialSnapshot: AdminConsoleSnapshot;
   user: ConsoleUser;
@@ -11,6 +13,8 @@ export type InternalProject = {
   slug: string;
   displayName: string;
   appKey: string;
+  projectKind: ProjectKind;
+  partnerApprovalReference: string | null;
   description: string;
   status: string;
   createdAt: string;
