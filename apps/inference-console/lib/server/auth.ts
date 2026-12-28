@@ -5,6 +5,7 @@ import { csrfTokenForSession, decryptJson, encryptJson, hashOpaqueId, safeEqualT
 import { inferenceDb } from './database';
 import { registeredInferenceContext } from './relying-party';
 import { exactOriginMatches, readCookieValue } from './request-security';
+import { inferenceSessionExpired } from './session-policy';
 import type { InferenceSession, JwtClaims, StoredTokens, VerifiedIdentity } from './types/Auth.types';
 import type { InferenceClientContext } from './types';
 
@@ -257,7 +258,12 @@ export async function resolveInferenceSession(request: Request): Promise<Inferen
   }
 
   const now = Date.now();
-  if (now >= new Date(row.absolute_expires_at).getTime() || now - new Date(row.last_seen_at).getTime() >= IDLE_TTL_MS) {
+  if (inferenceSessionExpired(
+    now,
+    row.last_seen_at.getTime(),
+    row.absolute_expires_at.getTime(),
+    IDLE_TTL_MS,
+  )) {
     await pool.query(
       'UPDATE inference_relay.auth_sessions SET revoked_at = now() WHERE session_id_hash = $1 AND revoked_at IS NULL',
       [hashOpaqueId(id)],

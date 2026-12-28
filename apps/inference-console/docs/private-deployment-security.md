@@ -40,11 +40,13 @@ does not change provider-subscription restrictions or permit customer use.
   tests now cover exact-origin rejection, timing-safe CSRF equality,
   malformed/duplicate cookie rejection, and shared admin-guard decisions for
   unauthenticated, non-admin, read-only, and invalid mutation requests. A
+  pure session-policy check also tests the exact idle and absolute expiry
+  boundaries and fails closed on invalid timestamps. A
   TypeScript-AST CI check also walks every admin API handler and requires its
   first statement to invoke the shared guard and return denials before handler
-  work; develop CI runs both checks. These source controls still need the
+  work; develop CI runs all these checks. These source controls still need the
   signed-in positive and negative live checks noted above, including real
-  session expiry and revocation behavior.
+  session expiry and revocation behavior in the database-backed session path.
 - A focused security review of the inference-console authentication/session,
   admin API authorization and project-grant paths, Bifrost adapter/provider
   credential handling, and CI secret-retrieval workflow found no actionable
