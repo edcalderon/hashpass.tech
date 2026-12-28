@@ -158,8 +158,11 @@ mode; the loopback relay connects to the console over the internal Docker
 network, avoiding the Infisical edge's existing host TCP/443 listener. Apply
 the matching tag, group, and TCP/443 grant from
 `packages/infra/infisical/tailscale/policy.hujson` through the reviewed tailnet
-policy before enrollment. Keep the exact HTTPS origin unset until the node,
-certificate, QR login, and off-tailnet denial are verified.
+policy before enrollment. This is a separate optional private operator route;
+it does not set or replace the public browser origin. Verify the stable node,
+private certificate, and Serve ACL before using it. The public
+`https://hash.technology` origin is configured independently, and admin access
+must still pass HASHPASS authentication and the global-admin grant.
 
 To create the bootstrap key, open **Tailscale Admin → Settings → Keys →
 Generate auth key**. Use a **one-off** key (leave reusable off), leave
@@ -184,12 +187,12 @@ owner in **Definitions → Tags**, generate a new one-off key if the prior key i
 shown as used or revoked. This error is a tailnet policy rejection, not a TLS,
 Serve, or Infisical-origin failure.
 
-On 2026-12-28, `inference-console-v0.1.18` built, deployed, and passed the
-GitHub-hosted public reachability job. The apex landing page, exact tagged
-`/api/health` version, and public QR sign-in start all passed. The QR start
-route now responds successfully for the configured `https://hash.technology`
-origin. A complete HASHPASS approval and session creation, plus denial of
-other identities, still needs an end-to-end operator check.
+On 2026-12-28, `inference-console-v0.1.20` built and deployed. Its GitHub
+public-reachability job passed the landing page, parsed footer version,
+anti-framing headers, tagged `/api/health` version, and QR sign-in start. A
+direct HTTPS check confirmed the live footer and health endpoint both report
+v0.1.20. A complete HASHPASS approval/session and denial of other identities
+still needs an end-to-end operator check.
 
 The public route is `https://hash.technology/` through the Nginx overlay in
 `packages/infra/vm-baseline/ansible/inference-dashboard-public.yml`. Only
@@ -197,8 +200,9 @@ TCP/80 and TCP/443 are public on the OVH security group. TLS private keys live
 on the encrypted runtime volume, Nginx rate-limits public API requests, and
 the renewal timer reloads Nginx after successful certificate renewal.
 The edge sends `X-Frame-Options: DENY` and a CSP `frame-ancestors 'none'`
-policy. The next tag workflow also requires both headers, the footer version,
-and the health version to match before it reports success.
+policy. The v0.1.20 tag workflow parses the footer version and requires both
+headers, the footer version, the health version, and QR sign-in start to pass
+before it reports success.
 Tailscale Serve remains a separate, non-Funnel private route. The tag workflow
 also runs a GitHub-hosted public check that requires the landing page, exact
 tagged version in the footer and `/api/health`, anti-framing headers, and a
@@ -277,14 +281,16 @@ if they were added only for this setup. Keep the
 
 The `inference-production` GitHub environment is configured for project
 `hashpass-inference-console-pv3t`, environment `prod`, the `/inference-console`
-and `/bifrost` paths, and the `inference-console-v*` tag policy. The current
-public release is `inference-console-v0.1.18`; build, deployment, and public
-landing/version/QR-start checks passed. The first successful deployment had
-needed a 15-minute Tailscale daemon-operator grant; cleanup revoked the grant
-and cleared its rollback timer. The non-secret Bifrost config stays in the
-runner-writable directory on the encrypted volume, while the mount root
-remains protected. A complete HASHPASS approval and session creation, identity
-denial check, and restoration of the GitHub required-reviewer gate remain open.
+and `/bifrost` paths, and the `inference-console-v*` tag policy. Version
+`inference-console-v0.1.20` is deployed; image build, private deploy, Infisical
+OIDC retrieval, public landing/footer/header/health checks, and QR-start all
+passed. The first successful deployment needed a 15-minute Tailscale
+daemon-operator grant; cleanup revoked the grant and cleared its rollback
+timer. The
+non-secret Bifrost config stays in the runner-writable directory on the
+encrypted volume, while the mount root remains protected. A complete HASHPASS
+approval/session, identity-denial check, and restoration of the GitHub
+required-reviewer gate remain open.
 Never use a placeholder or public origin, and never print client secrets,
 tokens, or secret values.
 

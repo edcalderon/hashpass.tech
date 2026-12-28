@@ -11,15 +11,21 @@ does not change provider-subscription restrictions or permit customer use.
 - GitHub OIDC authenticates separately to Tailscale and Infisical. Infisical
   returns short-lived credentials; the deployment identity has Viewer access
   to the isolated runtime project.
-- The public `inference-console-v0.1.18` image built and deployed. GitHub's
-  public reachability job passed the landing page, exact tagged health version,
-  and QR sign-in start checks. Earlier deployment setup required a 15-minute
-  Tailscale daemon-operator grant; cleanup revoked that grant and cleared its
-  rollback timer.
-- The next release candidate adds a shared runtime-version footer to the
-  sign-in and workspace pages, checks the footer against the release tag, and
-  pins the deployment workflow's checkout and Docker actions to verified full
-  commit SHAs.
+- The public `inference-console-v0.1.20` image is deployed. Its image build,
+  private OVH deployment, both Infisical OIDC secret retrievals, and
+  GitHub-hosted public-reachability job passed. The public check verified the
+  parsed footer version, anti-framing headers, exact tagged health version,
+  and QR sign-in start. A direct HTTPS check also confirmed the landing page
+  returns 200 and the live footer and health endpoint report v0.1.20. The
+  preceding v0.1.19 deployment itself succeeded; its public job had stopped at
+  a brittle raw-HTML assertion because the footer text was split by markup.
+  The follow-up parses visible footer text. Earlier deployment setup required
+  a 15-minute Tailscale daemon-operator grant; cleanup revoked that grant and
+  cleared its rollback timer.
+- The global layout renders the runtime package version in a shared footer on
+  both sign-in and workspace pages. The deployment workflow checks parsed
+  footer text against the exact tagged version and pins checkout and Docker
+  actions to verified full commit SHAs.
 - After explicit approval, only the runtime `secrets` directory was made
   runner-owned with mode `0700`; the encrypted mount root stayed protected.
   The workflow stores the non-secret Bifrost config under
@@ -28,9 +34,9 @@ does not change provider-subscription restrictions or permit customer use.
 - The Nginx edge serves the dashboard at the apex domain with TLS termination
   on the OVH host; it does not expose Infisical or Bifrost. A fresh security
   review found the edge lacked an anti-framing policy. The Nginx template now
-  sends `X-Frame-Options: DENY` and CSP `frame-ancestors 'none'`. A live local
-  HTTPS readback confirmed both after Nginx reload. The next tag release will
-  require both headers in the public reachability check.
+  sends `X-Frame-Options: DENY` and CSP `frame-ancestors 'none'`. Both were
+  confirmed on the live public HTTPS response after Nginx reload, and the
+  public release check requires both headers.
 - The self-hosted runner now receives Tailscale operator access through an
   exact sudo wrapper with a root-owned 15-minute rollback timer. CI cleanup
   logs out the ephemeral OIDC node and clears the grant.
@@ -45,16 +51,16 @@ does not change provider-subscription restrictions or permit customer use.
   host. OVH and guest firewalls allow TCP/80 for ACME and redirects and TCP/443
   for the public dashboard; the app remains bound to loopback.
 - The public browser origin is `https://hash.technology` in the production
-  `/inference-console` path and matching Links API allowlist. The current
-  deployment's QR start succeeds over public HTTPS. The workflow rejects a
-  non-exact Infisical origin before rollout and checks QR start. A complete
-  HASHPASS approval/session and denial of non-admin identities still needs an
+  `/inference-console` path and matching Links API allowlist. The v0.1.20
+  release passed public QR-start verification. A complete HASHPASS
+  approval/session and denial of non-admin identities still needs an
   end-to-end operator check.
-- A user-provided policy screenshot shows `group:inference-console-admins`
-  owning the Serve tag and a TCP/443 grant to that tag. The live policy has not
-  been read back through the API. Add Serve-specific tests for the admin
-  group's 443 access and the CI identity's denial before treating those policy
-  assertions as independently verified.
+- The checked-in `policy.hujson` assigns the Serve tag to
+  `group:inference-console-admins`, grants that group TCP/443, and includes
+  allow/deny tests for the admin and CI identities. A user-provided screenshot
+  shows the tag owner and grant in the Tailscale UI. The live policy has not
+  been read back through the API, and the checked-in tests have not been run
+  against the live tailnet; keep live authorization verification open.
 - The alternate `ovh-vrack` transport is implemented in the workflow and host
   bootstrap, but it is not provisioned or validated. Keep Tailscale selected
   until OVH networking and both endpoints are verified.
@@ -67,8 +73,8 @@ does not change provider-subscription restrictions or permit customer use.
 
 The checked-in Serve manifest uses an isolated internal Docker network and
 HTTPS on port 443. The stable Serve container is authenticated and its TLS
-certificate verifies over the tailnet. The public v0.1.18 deployment has
-passed the exact tagged health and version check. Keep the existing
+certificate verifies over the tailnet. The public v0.1.20 release passed the
+landing, footer, anti-framing, health-version, and QR-start checks. Keep the existing
 `127.0.0.1:13001` binding for local diagnostics. Funnel remains disabled. The
 public dashboard is a separate Nginx edge terminating HTTPS on host ports
 80/443 and forwarding to the loopback app; it does not forward traffic to
@@ -164,16 +170,16 @@ private deployment.
 
 ## Transport comparison
 
-| Control | Tailscale OIDC (active) | OVH vRack private network (target) |
-| --- | --- | --- |
-| Network path | Ephemeral tagged Tailscale node from the self-hosted runner to the Infisical VM's tailnet address. | Private OVH network between the inference VM and Infisical VM, with the service hostname pinned to the Infisical private address. |
-| Identity | GitHub OIDC is exchanged by Tailscale; GitHub OIDC is also exchanged separately by Infisical. | GitHub OIDC is still exchanged by Infisical. Only the Tailscale identity and network are removed. |
-| Dashboard edge | Public HTTPS terminates at Nginx; Infisical is not exposed. | Same public Nginx edge; the transport switch does not change dashboard access. |
-| Infisical ingress | No public Infisical ingress; the dashboard edge is independent. | No public Infisical ingress; allow only private runner-to-Infisical TCP/443. |
-| Encryption | TLS to `secrets.hashpass.tech` remains enabled over the tailnet. | Keep TLS hostname/SNI verification. vRack isolation is not a replacement for TLS. |
-| Main dependency | Tailscale control plane, trust credential, ACL/tag setup, and daemon operator state. | OVH vRack, private addressing, interface/route setup, OVH access controls, and firewall configuration. |
+| Control               | Tailscale OIDC (active)                                                                                                                | OVH vRack private network (target)                                                                                                        |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Network path          | Ephemeral tagged Tailscale node from the self-hosted runner to the Infisical VM's tailnet address.                                     | Private OVH network between the inference VM and Infisical VM, with the service hostname pinned to the Infisical private address.         |
+| Identity              | GitHub OIDC is exchanged by Tailscale; GitHub OIDC is also exchanged separately by Infisical.                                          | GitHub OIDC is still exchanged by Infisical. Only the Tailscale identity and network are removed.                                         |
+| Dashboard edge        | Public HTTPS terminates at Nginx; Infisical is not exposed.                                                                            | Same public Nginx edge; the transport switch does not change dashboard access.                                                            |
+| Infisical ingress     | No public Infisical ingress; the dashboard edge is independent.                                                                        | No public Infisical ingress; allow only private runner-to-Infisical TCP/443.                                                              |
+| Encryption            | TLS to `secrets.hashpass.tech` remains enabled over the tailnet.                                                                       | Keep TLS hostname/SNI verification. vRack isolation is not a replacement for TLS.                                                         |
+| Main dependency       | Tailscale control plane, trust credential, ACL/tag setup, and daemon operator state.                                                   | OVH vRack, private addressing, interface/route setup, OVH access controls, and firewall configuration.                                    |
 | Main operational risk | The daemon's operator state resets when the temporary node logs out; this can make a subsequent job fail before the Infisical request. | Wrong address, route, VLAN, or security group can interrupt deployment. Multi-region networks need planned non-overlapping address pools. |
-| Readiness | Previously connected successfully; currently requires the temporary operator state to be reapplied before another run. | Not ready until both VMs are attached, routes and TLS are verified, and TCP/443 is restricted to the runner. |
+| Readiness             | Previously connected successfully; currently requires the temporary operator state to be reapplied before another run.                 | Not ready until both VMs are attached, routes and TLS are verified, and TCP/443 is restricted to the runner.                              |
 
 ### Recommendation
 
