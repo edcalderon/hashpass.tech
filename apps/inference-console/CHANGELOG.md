@@ -17,6 +17,11 @@ The version stream is independent from the Hashpass platform and mobile release.
 
 
 
+
+## 0.1.15
+
+- Fix the private Bifrost gateway health check in tagged deployments.
+
 ## 0.1.14
 
 - Internal inference console release.
