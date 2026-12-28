@@ -25,6 +25,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.23
+
+- Internal inference console release.
+
 ## 0.1.22
 
 - Expose the Bifrost dashboard at hash.technology behind the console global-admin session and Bifrost sign-in.
