@@ -102,6 +102,17 @@ does not change provider-subscription restrictions or permit customer use.
   both sign-in and workspace pages. The deployment workflow checks parsed
   footer text against the exact tagged version and pins checkout and Docker
   actions to verified full commit SHAs.
+- The sign-in screen now offers both QR approval and a browser fallback. The
+  browser route uses the same opaque challenge ID at the established
+  `hashpass.tech/auth/connect/` approval page; no access token, PKCE verifier,
+  or browser-binding secret is added to the URL. The challenge remains
+  short-lived, PKCE-bound, and explicitly approved by an authenticated
+  HASHPASS user. The public challenge ID can appear in browser history and
+  first-party request logs; it is not sufficient to approve or exchange the
+  challenge by itself. Local tests verify fixed production/dev/local origins,
+  challenge ID validation, the static-host trailing slash, and that both
+  methods share the same challenge. A live end-to-end browser approval and
+  signed-in non-admin denial have not yet been rechecked after this UI change.
 - After explicit approval, only the runtime `secrets` directory was made
   runner-owned with mode `0700`; the encrypted mount root stayed protected.
   The workflow stores the non-secret Bifrost config under
@@ -138,8 +149,12 @@ does not change provider-subscription restrictions or permit customer use.
   been read back through the API, and the checked-in tests have not been run
   against the live tailnet; keep live authorization verification open.
 - The alternate `ovh-vrack` transport is implemented in the workflow and host
-  bootstrap, but it is not provisioned or validated. Keep Tailscale selected
-  until OVH networking and both endpoints are verified.
+  bootstrap, but it is not provisioned or validated. The transport resolver's
+  CI unit tests cover both mode-specific identity/config requirements, reject
+  public or out-of-range route addresses, and confirm that Tailscale setup is
+  conditional while vRack checks its private interface and keeps TLS hostname
+  verification. Keep Tailscale selected until OVH networking and both
+  endpoints are verified.
 - The runtime host's system Tailscale daemon uses `--state=mem:` for the
   ephemeral CI identity. Successful OIDC steps logged the ephemeral identity
   out in cleanup. Keep that memory-only state and logout behavior unchanged;

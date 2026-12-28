@@ -111,7 +111,9 @@ deployment environment.
 The deploy job confirms the Infisical hostname resolves only to that address,
 checks that the kernel route uses the named private interface, and still
 validates HTTPS using the normal hostname and certificate. It never falls back
-to public DNS.
+to public DNS. `tests/deploy-transport.test.mjs` exercises each transport's
+configuration checks and confirms the deploy workflow routes through the same
+resolver; these tests do not verify that the vRack is provisioned or reachable.
 To switch the host route, apply the Ansible overlay with
 `inference_infisical_transport=ovh-vrack`,
 `inference_infisical_vrack_ip=<private IPv4>`, and
@@ -137,6 +139,12 @@ rate limits, and an external reachability check in place. The tag workflow
 fails before rollout if the Infisical origin is not the exact public origin,
 then verifies the landing page, tagged health version, and QR sign-in start
 over HTTPS.
+The sign-in screen offers QR approval or a browser fallback. Both reuse the
+same short-lived PKCE challenge; the fallback opens the HASHPASS web app's
+`/auth/connect/` route with the public challenge ID, then keeps polling the
+same challenge. It does not place a token, verifier, or binding secret in the
+URL. The trailing slash is required so the static web host preserves the
+challenge query.
 The installer creates `hashpass-inference-console-ingress`, an internal
 network shared only by the console and the separate Serve sidecar; the app
 Compose file reuses it as an external network. The public browser path is

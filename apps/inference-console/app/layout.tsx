@@ -5,7 +5,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'HASHPASS Inference Console',
-  description: 'Manage provider connections, model profiles, project access, and service health with HASHPASS.',
+  description: 'Sign in to HASHPASS Inference Console.',
   robots: { index: false, follow: false },
 };
 

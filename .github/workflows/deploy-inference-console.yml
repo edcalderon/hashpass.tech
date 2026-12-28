@@ -128,51 +128,7 @@ jobs:
           [[ "$INFISICAL_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]
           [[ "$INFISICAL_HOSTNAME" != *..* ]]
           [[ "$INFERENCE_RUNTIME_ROOT" == /* && "$INFERENCE_RUNTIME_ROOT" != / ]]
-          transport="${INFISICAL_TRANSPORT:-tailscale}"
-          if [[ "$transport" != tailscale && "$transport" != ovh-vrack ]]; then
-            echo "::error title=Unsupported Infisical transport::INFISICAL_TRANSPORT must be tailscale or ovh-vrack."
-            exit 1
-          fi
-          if [[ "$transport" == tailscale ]]; then
-            for name in INFISICAL_TAILNET_IP TAILSCALE_AUTH_TAG TAILSCALE_OAUTH_CLIENT_ID TAILSCALE_OIDC_AUDIENCE; do
-              if [[ -z "${!name:-}" ]]; then
-                echo "::error title=Deployment configuration is incomplete::$name is required when INFISICAL_TRANSPORT=tailscale."
-                exit 1
-              fi
-            done
-            [[ "$TAILSCALE_AUTH_TAG" =~ ^tag:[a-z0-9-]+$ ]]
-            if [[ "$TAILSCALE_OIDC_AUDIENCE" != "api.tailscale.com/${TAILSCALE_OAUTH_CLIENT_ID}" ]]; then
-              echo "::error title=Tailscale OIDC settings do not match::TAILSCALE_OIDC_AUDIENCE must use the audience generated for TAILSCALE_OAUTH_CLIENT_ID."
-              exit 1
-            fi
-            route_ip="$INFISICAL_TAILNET_IP"
-          else
-            if [[ -z "${INFISICAL_VRACK_IP:-}" || -z "${INFISICAL_VRACK_INTERFACE:-}" ]]; then
-              echo "::error title=Deployment configuration is incomplete::INFISICAL_VRACK_IP and INFISICAL_VRACK_INTERFACE are required when INFISICAL_TRANSPORT=ovh-vrack."
-              exit 1
-            fi
-            [[ "$INFISICAL_VRACK_INTERFACE" =~ ^[A-Za-z0-9_.:-]{1,15}$ ]]
-            route_ip="$INFISICAL_VRACK_IP"
-          fi
-          python3 - "$transport" "$route_ip" <<'PY'
-          import ipaddress
-          import sys
-          transport, raw_address = sys.argv[1:]
-          address = ipaddress.ip_address(raw_address)
-          if address.version != 4:
-              raise SystemExit("configured Infisical address must be IPv4")
-          if transport == "tailscale" and address not in ipaddress.ip_network("100.64.0.0/10"):
-              raise SystemExit("configured Infisical address is outside the Tailscale IPv4 range")
-          rfc1918 = (
-              ipaddress.ip_network("10.0.0.0/8"),
-              ipaddress.ip_network("172.16.0.0/12"),
-              ipaddress.ip_network("192.168.0.0/16"),
-          )
-          if transport == "ovh-vrack" and not any(address in network for network in rfc1918):
-              raise SystemExit("configured Infisical address must be a private IPv4 address")
-          PY
-          echo "INFISICAL_TRANSPORT=$transport" >> "$GITHUB_ENV"
-          echo "INFISICAL_ROUTE_IP=$route_ip" >> "$GITHUB_ENV"
+          python3 apps/inference-console/scripts/resolve-infisical-transport.py >> "$GITHUB_ENV"
 
       - name: Connect to the private Infisical tailnet
         if: env.INFISICAL_TRANSPORT == 'tailscale'

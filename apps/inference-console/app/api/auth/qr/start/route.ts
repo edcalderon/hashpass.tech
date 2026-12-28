@@ -14,6 +14,7 @@ export async function POST(request: Request) {
     const { flowId, challenge } = await beginInferenceQrLogin();
     const response = NextResponse.json({
       status: 'pending',
+      challengeId: challenge.id,
       qrUrl: challenge.qrUrl,
       expiresAt: challenge.expiresAt,
       relyingParty: challenge.relyingParty,
