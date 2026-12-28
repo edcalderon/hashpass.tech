@@ -19,6 +19,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.17
+
+- Polished HASHPASS landing; enforce the public console origin for QR sign-in; verify public homepage, tagged health, and QR start after deployment.
+
 ## 0.1.16
 
 - Write the Bifrost config under the encrypted runner workspace.
