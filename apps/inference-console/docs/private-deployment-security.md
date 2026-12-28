@@ -14,76 +14,65 @@ public access or change the provider-subscription restrictions in issue #672.
 - The `inference-console-v0.1.13` deployment reached the VM, passed Tailscale
   OIDC, the encrypted-volume check, Infisical HTTPS/TLS, and both Infisical OIDC
   secret retrieval steps. Runtime validation then failed because
-  `INFERENCE_CONSOLE_ORIGIN` is absent from `/inference-console`. The Bifrost
-  variable loop was not reached, and no application containers were deployed.
-  The earlier v0.1.12 `ENOENT` path issue is fixed by routing action output
-  through a run-specific symlink on the encrypted runtime volume.
-- The deployment workflow's Tailscale connection is for CI access to the
-  private Infisical service. The console container remains bound to loopback;
-  no browser-facing private HTTPS route for the admin UI has been verified.
-  A plain localhost SSH tunnel alone does not satisfy the production HTTPS
-  origin and relying-party checks.
-- The CI Tailscale identity is deliberately ephemeral: its hostname includes
-  the workflow run and attempt, and cleanup logs it out. It must not be reused
-  as the console's stable browser identity or Serve hostname.
-- The stable Serve bootstrap was rejected twice by the active Tailscale
-  control plane with `requested tags [tag:inference-console-serve] are invalid
-  or not permitted`. The operator helper removed the container and temporary
-  auth file after each failed verification. The candidate policy in
-  `packages/infra/infisical/tailscale/policy.hujson` assigns the tag to the
-  narrower `group:inference-console-admins`. That group currently contains the
-  approved operator. Confirm the owner mapping, TCP/443 grant, and Serve-specific
-  allow/deny tests are saved in the active tailnet policy before retrying; do
-  not replace unrelated tailnet rules. Check whether the one-off key remains
-  active, and generate a fresh one after the policy fix if it is used or
-  revoked.
-- `INFERENCE_CONSOLE_ORIGIN` must exactly match both the browser's HTTPS origin
-  and the allowed origin registered with Hashpass Links. The SDK contract test
-  uses `https://inference.hash.technology`, but that does not prove the
-  production API allowlist or a private browser route is configured. Verify
-  both before storing the value or retrying deployment. Keep public DNS and
-  ingress closed.
+  `INFERENCE_CONSOLE_ORIGIN` was absent. The Bifrost variable loop was not
+  reached, and no application containers were deployed. The v0.1.12 `ENOENT`
+  path issue was fixed by routing action output through a run-specific symlink
+  on the encrypted runtime volume.
+- The `inference-console-v0.1.14` image build and deploy OIDC/Infisical steps
+  passed, but runtime validation stopped before changing app containers while
+  `INFERENCE_CONSOLE_ORIGIN` was still missing. The secret is now present and
+  matches the live Serve hostname; a read-only check also confirmed that the
+  production Links API allowlist contains the same origin and its client secret
+  matches Infisical.
+- Cleanup logged out the ephemeral CI identity and reset the host's
+  `OperatorUser` to unset. The one-time operator setting let the runner access
+  the daemon for that retry, but it does not persist across logout. Tailscale
+  is active on the host; a repeat deploy needs a deterministic least-privilege
+  daemon-access path.
+- The workflow's Tailscale connection is for CI access to private Infisical.
+  Its identity is deliberately ephemeral: its hostname includes the workflow
+  run and attempt, and cleanup logs it out. It must not be reused as the
+  console's stable browser identity or Serve hostname.
+- The stable serving container is running on the encrypted OVH runtime mount.
+  Its node is authenticated, Serve is configured for HTTPS on port 443 with
+  Funnel disabled, and the private certificate verifies from an authorized
+  tailnet workstation. The route currently returns 502 because the console
+  app is not deployed yet. Public DNS and host ingress remain unchanged.
+- The exact private Serve origin is set in the production
+  `/inference-console` path and the matching Links API allowlist. The next
+  inference-console release must include the corrected Bifrost health check:
+  the old workflow probed an unpublished host port instead of the gateway's
+  internal Compose endpoint. After deploy, verify QR sign-in and session
+  creation, then test denial from outside the tailnet.
+- A user-provided policy screenshot shows `group:inference-console-admins`
+  owning the Serve tag and a TCP/443 grant to that tag. The live policy has not
+  been read back through the API. Add Serve-specific tests for the admin
+  group's 443 access and the CI identity's denial before treating those policy
+  assertions as independently verified.
 - The alternate `ovh-vrack` transport is implemented in the workflow and host
-  bootstrap, but it is **not provisioned or validated**. Keep Tailscale as the
-  selected transport until OVH networking and both endpoints are verified.
-- The Tailscale logout can reset the daemon operator to unset on the runtime
-  host. The v0.1.13 run proves the current connection succeeded, but reapply
-  the approved one-time operator setting before a later retry if logout has
-  reset it. A persistent passwordless-sudo workaround remains rejected; the
-  deployment does not grant the runner durable root access.
-- The previous `.env` user token still fails signature verification against
-  the live self-hosted instance. The new organization-level Universal Auth
-  machine identity now logs in successfully; a read-only membership lookup
-  confirms its `admin` organization role. Its Products section is empty, and
-  a project-slug lookup for `hashpass-inference-console-pv3t` returns HTTP 403.
-  Add the identity to the Secrets Management product before project-level API
-  administration. No project or secret mutation has been made with this
-  identity. Keep the human browser session and all credential values out of
-  this process's output and tracked files.
+  bootstrap, but it is not provisioned or validated. Keep Tailscale selected
+  until OVH networking and both endpoints are verified.
+- The runtime host's system Tailscale daemon uses `--state=mem:` for the
+  ephemeral CI identity. The latest v0.1.14 run connected and validated the
+  private route, then logged the ephemeral identity out in cleanup. Keep that
+  daemon and logout behavior unchanged; do not add durable root access for the
+  runner.
 
 ## Browser access route (separate from CI secret transport)
 
-The first private browser route should use Tailscale Serve, subject to the
-stable-node gate below. Serve proxies the console through a dedicated internal
-Docker network to a MagicDNS HTTPS name reachable inside the tailnet, and
-tailnet access rules also apply to the served port. HTTPS certificates and
-MagicDNS must be enabled. Do not use Tailscale Funnel. Keep the existing
-`127.0.0.1:13001` binding for local diagnostics; Serve does not use the host
-binding.
+The checked-in Serve manifest uses an isolated internal Docker network and
+HTTPS on port 443. The stable Serve container is authenticated and its TLS
+certificate verifies over the tailnet. Its request currently reaches the
+configured proxy but returns 502 because the console app is not deployed.
+Keep the existing `127.0.0.1:13001` binding for local diagnostics; Serve does
+not use the host binding. Funnel must remain disabled.
 
-The current CI identity cannot provide this stable route. The deployment
-helper gives it a unique `hashpass-inference-ci-<run>-<attempt>` hostname,
-requests an ephemeral OIDC identity, and logs it out in job cleanup. A Serve
-route on that identity would disappear at cleanup and would not provide a
-stable relying-party origin. Before enabling Serve, provision a separate,
-stable serving-node identity and a tailnet grant that permits only the
-internal admin group to reach its HTTPS port. Record the resulting exact
-`https://<machine>.<tailnet>.ts.net` origin in both the console's
-`INFERENCE_CONSOLE_ORIGIN` secret and the Hashpass Links
-`HASHPASS_INFERENCE_AUTH_ORIGINS` allowlist. Verify QR login and admin session
-creation through that route, then verify the route fails from a device outside
-the tailnet. The SDK fixture `https://inference.hash.technology` is not a
-replacement for this verification.
+The CI identity cannot provide this stable route. The deployment helper gives
+it a unique `hashpass-inference-ci-<run>-<attempt>` hostname, requests an
+ephemeral OIDC identity, and logs it out in job cleanup. Do not reuse the CI
+identity as the browser-serving node. The origin is the private Serve HTTPS
+hostname, not the SDK fixture `https://inference.hash.technology`. QR sign-in
+and denial from outside the tailnet remain post-deploy checks.
 
 The OVH host's current system Tailscale daemon uses `--state=mem:` for the
 ephemeral CI identity. Keep that daemon and its logout behavior unchanged.
@@ -141,14 +130,15 @@ HTTPS on 443, explicitly disables Funnel, and proxies only to
 MagicDNS, HTTPS certificates, the resulting exact MagicDNS FQDN, and the
 `tailscale serve status` output before setting the relying-party origin.
 
-Provision the stable service identity and ACL first, then set the exact
+Provision the stable service identity and ACL first. Verify its HTTPS
+certificate and private route, then set the exact
 `https://<machine>.<tailnet>.ts.net` origin in the console secret and Hashpass
-Links allowlist. From a separate admin device, verify the certificate, QR
-login, and session creation; repeat with Tailscale disabled and confirm the
-request fails. Only after these checks should a new inference-console tag be
-deployed. The release workflow should check for the pre-enrolled Serve state
-and configured origin, but must not create or re-enroll the long-lived serving
-identity during routine CI releases.
+Links allowlist so the release workflow can pass runtime validation. Deploy a
+new inference-console tag, then verify QR login and session creation from an
+admin device and confirm requests fail with Tailscale disabled. The release
+workflow should check for the pre-enrolled Serve state and configured origin,
+but must not create or re-enroll the long-lived serving identity during
+routine CI releases.
 
 If the tailnet cannot provide a stable serving node, the operator-only
 fallback is an SSH local port forward plus a workstation TLS reverse proxy

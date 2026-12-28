@@ -161,16 +161,15 @@ owner in **Definitions → Tags**, generate a new one-off key if the prior key i
 shown as used or revoked. This error is a tailnet policy rejection, not a TLS,
 Serve, or Infisical-origin failure.
 
-On 2026-12-27 the OVH runtime mount and isolated ingress network were verified,
-and the operator-only manifest was installed. The first Serve bootstrap was
-rejected by the live Tailscale policy with `requested tags
-[tag:inference-console-serve] are invalid or not permitted`; the helper
-removed the container and temporary auth file. A retry with the saved key
-received the same policy rejection. Apply the tag owner and admin TCP/443
-grant to the active tailnet policy before another attempt. Check whether the
-one-off key is still active, and generate a fresh one after the policy fix if
-it has been used or revoked. The console is still undeployed, and the app tag
-workflow remains stopped at the missing-origin guard.
+On 2026-12-27 the first Serve bootstrap was rejected because the active
+Tailscale policy did not yet allow the serving tag. After the tag owner and
+admin TCP/443 grant were saved, the stable Serve container enrolled and passed
+the private verifier. Its HTTPS certificate verifies from the tailnet. The
+origin is now set in Infisical and the matching Links API allowlist. The route
+returns 502 until the console is deployed. The next dedicated app tag release
+also fixes the workflow's Bifrost health check, which previously targeted an
+unpublished host port. QR sign-in and off-tailnet denial remain post-deploy
+checks.
 
 Keep public DNS, Funnel, and app ingress closed. A private Serve route does
 not satisfy the host-recovery, public DNS, TLS, or trusted edge rate-limit
@@ -250,12 +249,16 @@ if they were added only for this setup. Keep the
 
 The `inference-production` GitHub environment is configured for project
 `hashpass-inference-console-pv3t`, environment `prod`, the `/inference-console`
-and `/bifrost` paths, and the `inference-console-v*` tag policy. The latest
-tag deployment retrieved both secret files, then stopped at the required
-settings check because `INFERENCE_CONSOLE_ORIGIN` is missing. Keep that value
-unset until the stable private Serve hostname, certificate, QR sign-in, and
-off-tailnet denial are verified. Do not work around this check with a
-placeholder origin. Never print client secrets, tokens, or secret values.
+and `/bifrost` paths, and the `inference-console-v*` tag policy. The v0.1.14
+image build and OIDC secret retrieval succeeded, but that deploy stopped at
+runtime validation before changing app containers. The stable Serve node is
+now authenticated, its private HTTPS certificate verifies, and its exact
+origin matches both the Infisical secret and Hashpass Links allowlist. The
+private route currently returns 502 because the console image is not deployed
+yet. The next tag release uses a Compose-internal Bifrost gateway health
+probe; the previous workflow checked an unpublished host port. After deploy,
+verify QR sign-in and denial from outside the tailnet. Never use a placeholder
+or public origin, and never print client secrets, tokens, or secret values.
 
 ### Troubleshooting the Tailscale OIDC connection
 

@@ -359,12 +359,14 @@ jobs:
             BIFROST_CONFIG_FILE="$INFERENCE_RUNTIME_ROOT/config.json" \
             "${bifrost_compose[@]}" up -d bifrost gateway
           for attempt in $(seq 1 30); do
-            if curl --fail --silent --show-error --output /dev/null \
-              http://127.0.0.1:18080/health 2>/dev/null; then
+            if BIFROST_ENV_FILE="$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
+              BIFROST_CONFIG_FILE="$INFERENCE_RUNTIME_ROOT/config.json" \
+              "${bifrost_compose[@]}" exec -T gateway \
+                wget -q -O /dev/null http://127.0.0.1:8080/health; then
               break
             fi
             if [[ "$attempt" = 30 ]]; then
-              echo "Bifrost did not become healthy on its private loopback endpoint."
+              echo "Bifrost gateway did not become healthy inside its private Compose network."
               exit 1
             fi
             sleep 2
