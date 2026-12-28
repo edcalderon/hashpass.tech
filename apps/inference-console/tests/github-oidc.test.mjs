@@ -89,7 +89,7 @@ test('GitHub OIDC verification rejects expired and modified tokens', async () =>
   );
   const token = tokenFor(identityClaims());
   const [header, payload, signature] = token.split('.');
-  const changedSignature = `${signature.slice(0, -1)}${signature.endsWith('A') ? 'B' : 'A'}`;
+  const changedSignature = `${signature.startsWith('A') ? 'B' : 'A'}${signature.slice(1)}`;
   await assert.rejects(
     verifyInferenceSmokeOidcToken(`${header}.${payload}.${changedSignature}`, audience, { nowMs, fetcher }),
     GithubOidcVerificationError,

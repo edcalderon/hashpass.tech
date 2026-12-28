@@ -47,6 +47,7 @@ test('the release deploy workflow calls the smoke script only from its protected
   assert.ok(deployStart >= 0 && smokeStep > deployStart && cleanupStep > smokeStep);
   assert.match(workflow.slice(deployStart, smokeStep), /environment:\s*\n\s+name: inference-production/);
   assert.match(workflow.slice(deployStart, smokeStep), /id-token:\s*write/);
+  assert.match(workflow.slice(deployStart, smokeStep), /actions\/setup-node@[\da-f]+[\s\S]*?node-version-file: \.nvmrc/);
   assert.match(workflow.slice(smokeStep, cleanupStep), /node apps\/inference-console\/scripts\/ci-openai-smoke\.mjs/);
   assert.match(smokeScript, /audience\.*/);
   assert.doesNotMatch(smokeScript, /console\.log\([^\n]*oidcToken|console\.log\([^\n]*requestToken/);

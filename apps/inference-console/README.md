@@ -110,6 +110,8 @@ The tag workflow builds an immutable app image and deploys the published digest
 through a dedicated self-hosted GitHub Actions runner. The runner must be
 registered only for this repository and must not accept untrusted pull-request
 jobs. It needs Docker Compose and outbound HTTPS access to GitHub and GHCR. The
+workflow installs the repository-pinned Node version from `.nvmrc` before its
+OIDC smoke request, so Node need not be preinstalled on the runner. The
 protected GitHub environment is the deployment boundary. During initial
 runtime stabilization, its required-reviewer rule is temporarily disabled for
 speed; the tag branch policy remains active. The dashboard has an approved
