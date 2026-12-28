@@ -344,23 +344,26 @@ jobs:
           install -m 0600 \
             "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
             "$INFERENCE_RUNTIME_ROOT/secrets/inference-console.env"
+          bifrost_config_dir="$INFERENCE_RUNTIME_ROOT/runner-work/.runtime/inference-console"
+          install -d -m 0700 "$bifrost_config_dir"
+          bifrost_config_file="$bifrost_config_dir/bifrost.json"
           install -m 0644 \
             ops/self-hosted/inference-relay/config.example.json \
-            "$INFERENCE_RUNTIME_ROOT/config.json"
+            "$bifrost_config_file"
 
           bifrost_compose=(docker compose \
             --project-name hashpass-inference-relay \
             --env-file "$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
             --file ops/self-hosted/inference-relay/compose.yaml)
           BIFROST_ENV_FILE="$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
-            BIFROST_CONFIG_FILE="$INFERENCE_RUNTIME_ROOT/config.json" \
+            BIFROST_CONFIG_FILE="$bifrost_config_file" \
             "${bifrost_compose[@]}" pull bifrost gateway
           BIFROST_ENV_FILE="$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
-            BIFROST_CONFIG_FILE="$INFERENCE_RUNTIME_ROOT/config.json" \
+            BIFROST_CONFIG_FILE="$bifrost_config_file" \
             "${bifrost_compose[@]}" up -d bifrost gateway
           for attempt in $(seq 1 30); do
             if BIFROST_ENV_FILE="$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
-              BIFROST_CONFIG_FILE="$INFERENCE_RUNTIME_ROOT/config.json" \
+              BIFROST_CONFIG_FILE="$bifrost_config_file" \
               "${bifrost_compose[@]}" exec -T gateway \
                 wget -q -O /dev/null http://127.0.0.1:8080/health; then
               break

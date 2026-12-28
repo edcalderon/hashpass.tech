@@ -46,7 +46,11 @@ managed LUKS encryption is transparent inside the guest, so a guest-level
 `encryption.enabled` setting on. The mount path, Infisical
 project/environment/identity identifiers, secret paths, and OIDC audience
 belong in the protected GitHub environment. Network connection settings belong
-in its protected secrets.
+in its protected secrets. Keep the mount root root-owned and non-writable by
+the runner. The runner-owned `secrets` directory is mode `0700`; CI installs
+the `0600` env files there. Store the non-secret Bifrost config beneath
+`runner-work/.runtime/inference-console` on the same encrypted mount, because
+the runner cannot create files at the mount root.
 
 The console env file follows `.env.example`: `INFERENCE_CONSOLE_ORIGIN`,
 `HASH_PASS_LINKS_API_BASE_URL`, `HASHPASS_INFERENCE_AUTH_CLIENT_SECRET`,
@@ -249,16 +253,18 @@ if they were added only for this setup. Keep the
 
 The `inference-production` GitHub environment is configured for project
 `hashpass-inference-console-pv3t`, environment `prod`, the `/inference-console`
-and `/bifrost` paths, and the `inference-console-v*` tag policy. The v0.1.14
-image build and OIDC secret retrieval succeeded, but that deploy stopped at
-runtime validation before changing app containers. The stable Serve node is
-now authenticated, its private HTTPS certificate verifies, and its exact
-origin matches both the Infisical secret and Hashpass Links allowlist. The
-private route currently returns 502 because the console image is not deployed
-yet. The next tag release uses a Compose-internal Bifrost gateway health
-probe; the previous workflow checked an unpublished host port. After deploy,
-verify QR sign-in and denial from outside the tailnet. Never use a placeholder
-or public origin, and never print client secrets, tokens, or secret values.
+and `/bifrost` paths, and the `inference-console-v*` tag policy. The v0.1.15
+image build passed. Its first deploy attempt lacked Tailscale daemon socket
+access; a time-limited operator grant let a retry pass Tailscale, Infisical
+OIDC, and secret retrieval. CI then required the runner-owned `secrets`
+directory, which is now mode `0700`. The next retry failed when the workflow
+tried to write Bifrost config at the encrypted mount root. A follow-up release
+moves that non-secret config into the runner-owned encrypted workspace while
+keeping the mount root protected. The stable Serve node and origin checks
+pass, but the console has not deployed. After deployment, verify the
+health/version endpoint, QR sign-in, and denial from outside the tailnet.
+Never use a placeholder or public origin, and never print client secrets,
+tokens, or secret values.
 
 ### Troubleshooting the Tailscale OIDC connection
 
