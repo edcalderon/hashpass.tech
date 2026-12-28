@@ -68,17 +68,19 @@ does not change provider-subscription restrictions or permit customer use.
   operators are using it.
 - The private relay Nginx config sets an aggregate eight-connection cap, an
   HTTP 429 overload response with `Retry-After: 1`, and a health-check
-  exemption. An inference-console CI regression test pins those directives;
-  that config check does not establish the live relay's behavior under
-  concurrent requests.
+  exemption. Inference Console CI run [52257911597](https://github.com/hashpass-tech/hashpass.tech/actions/runs/52257911597)
+  starts a loopback-only Nginx instance from the checked-in config with a
+  delayed local upstream. Twelve concurrent requests produced eight 200s and
+  four 429s with the retry header, while `/health` stayed available at
+  capacity. This verifies the gateway configuration in CI; production relay
+  concurrency behavior remains unverified.
 - Inference Console CI run [52256393799](https://github.com/hashpass-tech/hashpass.tech/actions/runs/52256393799)
   starts the pinned Bifrost Compose stack with freshly generated admin and
   encryption credentials and no provider keys. Through the private Nginx
   gateway it verifies `/api/version`, requires anonymous `/api/providers` to
   return 401, and verifies that the configured admin credential receives 200
   from the same management route. This is an ephemeral integration check; it
-  does not verify the production Bifrost instance, provider operations, or
-  live concurrency behavior.
+  does not verify the production Bifrost instance or provider operations.
 - The global layout renders the runtime package version in a shared footer on
   both sign-in and workspace pages. The deployment workflow checks parsed
   footer text against the exact tagged version and pins checkout and Docker
