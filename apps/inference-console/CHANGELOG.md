@@ -18,6 +18,11 @@ The version stream is independent from the Hashpass platform and mobile release.
 
 
 
+
+## 0.1.16
+
+- Write the Bifrost config under the encrypted runner workspace.
+
 ## 0.1.15
 
 - Fix the private Bifrost gateway health check in tagged deployments.
