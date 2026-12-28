@@ -126,8 +126,7 @@ async function resolveProviderInventory(): Promise<{ providerCode: string; provi
     !gateway ||
     gateway.status.status !== 'available' ||
     gateway.status.data?.healthy !== true ||
-    gateway.providers.status !== 'available' ||
-    gateway.models.status !== 'available'
+    gateway.providers.status !== 'available'
   ) {
     throw new SmokeError('bifrost_unavailable', 503);
   }
@@ -135,10 +134,7 @@ async function resolveProviderInventory(): Promise<{ providerCode: string; provi
   const provider = (gateway.providers.data ?? []).find((candidate) =>
     candidate.id.toLowerCase() === providerCode && candidate.enabled !== false,
   );
-  const model = (gateway.models.data ?? []).find((candidate) =>
-    candidate.id === providerModelId && (!candidate.provider || candidate.provider.toLowerCase() === providerCode),
-  );
-  if (!provider || !model) throw new SmokeError('model_unavailable', 503);
+  if (!provider) throw new SmokeError('bifrost_unavailable', 503);
 
   const matchingKeys = (await listBifrostProviderKeys(provider.id).catch(() => {
     throw new SmokeError('bifrost_unavailable', 503);
@@ -611,6 +607,7 @@ export async function POST(request: Request) {
       requestId: completion.requestId,
       usage: completion.usage,
       latencyMs: completion.latencyMs,
+      providerModelId: scope.providerModelId,
       cleanup: 'complete',
     }, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {

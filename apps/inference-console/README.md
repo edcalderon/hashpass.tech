@@ -63,7 +63,9 @@ terms-review reference; the workflow is recorded as the actor that creates the
 connection. V194 adds the workflow audit fields; deploy V194 before releasing
 this smoke route. The default model is `gpt-6-luna`; set
 `INFERENCE_SMOKE_MODEL_ID` in the Console's protected Infisical runtime path to
-test another model enabled for the Bifrost provider key.
+test another OpenAI model allowed by the Bifrost provider key. The smoke request
+uses the actual completion result to verify model routing; it does not require
+the model to appear in Bifrost's management catalog first.
 
 Client smoke check (use a small prompt and an alias returned by `/models`):
 

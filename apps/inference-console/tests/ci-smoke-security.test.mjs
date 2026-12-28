@@ -40,6 +40,15 @@ test('the smoke key is one request, one model, one provider key, and cleaned up 
   assert.doesNotMatch(route, /apiKey:\s*created\.value|apiKey:\s*temporaryKey\.value/);
 });
 
+test('the live completion, not the Bifrost admin model catalog, decides whether the configured model routes', () => {
+  const inventory = route.slice(route.indexOf('async function resolveProviderInventory'), route.indexOf('async function ensureSmokeScope'));
+  assert.doesNotMatch(inventory, /gateway\.models|model_unavailable/);
+  assert.match(inventory, /providerModelId = process\.env\.INFERENCE_SMOKE_MODEL_ID[\s\S]*?gpt-6-luna/);
+  assert.match(inventory, /key\.models\.length > 0[\s\S]*?provider_key_unavailable/);
+  assert.match(route, /providerModelId: scope\.providerModelId/);
+  assert.match(smokeScript, /model=\$\{model\}/);
+});
+
 test('the release deploy workflow calls the smoke script only from its protected OIDC-enabled job', () => {
   const deployStart = workflow.indexOf('  deploy:');
   const smokeStep = workflow.indexOf('Verify OpenAI routing through the HASHPASS API');
