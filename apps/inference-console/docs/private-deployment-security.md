@@ -39,10 +39,12 @@ does not change provider-subscription restrictions or permit customer use.
   require the exact configured Origin and a session-bound CSRF token. Focused
   tests now cover exact-origin rejection, timing-safe CSRF equality,
   malformed/duplicate cookie rejection, and shared admin-guard decisions for
-  unauthenticated, non-admin, read-only, and invalid mutation requests; develop
-  CI runs them. These source controls still need the signed-in positive and
-  negative live checks noted above, including real session expiry and
-  revocation behavior.
+  unauthenticated, non-admin, read-only, and invalid mutation requests. A
+  TypeScript-AST CI check also walks every admin API handler and requires its
+  first statement to invoke the shared guard and return denials before handler
+  work; develop CI runs both checks. These source controls still need the
+  signed-in positive and negative live checks noted above, including real
+  session expiry and revocation behavior.
 - The public Nginx edge applies a per-client API limit, a stricter QR-start
   limit, and a connection cap. The app is loopback-bound, so those edge
   controls are the deployed public rate boundary. A live threshold/429 check
