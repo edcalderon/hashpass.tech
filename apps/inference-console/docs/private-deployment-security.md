@@ -11,6 +11,10 @@ does not change provider-subscription restrictions or permit customer use.
 - GitHub OIDC authenticates separately to Tailscale and Infisical. Infisical
   returns short-lived credentials; the deployment identity has Viewer access
   to the isolated runtime project.
+- The protected production environment now selects the canonical
+  `secrets.hashpass.tech` Infisical hostname. The v0.1.20 deployment verified
+  OIDC retrieval for both the console and Bifrost production secret paths;
+  development/staging identities, routes, and rotation remain separate work.
 - The public `inference-console-v0.1.20` image is deployed. Its image build,
   private OVH deployment, both Infisical OIDC secret retrievals, and
   GitHub-hosted public-reachability job passed. The public check verified the
@@ -22,6 +26,19 @@ does not change provider-subscription restrictions or permit customer use.
   The follow-up parses visible footer text. Earlier deployment setup required
   a 15-minute Tailscale daemon-operator grant; cleanup revoked that grant and
   cleared its rollback timer.
+- A read-only unauthenticated GET to `/api/admin/overview` on the live site
+  returned HTTP 401. This confirms the anonymous denial path only; acceptance
+  for the global administrator and denial for a signed-in non-admin still
+  need an end-to-end HASHPASS account check.
+- The source review confirms token checks for the configured issuer,
+  audience, subject, and verified account record. The database's one-time
+  global-admin claim requires the single configured verified admin address and
+  pins the first accepted issuer/subject pair. Session cookies are `HttpOnly`,
+  `Secure` in production, host-prefixed, and `SameSite=Lax`; sessions have a
+  30-minute idle limit and eight-hour absolute limit. Protected mutations
+  require the exact configured Origin and a session-bound CSRF token. These
+  source controls still need the signed-in positive and negative live checks
+  noted above.
 - The global layout renders the runtime package version in a shared footer on
   both sign-in and workspace pages. The deployment workflow checks parsed
   footer text against the exact tagged version and pins checkout and Docker

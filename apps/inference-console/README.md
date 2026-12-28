@@ -191,7 +191,8 @@ On 2026-12-28, `inference-console-v0.1.20` built and deployed. Its GitHub
 public-reachability job passed the landing page, parsed footer version,
 anti-framing headers, tagged `/api/health` version, and QR sign-in start. A
 direct HTTPS check confirmed the live footer and health endpoint both report
-v0.1.20. A complete HASHPASS approval/session and denial of other identities
+v0.1.20. An unauthenticated GET to `/api/admin/overview` returned 401. A
+complete HASHPASS approval/session and denial of signed-in non-admin identities
 still needs an end-to-end operator check.
 
 The public route is `https://hash.technology/` through the Nginx overlay in
