@@ -465,8 +465,38 @@ jobs:
           trap 'rm -f "$landing_file" "$headers_file" "$health_file" "$qr_file"' EXIT
           curl --fail --silent --show-error --max-time 20 \
             --dump-header "$headers_file" https://hash.technology/ --output "$landing_file"
-          grep -q 'HASHPASS Inference Console' "$landing_file"
-          grep -q "v${EXPECTED_VERSION}" "$landing_file"
+          python3 - "$landing_file" "$EXPECTED_VERSION" <<'PY'
+          import pathlib
+          import sys
+          from html.parser import HTMLParser
+
+          class FooterParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.in_footer = False
+                  self.footer_text = []
+
+              def handle_starttag(self, tag, attrs):
+                  attributes = dict(attrs)
+                  classes = attributes.get("class", "").split()
+                  if tag == "footer" and "console-version-footer" in classes:
+                      self.in_footer = True
+
+              def handle_endtag(self, tag):
+                  if tag == "footer" and self.in_footer:
+                      self.in_footer = False
+
+              def handle_data(self, data):
+                  if self.in_footer:
+                      self.footer_text.append(data)
+
+          parser = FooterParser()
+          parser.feed(pathlib.Path(sys.argv[1]).read_text())
+          footer_text = "".join(parser.footer_text).replace("\u00a0", " ")
+          expected = f"v{sys.argv[2]}"
+          if "HASHPASS" not in footer_text or expected not in footer_text:
+              raise SystemExit("The public dashboard footer is missing HASHPASS or the tagged version.")
+          PY
           python3 - "$headers_file" <<'PY'
           import pathlib
           import sys
