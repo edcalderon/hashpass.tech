@@ -1,3 +1,19 @@
+## [1.9.252](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.251...v1.9.252) (2026-12-28)
+
+
+### Features
+
+* **inference:** automate OpenAI routing smoke test ([#667](https://github.com/hashpass-tech/hashpass.tech/issues/667)) ([41f116d](https://github.com/hashpass-tech/hashpass.tech/commit/41f116df7892ce999e0a7aa7474dd191ed6570a8))
+### Release Highlights
+- automate OpenAI routing smoke test (#667)
+
+### Release scope
+- Compared with: `v1.9.251` (the previous global release tag)
+
+### Affected products & packages
+- Database migrations
+- Release tooling
+
 ## [1.9.251](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.250...v1.9.251) (2026-12-28)
 
 

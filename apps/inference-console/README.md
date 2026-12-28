@@ -45,6 +45,26 @@ credential; it is not a client API key. Existing virtual keys created before
 the fingerprint migration must be revoked and reissued before they can call
 this API.
 
+The production tag workflow also runs one live OpenAI smoke request after deploy.
+It uses a short-lived GitHub OIDC token restricted to this repository's
+`inference-production` deployment workflow. The Console verifies the token
+signature and exact repository, environment, workflow file and release tag,
+then creates a reserved first-party `inference-openai-smoke` scope and a
+single-request Bifrost virtual key limited to the configured OpenAI model. The
+Console records the exact trusted workflow principal as the machine actor; it
+does not depend on a human Console session or create an administrator account.
+The workflow calls the public smoke endpoint; the Console exercises
+`/api/v1/models` and `/api/v1/chat/completions` through its local Next.js HTTP
+listener. The Console revokes the temporary key in a cleanup
+path and records safe audit metadata. The raw key and prompt are never returned
+or logged. This route cannot create or administer arbitrary projects, profiles,
+provider keys or user sessions. The provider connection stores a durable
+terms-review reference; the workflow is recorded as the actor that creates the
+connection. V194 adds the workflow audit fields; deploy V194 before releasing
+this smoke route. The default model is `gpt-6-luna`; set
+`INFERENCE_SMOKE_MODEL_ID` in the Console's protected Infisical runtime path to
+test another model enabled for the Bifrost provider key.
+
 Client smoke check (use a small prompt and an alias returned by `/models`):
 
 ```bash
@@ -63,9 +83,10 @@ curl --fail-with-body --max-time 125 \
 
 The chat request may use JSON or `"stream": true`. API key creation and
 revocation are controlled by the admin console; model aliases are restricted
-per key. Production request testing requires a deployed V193 schema, a linked
-approved provider connection, an active project grant, and a newly issued
-virtual key. The OpenAI-compatible route shape is provided by Bifrost's
+per key. The service API requires the V193 schema, a linked approved provider
+connection, an active project grant, and a newly issued virtual key. The
+automated deployment smoke test also requires V194 for machine-actor audit
+records. The OpenAI-compatible route shape is provided by Bifrost's
 [official OpenAI SDK integration](https://docs.getbifrost.ai/integrations/openai-sdk/overview).
 
 ## Release
@@ -89,6 +110,8 @@ The tag workflow builds an immutable app image and deploys the published digest
 through a dedicated self-hosted GitHub Actions runner. The runner must be
 registered only for this repository and must not accept untrusted pull-request
 jobs. It needs Docker Compose and outbound HTTPS access to GitHub and GHCR. The
+workflow installs the repository-pinned Node version from `.nvmrc` before its
+OIDC smoke request, so Node need not be preinstalled on the runner. The
 protected GitHub environment is the deployment boundary. During initial
 runtime stabilization, its required-reviewer rule is temporarily disabled for
 speed; the tag branch policy remains active. The dashboard has an approved
