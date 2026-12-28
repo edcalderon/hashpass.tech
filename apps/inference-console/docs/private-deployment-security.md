@@ -6,30 +6,38 @@ does not change provider-subscription restrictions or permit customer use.
 
 ## Current state
 
+- The v0.1.25 tag ran through the `inference-production` GitHub environment.
+  The current environment branch/tag and required-reviewer rules have not been
+  read back, so release approval gating remains an open operational check.
+- This report is tracked in the public GitHub repository despite its
+  `Internal use only` label. It contains infrastructure hostnames, a project
+  identifier, secret-path names, and Tailscale topology, but no credential
+  values were found in this review. Move it to a private knowledge store or
+  remove operational details before treating it as internal-only.
 - GitHub Actions builds the immutable image on a GitHub-hosted runner and
   deploys it from the repository-scoped self-hosted OVH runner.
 - GitHub OIDC authenticates separately to Tailscale and Infisical. Infisical
   returns short-lived credentials; the deployment identity has Viewer access
   to the isolated runtime project.
 - The protected production environment now selects the canonical
-  `secrets.hashpass.tech` Infisical hostname. The v0.1.21 deployment verified
+  `secrets.hashpass.tech` Infisical hostname. The v0.1.25 deployment verified
   OIDC retrieval for both the console and Bifrost production secret paths;
   development/staging identities, routes, and rotation remain separate work.
-- The public `inference-console-v0.1.21` image is deployed. Its image build,
-  private OVH deployment, both Infisical OIDC secret retrievals, and
-  GitHub-hosted public-reachability job passed. The public check verified the
-  parsed footer version, anti-framing headers, exact tagged health version,
-  and QR sign-in start. A direct HTTPS check also confirmed the landing page
-  returns 200 and the live footer and health endpoint report v0.1.21. A fresh
-  headless Chromium check confirmed the minimal QR/browser sign-in UI and that
-  browser continuation reaches the HASHPASS `/auth/connect/` route using the
-  same short-lived challenge. Authenticated approval and signed-in non-admin
-  denial remain unverified. The
-  preceding v0.1.19 deployment itself succeeded; its public job had stopped at
-  a brittle raw-HTML assertion because the footer text was split by markup.
-  The follow-up parses visible footer text. Earlier deployment setup required
-  a 15-minute Tailscale daemon-operator grant; cleanup revoked that grant and
-  cleared its rollback timer.
+- The public `inference-console-v0.1.25` image is deployed. Image build, private
+  OVH deployment, both Infisical OIDC reads, and public reachability passed in
+  [deployment run 52399290370](https://github.com/hashpass-tech/hashpass.tech/actions/runs/52399290370).
+  The public check verified the landing page, anti-framing headers, exact
+  tagged version, health endpoint, and QR sign-in start. The protected OIDC
+  smoke request made a live completion through HASHPASS and Bifrost to OpenAI
+  using alias `openai-smoke` and model `gpt-6-luna`; it reported 28 total
+  tokens in about 5.2 seconds and cleanup confirmed the temporary Bifrost key
+  was revoked. The v0.1.24 run stopped at a model-catalog preflight before
+  creating a temporary key or calling OpenAI. Version 0.1.25 removed that
+  preflight dependency so the real completion verifies routing. The smoke test
+  uses a reserved internal project; partner onboarding and cross-project
+  isolation are not proven by this test. Earlier deployment setup needed a
+  15-minute Tailscale daemon-operator grant; cleanup revoked it and cleared its
+  rollback timer.
 - A read-only unauthenticated GET to `/api/admin/overview` on the live site
   returned HTTP 401. This confirms the anonymous denial path only; acceptance
   for the global administrator and denial for a signed-in non-admin still
@@ -59,12 +67,16 @@ does not change provider-subscription restrictions or permit customer use.
   the edge’s rate-limit response or signed-in authorization behavior. The
   admin-route guard test now enumerates all current mutation handlers and fails
   if one stops requiring JSON or switches to unbounded `request.json()` parsing.
-- A focused security review of the inference-console authentication/session,
-  admin API authorization and project-grant paths, Bifrost adapter/provider
-  credential handling, and CI secret-retrieval workflow found no actionable
-  source-level vulnerabilities. This review does not verify signed-in
-  production behavior, live Tailscale policy readback, or host backup and
-  recovery controls; those operational checks remain open below.
+- A source security review of the v0.1.25 implementation found no higher-priority
+  authentication or project-isolation bypass. It identified two P2 API-control
+  gaps covering model-profile limits and key-revocation failure handling.
+  Partner key issuance should remain gated until both are fixed and tested.
+  The bounded smoke key also has no automatic expiry if the process stops
+  before cleanup; add expiry or orphan reconciliation for defense in depth.
+  These are source-review findings, not evidence of production abuse.
+  Signed-in production behavior, live Tailscale/Infisical policy readback, the
+  current GitHub environment protections, and host backup and recovery controls
+  remain unverified.
 - The public Nginx edge applies a per-client API limit, a stricter QR-start
   limit, and a connection cap. The app is loopback-bound, so those edge
   controls are the deployed public rate boundary. A live threshold/429 check
@@ -142,7 +154,7 @@ does not change provider-subscription restrictions or permit customer use.
   host. OVH and guest firewalls allow TCP/80 for ACME and redirects and TCP/443
   for the public dashboard; the app remains bound to loopback.
 - The public browser origin is `https://hash.technology` in the production
-  `/inference-console` path and matching Links API allowlist. The v0.1.21
+  `/inference-console` path and matching Links API allowlist. The v0.1.25
   release passed public QR-start verification. A complete HASHPASS
   approval/session and denial of non-admin identities still needs an
   end-to-end operator check.
@@ -168,7 +180,7 @@ does not change provider-subscription restrictions or permit customer use.
 
 The checked-in Serve manifest uses an isolated internal Docker network and
 HTTPS on port 443. The stable Serve container is authenticated and its TLS
-certificate verifies over the tailnet. The public v0.1.21 release passed the
+certificate verifies over the tailnet. The public v0.1.25 release passed the
 landing, footer, anti-framing, health-version, and QR-start checks. Keep the existing
 `127.0.0.1:13001` binding for local diagnostics. Funnel remains disabled. The
 public dashboard is a separate Nginx edge terminating HTTPS on host ports

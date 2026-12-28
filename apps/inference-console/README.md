@@ -57,15 +57,27 @@ The workflow calls the public smoke endpoint; the Console exercises
 `/api/v1/models` and `/api/v1/chat/completions` through its local Next.js HTTP
 listener. The Console revokes the temporary key in a cleanup
 path and records safe audit metadata. The raw key and prompt are never returned
-or logged. This route cannot create or administer arbitrary projects, profiles,
-provider keys or user sessions. The provider connection stores a durable
+or logged. Production tag `inference-console-v0.1.25` passed a live request
+through HASHPASS and Bifrost to OpenAI: 28 total tokens, about 5.2 seconds, and
+successful temporary-key revocation. The v0.1.24 attempt stopped before a
+completion because its Bifrost catalog preflight rejected the configured model;
+v0.1.25 now lets the actual completion verify routing. This route cannot create
+or administer arbitrary projects, profiles, provider keys or user sessions. The
+provider connection stores a durable
 terms-review reference; the workflow is recorded as the actor that creates the
-connection. V194 adds the workflow audit fields; deploy V194 before releasing
-this smoke route. The default model is `gpt-6-luna`; set
+connection. Root release `v1.9.252` deployed V194 before this route. The
+successful v0.1.25 response required its audit write to complete; a direct
+audit-row readback was not performed. The default model is
+`gpt-6-luna`; set
 `INFERENCE_SMOKE_MODEL_ID` in the Console's protected Infisical runtime path to
 test another OpenAI model allowed by the Bifrost provider key. The smoke request
 uses the actual completion result to verify model routing; it does not require
 the model to appear in Bifrost's management catalog first.
+
+This smoke is not a partner-readiness test. As of v0.1.25, source review found
+two P2 API-control gaps covering model-profile limits and key-revocation
+failure handling. Keep partner key issuance gated until both controls are
+fixed and tested.
 
 Client smoke check (use a small prompt and an alias returned by `/models`):
 
@@ -114,15 +126,17 @@ registered only for this repository and must not accept untrusted pull-request
 jobs. It needs Docker Compose and outbound HTTPS access to GitHub and GHCR. The
 workflow installs the repository-pinned Node version from `.nvmrc` before its
 OIDC smoke request, so Node need not be preinstalled on the runner. The
-protected GitHub environment is the deployment boundary. During initial
-runtime stabilization, its required-reviewer rule is temporarily disabled for
-speed; the tag branch policy remains active. The dashboard has an approved
-public HTTPS sign-in front door, while workspace operations remain
-authenticated. This code adds a restricted bearer-key API that becomes live only
-after the schema migration and app release. Restore and verify a
-required reviewer before declaring stable production. This temporary exception
-does not relax the private-network, OIDC, encrypted-volume, or loopback-binding
-checks.
+protected GitHub environment is the deployment boundary. The v0.1.25 tag was
+accepted; the environment's current branch/tag policy and required-reviewer
+setting have not been read back, so stable-production approval gating remains
+unverified. The dashboard has an approved public HTTPS sign-in front door,
+while workspace operations remain authenticated. The restricted bearer-key
+API is deployed, and the v0.1.25
+workflow made a successful bounded completion through it. That smoke proves
+OpenAI routing for the reserved internal test project; it does not prove
+partner onboarding, cross-project isolation, or signed-in admin/non-admin
+access. Restore and verify a required reviewer before declaring stable
+production.
 The deploy workflow pins its external checkout and Docker Actions to verified
 full commit SHAs because the build and deployment jobs handle OIDC and runtime
 secret access.
@@ -176,9 +190,11 @@ subject format, set the discovery URL and issuer to
 `https://token.actions.githubusercontent.com`, subject to
 `repo:hashpass-tech/hashpass.tech:environment:inference-production`, and the
 allowed audience to the existing `INFISICAL_OIDC_AUDIENCE` environment
-variable. The app-tag policy restricts which releases can use this identity.
-The required-reviewer rule is temporarily disabled during runtime stabilization
-and must be restored before stable production.
+variable. The workflow triggers only on app tags and the smoke verifier checks
+the exact release ref. Read back the GitHub environment's allowed-tag policy
+and confirm it is limited to `inference-console-v*`.
+Read back the current required-reviewer setting and restore it if it is absent
+before calling the deployment process stable.
 Keep runtime secret files out of Git and never print their values in runner
 logs. Configure these protected environment variables:
 `INFISICAL_PROJECT_SLUG`,
@@ -288,7 +304,8 @@ owner in **Definitions → Tags**, generate a new one-off key if the prior key i
 shown as used or revoked. This error is a tailnet policy rejection, not a TLS,
 Serve, or Infisical-origin failure.
 
-On 2026-12-28, `inference-console-v0.1.21` built and deployed. Its GitHub
+Historical sign-in verification from 2026-12-28 (`inference-console-v0.1.21`):
+the tag built and deployed. Its GitHub
 public-reachability job passed the landing page, parsed footer version,
 anti-framing headers, tagged `/api/health` version, and QR sign-in start. Direct
 HTTPS checks confirmed the live footer and health endpoint both report
@@ -342,12 +359,12 @@ deployment.
    required values are already listed above.
 4. In the same GitHub environment, add the public Tailscale values as
    `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OIDC_AUDIENCE` variables. The
-   audience must be exactly `api.tailscale.com/<client ID>`. During
-   runtime stabilization, verify that the reviewer rule is temporarily
-   disabled and that the environment still permits only `inference-console-v*`
-   tags. Restore the required reviewer before stable production; the temporary
-   exception does not relax OIDC trust, identity checks, encrypted-volume
-   guards, anti-framing headers, or the public reachability/version check.
+   audience must be exactly `api.tailscale.com/<client ID>`. Read back the
+   environment protection rules and confirm it permits only
+   `inference-console-v*` tags. Confirm the required reviewer is configured;
+   restore it if absent before stable production. OIDC trust, identity checks,
+   encrypted-volume guards, anti-framing headers, and the public
+   reachability/version check remain enforced by the workflow.
 
 See Infisical's [GitHub Actions OIDC setup guide](https://infisical.com/blog/github-actions-secrets)
 for the machine identity flow. The repo's deployment workflow additionally
@@ -385,10 +402,10 @@ if they were added only for this setup. Keep the
 
 The `inference-production` GitHub environment is configured for project
 `hashpass-inference-console-pv3t`, environment `prod`, the `/inference-console`
-and `/bifrost` paths, and the `inference-console-v*` tag policy. Version
-`inference-console-v0.1.21` is deployed; image build, private deploy, Infisical
-OIDC retrieval, public landing/footer/header/health checks, and QR-start all
-passed. The first successful deployment needed a 15-minute Tailscale
+and `/bifrost` paths. Version
+`inference-console-v0.1.25` is deployed; image build, private deploy, both
+Infisical OIDC reads, live OpenAI routing, temporary-key revocation, and public
+landing/version checks passed. The first successful deployment needed a 15-minute Tailscale
 daemon-operator grant; cleanup revoked the grant and cleared its rollback
 timer. The
 non-secret Bifrost config stays in the runner-writable directory on the
