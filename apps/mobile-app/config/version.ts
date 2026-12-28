@@ -22,23 +22,101 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612261907, // Updated to current timestamp
-  releaseDate: '2026-12-26',
+  buildNumber: 202612281952, // Updated to current timestamp
+  releaseDate: '2026-12-28',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   features: [
-    'add standalone release flow'
+    'add restricted project API',
+    'expose protected Bifrost dashboard',
+    'add browser sign-in fallback',
+    'add version footer and anti-framing',
+    'add private Tailscale Serve route (#668)',
+    'cap relay concurrency at eight',
+    'deploy through private OIDC relay'
   ],
   bugfixes: [
-    'omit missing public directory',
-    'deploy image by digest'
+    'reject malformed auth cookies',
+    'parse rendered version footer in deploy check',
+    'validate Infisical dotenv export',
+    'publish branded dashboard and verify QR origin',
+    'keep Bifrost config under runner workspace',
+    'probe private gateway health',
+    'narrow Serve tag ownership',
+    'keep relay gateway on private Docker network',
+    'align Bifrost relay runtime',
+    'report Serve bootstrap failure cause',
+    'handle missing Docker IPAM config',
+    'reject deprecated CIG Infisical origin (#647)',
+    'prefer Hashpass secrets and gate console access',
+    'harden private secret deployment',
+    'parse runtime device id reliably',
+    'diagnose tailscale oidc claims',
+    'use tailscale github action',
+    'validate public tailscale oidc settings',
+    'distinguish tailscale access failures',
+    'classify Tailscale failures safely',
+    'clarify volume guard failures',
+    'accept GitHub OIDC endpoint hosts',
+    'remove runner Node dependency',
+    'exclude OVH baseline from AWS infra deploy',
+    'bootstrap private deployment runner',
+    'trim Docker build context',
+    'require isolated runtime storage'
   ],
   breakingChanges: [],
-  notes: 'add standalone release flow; omit missing public directory; deploy image by digest'
+  notes: 'add restricted project API; expose protected Bifrost dashboard; add browser sign-in fallback; add version footer and anti-framing; add private Tailscale Serve route (#668); cap relay concurrency at eight; deploy through private OIDC relay; reject malformed auth cookies; parse rendered version footer in deploy check; validate Infisical dotenv export; publish branded dashboard and verify QR origin; keep Bifrost config under runner workspace; probe private gateway health; narrow Serve tag ownership; keep relay gateway on private Docker network; align Bifrost relay runtime; report Serve bootstrap failure cause; handle missing Docker IPAM config; reject deprecated CIG Infisical origin (#647); prefer Hashpass secrets and gate console access; harden private secret deployment; parse runtime device id reliably; diagnose tailscale oidc claims; use tailscale github action; validate public tailscale oidc settings; distinguish tailscale access failures; classify Tailscale failures safely; clarify volume guard failures; accept GitHub OIDC endpoint hosts; remove runner Node dependency; exclude OVH baseline from AWS infra deploy; bootstrap private deployment runner; trim Docker build context; require isolated runtime storage'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.251': {
+    version: '1.9.251',
+    buildNumber: 202612281952,
+    releaseDate: '2026-12-28',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      'add restricted project API',
+      'expose protected Bifrost dashboard',
+      'add browser sign-in fallback',
+      'add version footer and anti-framing',
+      'add private Tailscale Serve route (#668)',
+      'cap relay concurrency at eight',
+      'deploy through private OIDC relay'
+    ],
+    bugfixes: [
+      'reject malformed auth cookies',
+      'parse rendered version footer in deploy check',
+      'validate Infisical dotenv export',
+      'publish branded dashboard and verify QR origin',
+      'keep Bifrost config under runner workspace',
+      'probe private gateway health',
+      'narrow Serve tag ownership',
+      'keep relay gateway on private Docker network',
+      'align Bifrost relay runtime',
+      'report Serve bootstrap failure cause',
+      'handle missing Docker IPAM config',
+      'reject deprecated CIG Infisical origin (#647)',
+      'prefer Hashpass secrets and gate console access',
+      'harden private secret deployment',
+      'parse runtime device id reliably',
+      'diagnose tailscale oidc claims',
+      'use tailscale github action',
+      'validate public tailscale oidc settings',
+      'distinguish tailscale access failures',
+      'classify Tailscale failures safely',
+      'clarify volume guard failures',
+      'accept GitHub OIDC endpoint hosts',
+      'remove runner Node dependency',
+      'exclude OVH baseline from AWS infra deploy',
+      'bootstrap private deployment runner',
+      'trim Docker build context',
+      'require isolated runtime storage'
+    ],
+    breakingChanges: [],
+    notes: 'add restricted project API; expose protected Bifrost dashboard; add browser sign-in fallback; add version footer and anti-framing; add private Tailscale Serve route (#668); cap relay concurrency at eight; deploy through private OIDC relay; reject malformed auth cookies; parse rendered version footer in deploy check; validate Infisical dotenv export; publish branded dashboard and verify QR origin; keep Bifrost config under runner workspace; probe private gateway health; narrow Serve tag ownership; keep relay gateway on private Docker network; align Bifrost relay runtime; report Serve bootstrap failure cause; handle missing Docker IPAM config; reject deprecated CIG Infisical origin (#647); prefer Hashpass secrets and gate console access; harden private secret deployment; parse runtime device id reliably; diagnose tailscale oidc claims; use tailscale github action; validate public tailscale oidc settings; distinguish tailscale access failures; classify Tailscale failures safely; clarify volume guard failures; accept GitHub OIDC endpoint hosts; remove runner Node dependency; exclude OVH baseline from AWS infra deploy; bootstrap private deployment runner; trim Docker build context; require isolated runtime storage'
+  },
   '1.9.250': {
     version: '1.9.250',
     buildNumber: 202612261907,

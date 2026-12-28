@@ -1,3 +1,61 @@
+## [1.9.251](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.250...v1.9.251) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ci:** exclude OVH baseline from AWS infra deploy ([e3edb98](https://github.com/hashpass-tech/hashpass.tech/commit/e3edb980b17e8917fa519e4c85644d828c4a1858))
+* **inference-console:** accept GitHub OIDC endpoint hosts ([8057ec2](https://github.com/hashpass-tech/hashpass.tech/commit/8057ec25bb58f3d4503471c3ab94e78b046c37bc))
+* **inference-console:** bootstrap private deployment runner ([6835d12](https://github.com/hashpass-tech/hashpass.tech/commit/6835d12220d211dc38a534df519dc3486622ea32))
+* **inference-console:** clarify volume guard failures ([1b4b2dc](https://github.com/hashpass-tech/hashpass.tech/commit/1b4b2dcd43e9d2027eb51c9c27a11535243681a5))
+* **inference-console:** classify Tailscale failures safely ([5fb7c97](https://github.com/hashpass-tech/hashpass.tech/commit/5fb7c971fbbb3a58f0496c1656ceb2042d7b2c28))
+* **inference-console:** diagnose tailscale oidc claims ([2548585](https://github.com/hashpass-tech/hashpass.tech/commit/254858546473915dc0f96e3d4cd289d638b2a99b))
+* **inference-console:** distinguish tailscale access failures ([cb090f1](https://github.com/hashpass-tech/hashpass.tech/commit/cb090f17dc8e89689a346a8a1a892720f63fb21b))
+* **inference-console:** harden private secret deployment ([f22865c](https://github.com/hashpass-tech/hashpass.tech/commit/f22865cbd75be67dab23b4417c96b0d9e84799bb))
+* **inference-console:** keep Bifrost config under runner workspace ([0656546](https://github.com/hashpass-tech/hashpass.tech/commit/06565465070bb837be8cfb8b00122018b17b8fbf))
+* **inference-console:** parse rendered version footer in deploy check ([8b61c6c](https://github.com/hashpass-tech/hashpass.tech/commit/8b61c6caad599403314f3ce79dc69d4bf98b109a))
+* **inference-console:** parse runtime device id reliably ([14115c6](https://github.com/hashpass-tech/hashpass.tech/commit/14115c6bdd61ee2f87bd64e4f669da8023cb8268))
+* **inference-console:** probe private gateway health ([5135e3b](https://github.com/hashpass-tech/hashpass.tech/commit/5135e3b31c99b6bcfc0afd1189cbc2ed946fa6cf))
+* **inference-console:** publish branded dashboard and verify QR origin ([74b1b4a](https://github.com/hashpass-tech/hashpass.tech/commit/74b1b4ae9dd4111820976028695bb541a04837d4))
+* **inference-console:** reject malformed auth cookies ([2be1852](https://github.com/hashpass-tech/hashpass.tech/commit/2be1852f429664f00c386521e1d3b68099317811))
+* **inference-console:** remove runner Node dependency ([d8f25de](https://github.com/hashpass-tech/hashpass.tech/commit/d8f25de31c55095517fad98259c6a72cd54e7e10))
+* **inference-console:** report Serve bootstrap failure cause ([2a83c7a](https://github.com/hashpass-tech/hashpass.tech/commit/2a83c7a45f459769fc1d653e7a7e8eb6c4601604))
+* **inference-console:** require isolated runtime storage ([133d26b](https://github.com/hashpass-tech/hashpass.tech/commit/133d26bcc42d0dc12cea78f83bcc21102dfb1e42))
+* **inference-console:** trim Docker build context ([2deb905](https://github.com/hashpass-tech/hashpass.tech/commit/2deb90508b05a806abc0d6b323457fe70812fe4a))
+* **inference-console:** use tailscale github action ([bd7ea03](https://github.com/hashpass-tech/hashpass.tech/commit/bd7ea036daf024928ce1bd8e9eaa63295e98aaa9))
+* **inference-console:** validate Infisical dotenv export ([3ee2432](https://github.com/hashpass-tech/hashpass.tech/commit/3ee2432b8ddbdc2db7cdba8150219432d12933e5))
+* **inference-console:** validate public tailscale oidc settings ([c9d8dda](https://github.com/hashpass-tech/hashpass.tech/commit/c9d8dda9a3b39d73f4f2bbfffcff68a22cb227fc))
+* **inference-relay:** handle missing Docker IPAM config ([585c175](https://github.com/hashpass-tech/hashpass.tech/commit/585c17548478d885916294ec99a42deed8dbd6d9))
+* **inference:** align Bifrost relay runtime ([226de72](https://github.com/hashpass-tech/hashpass.tech/commit/226de7223f2e5c0a7c575ed40d8643ac14c6b6a3))
+* **inference:** keep relay gateway on private Docker network ([9ccce4e](https://github.com/hashpass-tech/hashpass.tech/commit/9ccce4e7e7374062d1993e6826ed8427da59e623))
+* **inference:** narrow Serve tag ownership ([774d617](https://github.com/hashpass-tech/hashpass.tech/commit/774d6173178c6a7b68e4c5b50626fd91d9c1cf99))
+* **infra:** prefer Hashpass secrets and gate console access ([d017434](https://github.com/hashpass-tech/hashpass.tech/commit/d017434308cc000e83039a2a2c29ddb48e5e11c8))
+* **mobile:** reject deprecated CIG Infisical origin ([#647](https://github.com/hashpass-tech/hashpass.tech/issues/647)) ([2da81e8](https://github.com/hashpass-tech/hashpass.tech/commit/2da81e8389604eec91cef7310e87f6bb769f8e0a))
+
+
+### Features
+
+* **inference-console:** add browser sign-in fallback ([52c55f6](https://github.com/hashpass-tech/hashpass.tech/commit/52c55f6b410a1ce8d7cf5ba5897792d74737d45e))
+* **inference-console:** add private Tailscale Serve route ([#668](https://github.com/hashpass-tech/hashpass.tech/issues/668)) ([6261da3](https://github.com/hashpass-tech/hashpass.tech/commit/6261da37435ecf17733b2f8987024b05263615c3))
+* **inference-console:** add version footer and anti-framing ([f4b332d](https://github.com/hashpass-tech/hashpass.tech/commit/f4b332d656386a2e41378cde282617079c698980))
+* **inference-console:** cap relay concurrency at eight ([9b5a32e](https://github.com/hashpass-tech/hashpass.tech/commit/9b5a32ee00a813d4a357216564f947c76d6fdac4))
+* **inference-console:** deploy through private OIDC relay ([37e6990](https://github.com/hashpass-tech/hashpass.tech/commit/37e6990253f595ba69b0f2e3d7956e2810a1a0ef))
+* **inference-console:** expose protected Bifrost dashboard ([66f98ee](https://github.com/hashpass-tech/hashpass.tech/commit/66f98ee863ccb11a248d5c24603da6adb9afb931))
+* **inference:** add restricted project API ([eba87a5](https://github.com/hashpass-tech/hashpass.tech/commit/eba87a547257fac7b837aa4922138d8e3c6585bf))
+### Release Highlights
+- add restricted project API; expose protected Bifrost dashboard; add browser sign-in fallback; add version footer and anti-framing; add private Tailscale Serve route (#668); cap relay concurrency at eight; deploy through private OIDC relay; reject malformed auth cookies; parse rendered version footer in deploy check; validate Infisical dotenv export; publish branded dashboard and verify QR origin; keep Bifrost config under runner workspace; probe private gateway health; narrow Serve tag ownership; keep relay gateway on private Docker network; align Bifrost relay runtime; report Serve bootstrap failure cause; handle missing Docker IPAM config; reject deprecated CIG Infisical origin (#647); prefer Hashpass secrets and gate console access; harden private secret deployment; parse runtime device id reliably; diagnose tailscale oidc claims; use tailscale github action; validate public tailscale oidc settings; distinguish tailscale access failures; classify Tailscale failures safely; clarify volume guard failures; accept GitHub OIDC endpoint hosts; remove runner Node dependency; exclude OVH baseline from AWS infra deploy; bootstrap private deployment runner; trim Docker build context; require isolated runtime storage
+
+### Release scope
+- Compared with: `v1.9.250` (the previous global release tag)
+
+### Affected products & packages
+- Mobile app
+- QR links API
+- Database migrations
+- Infrastructure
+- Self-hosted operations
+- Documentation
+- Release tooling
+
 ## [1.9.250](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.249...v1.9.250) (2026-12-26)
 
 
