@@ -2,7 +2,7 @@
 
 **Internal use only.** This report covers the private CI-to-Infisical path for
 the inference console and Bifrost on the OVH runtime VM. It does not authorize
-public access or change the provider-subscription restrictions in issue #668.
+public access or change the provider-subscription restrictions in issue #672.
 
 ## Current state
 
@@ -30,12 +30,13 @@ public access or change the provider-subscription restrictions in issue #668.
   control plane with `requested tags [tag:inference-console-serve] are invalid
   or not permitted`. The operator helper removed the container and temporary
   auth file after each failed verification. The candidate policy in
-  `packages/infra/infisical/tailscale/policy.hujson` assigns the tag to
-  `group:infisical-operators`, which includes `edcalderon@github`, but that
-  owner mapping and Serve grant must be present in the active tailnet policy.
-  Merge those entries into the existing policy before retrying; do not replace
-  unrelated tailnet rules. Check whether the one-off key remains active, and
-  generate a fresh one after the policy fix if it is used or revoked.
+  `packages/infra/infisical/tailscale/policy.hujson` assigns the tag to the
+  narrower `group:inference-console-admins`. That group currently contains the
+  approved operator. Confirm the owner mapping, TCP/443 grant, and Serve-specific
+  allow/deny tests are saved in the active tailnet policy before retrying; do
+  not replace unrelated tailnet rules. Check whether the one-off key remains
+  active, and generate a fresh one after the policy fix if it is used or
+  revoked.
 - `INFERENCE_CONSOLE_ORIGIN` must exactly match both the browser's HTTPS origin
   and the allowed origin registered with Hashpass Links. The SDK contract test
   uses `https://inference.hash.technology`, but that does not prove the

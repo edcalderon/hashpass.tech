@@ -6,7 +6,7 @@
   "tagOwners": {
     "tag:infisical": ["group:infisical-operators"],
     "tag:infisical-ci": ["group:infisical-operators"],
-    "tag:inference-console-serve": ["group:infisical-operators"]
+    "tag:inference-console-serve": ["group:inference-console-admins"]
   },
   "grants": [
     {

@@ -151,14 +151,15 @@ persistent node state is kept separately on the encrypted runtime volume.
 
 If bootstrap reports `requested tags [tag:inference-console-serve] are invalid
 or not permitted`, fix the active tailnet policy before retrying. In **Access
-controls → JSON editor**, merge the `groups`, `tagOwners`, and Serve TCP/443
-grant from `packages/infra/infisical/tailscale/policy.hujson` into the existing
-policy; preserve the other tailnet rules. The auth-key creator must be a member
-of the owner group. The candidate policy maps `tag:inference-console-serve` to
-`group:infisical-operators`, which includes `edcalderon@github`. After saving
-and confirming the tag owner in **Definitions → Tags**, generate a new one-off
-key if the prior key is shown as used or revoked. This error is a tailnet
-policy rejection, not a TLS, Serve, or Infisical-origin failure.
+controls → JSON editor**, merge the `groups`, `tagOwners`, Serve TCP/443 grant,
+and Serve-specific allow/deny tests from
+`packages/infra/infisical/tailscale/policy.hujson` into the existing policy;
+preserve the other tailnet rules. The auth-key creator must be a member of the
+owner group. The candidate policy maps `tag:inference-console-serve` to the
+narrower `group:inference-console-admins`. After saving and confirming the tag
+owner in **Definitions → Tags**, generate a new one-off key if the prior key is
+shown as used or revoked. This error is a tailnet policy rejection, not a TLS,
+Serve, or Infisical-origin failure.
 
 On 2026-12-27 the OVH runtime mount and isolated ingress network were verified,
 and the operator-only manifest was installed. The first Serve bootstrap was
