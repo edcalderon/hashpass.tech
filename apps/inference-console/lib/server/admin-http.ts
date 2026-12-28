@@ -4,16 +4,24 @@ import {
   requestHasCsrf,
   resolveInferenceSession,
 } from './auth';
+import { adminRequestStatus } from './request-security';
 import type { AdminRequestResult } from './types/AdminHttp.types';
 
 export async function requireAdminRequest(request: Request, mutation = false): Promise<AdminRequestResult> {
   const session = await resolveInferenceSession(request);
-  if (!session?.globalAdmin) {
+  const status = adminRequestStatus(
+    Boolean(session?.globalAdmin),
+    mutation,
+    () => requestHasAllowedOrigin(request),
+    () => (session ? requestHasCsrf(request, session) : false),
+  );
+  if (status === 401) {
     return { response: NextResponse.json({ error: 'Global administrator access is required' }, { status: 401 }) };
   }
-  if (mutation && (!requestHasAllowedOrigin(request) || !requestHasCsrf(request, session))) {
+  if (status === 403) {
     return { response: NextResponse.json({ error: 'Origin or CSRF validation failed' }, { status: 403 }) };
   }
+  if (!session) return { response: NextResponse.json({ error: 'Global administrator access is required' }, { status: 401 }) };
   return { session };
 }
 

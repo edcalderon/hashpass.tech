@@ -25,3 +25,14 @@ export function safeEqualText(actual: string, expected: string): boolean {
   const expectedBuffer = Buffer.from(expected);
   return actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer);
 }
+
+export function adminRequestStatus(
+  isGlobalAdmin: boolean,
+  mutation: boolean,
+  originAllowed: () => boolean,
+  csrfValid: () => boolean,
+): number | null {
+  if (!isGlobalAdmin) return 401;
+  if (mutation && (!originAllowed() || !csrfValid())) return 403;
+  return null;
+}
