@@ -161,8 +161,48 @@ jobs:
               --header "Authorization: Bearer $authorization" \
               http://127.0.0.1:8080/api/providers
           ' <<< "$authorization"
-          unset authorization
           echo "Private gateway reached Bifrost; anonymous management access returned 401 and the ephemeral admin credential was accepted."
+
+          virtual_key_payload='{"name":"hashpass-inference-console-ci-deny-default","description":"Ephemeral CI contract check; no provider access","is_active":true,"allow_all_providers":false,"provider_configs":[],"rate_limit":{"request_max_limit":10,"request_reset_duration":"1m","token_max_limit":1000,"token_reset_duration":"1m"},"disable_content_logging":true}'
+          virtual_key_response="$(docker exec -i "$gateway_id" sh -c '
+            IFS= read -r authorization
+            IFS= read -r payload
+            exec wget -q -O - \
+              --header "Authorization: Bearer $authorization" \
+              --header "Content-Type: application/json" \
+              --post-data "$payload" \
+              http://127.0.0.1:8080/api/governance/virtual-keys
+          ' <<< "$authorization"$'\n'"$virtual_key_payload")"
+          virtual_key_id="$(python3 -c '
+          import json, sys
+          response = json.load(sys.stdin)
+          key = response.get("virtual_key", response)
+          assert isinstance(key, dict)
+          assert isinstance(key.get("id"), str) and key["id"]
+          assert key.get("name") == "hashpass-inference-console-ci-deny-default"
+          assert key.get("is_active") is True
+          assert isinstance(key.get("value"), str) and key["value"]
+          assert key.get("provider_configs", []) in ([], None)
+          print(key["id"])
+          ' <<< "$virtual_key_response")"
+          virtual_key_list="$(docker exec -i "$gateway_id" sh -c '
+            IFS= read -r authorization
+            exec wget -q -O - \
+              --header "Authorization: Bearer $authorization" \
+              "http://127.0.0.1:8080/api/governance/virtual-keys?limit=100&offset=0"
+          ' <<< "$authorization")"
+          printf '%s' "$virtual_key_list" | python3 -c '
+          import json, sys
+          expected_id = sys.argv[1]
+          response = json.load(sys.stdin)
+          keys = response.get("virtual_keys")
+          assert isinstance(keys, list)
+          matches = [key for key in keys if isinstance(key, dict) and key.get("id") == expected_id]
+          assert len(matches) == 1
+          assert matches[0].get("is_active") is True
+          assert matches[0].get("provider_configs", []) in ([], None)
+          ' "$virtual_key_id"
+          unset authorization virtual_key_payload virtual_key_response virtual_key_id virtual_key_list
 
           gateway_image="$(docker inspect --format '{{.Config.Image}}' "$gateway_id")"
           bash apps/inference-console/scripts/relay-gateway-concurrency-smoke.sh "$gateway_image"
