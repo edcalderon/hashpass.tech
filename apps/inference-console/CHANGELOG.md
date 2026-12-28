@@ -21,6 +21,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.19
+
+- Show the runtime version in the shared footer, pin deploy actions, and enforce anti-framing headers.
+
 ## 0.1.18
 
 - Accept Infisical's quoted dotenv file format for the exact public console origin.
