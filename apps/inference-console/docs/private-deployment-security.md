@@ -37,10 +37,10 @@ does not change provider-subscription restrictions or permit customer use.
   `Secure` in production, host-prefixed, and `SameSite=Lax`; sessions have a
   30-minute idle limit and eight-hour absolute limit. Protected mutations
   require the exact configured Origin and a session-bound CSRF token. Focused
-  tests now cover exact-origin rejection and timing-safe CSRF equality, and
-  develop CI runs them. These source controls still need the signed-in
-  positive and negative live checks noted above, including real session expiry
-  and revocation behavior.
+  tests now cover exact-origin rejection, timing-safe CSRF equality, and
+  malformed/duplicate cookie rejection; develop CI runs them. These source
+  controls still need the signed-in positive and negative live checks noted
+  above, including real session expiry and revocation behavior.
 - The public Nginx edge applies a per-client API limit, a stricter QR-start
   limit, and a connection cap. The app is loopback-bound, so those edge
   controls are the deployed public rate boundary. A live threshold/429 check

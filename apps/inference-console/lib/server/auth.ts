@@ -4,7 +4,7 @@ import { consoleOrigin, isProduction, supabaseConfig } from './config';
 import { csrfTokenForSession, decryptJson, encryptJson, hashOpaqueId, safeEqualText } from './crypto';
 import { inferenceDb } from './database';
 import { registeredInferenceContext } from './relying-party';
-import { exactOriginMatches } from './request-security';
+import { exactOriginMatches, readCookieValue } from './request-security';
 import type { InferenceSession, JwtClaims, StoredTokens, VerifiedIdentity } from './types/Auth.types';
 import type { InferenceClientContext } from './types';
 
@@ -175,14 +175,7 @@ export async function createInferenceSession(
 }
 
 function readCookie(request: Request, name: string): string | null {
-  const cookieHeader = request.headers.get('cookie');
-  if (!cookieHeader) return null;
-  for (const part of cookieHeader.split(';')) {
-    const separator = part.indexOf('=');
-    if (separator < 0 || part.slice(0, separator).trim() !== name) continue;
-    return decodeURIComponent(part.slice(separator + 1).trim());
-  }
-  return null;
+  return readCookieValue(request.headers.get('cookie'), name);
 }
 
 export function sessionCookieName(): string {
