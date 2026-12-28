@@ -23,6 +23,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.21
+
+- Minimal HASHPASS QR and browser sign-in; tested private Infisical transport selection.
+
 ## 0.1.20
 
 - Parse the rendered footer for the tagged version and verify the complete public deployment path.
