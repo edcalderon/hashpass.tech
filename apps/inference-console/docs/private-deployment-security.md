@@ -47,6 +47,12 @@ does not change provider-subscription restrictions or permit customer use.
   work; develop CI runs all these checks. These source controls still need the
   signed-in positive and negative live checks noted above, including real
   session expiry and revocation behavior in the database-backed session path.
+- Every current admin JSON mutation route checks for an `application/json`
+  content type and parses through `readBoundedJson`, which caps streamed request
+  bodies at 16 KiB even when `Content-Length` is missing or inaccurate. The
+  public Nginx edge separately caps incoming request bodies at 1 MiB. These are
+  source/configuration controls; they do not replace a controlled live check of
+  the edge’s rate-limit response or signed-in authorization behavior.
 - A focused security review of the inference-console authentication/session,
   admin API authorization and project-grant paths, Bifrost adapter/provider
   credential handling, and CI secret-retrieval workflow found no actionable
