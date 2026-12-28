@@ -89,6 +89,15 @@ does not change provider-subscription restrictions or permit customer use.
   copy remained in the listing, then removed the ephemeral Compose stack and
   volume. These are ephemeral integration checks; they do not verify production
   Bifrost, provider operations, or production key revocation.
+- The new `project-scope-contracts.test.mjs` CI regression checks require key
+  selection to join active grants to the requested project, active model
+  profiles, and approved active provider connections. They also require
+  deny-by-default Bifrost key configs, a locked grant recheck before the
+  binding is stored, refusal to revoke a model grant while an active scoped
+  key still includes it, and audit writes for both grant and key lifecycle
+  changes. These are source-contract checks, not execution against PostgreSQL
+  or production providers; project isolation and key revocation still need
+  controlled operational verification.
 - The global layout renders the runtime package version in a shared footer on
   both sign-in and workspace pages. The deployment workflow checks parsed
   footer text against the exact tagged version and pins checkout and Docker
