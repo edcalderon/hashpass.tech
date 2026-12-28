@@ -319,9 +319,6 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
         </View>
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.sm }}>
-          <Badge mode="light" tone="neutral">INTERNAL USE ONLY</Badge>
-          <Badge mode="light" tone="neutral">NO CUSTOMER ACCESS</Badge>
-          <Badge mode="light" tone="neutral">NO COMMERCIAL USE</Badge>
           <Badge mode="light" tone={snapshot.gateway.status === 'ok' ? 'accent' : 'neutral'}>
             BIFROST {snapshot.gateway.status === 'ok' ? 'CONNECTED' : 'UNAVAILABLE'}
           </Badge>
