@@ -202,6 +202,34 @@ jobs:
           assert matches[0].get("is_active") is True
           assert matches[0].get("provider_configs", []) in ([], None)
           ' "$virtual_key_id"
+
+          delete_response="$(docker exec -i "$gateway_id" sh -c '
+            IFS= read -r authorization
+            IFS= read -r key_id
+            printf "DELETE /api/governance/virtual-keys/%s HTTP/1.1\\r\\nHost: 127.0.0.1:8080\\r\\nAuthorization: Bearer %s\\r\\nConnection: close\\r\\n\\r\\n" "$key_id" "$authorization" \
+              | busybox nc -w 5 127.0.0.1 8080
+          ' <<< "$authorization"$'\n'"$virtual_key_id")"
+          if ! grep -Eq '^HTTP/[0-9.]+ 2[0-9][0-9]' <<< "$delete_response"; then
+            echo "Bifrost did not confirm deletion of the ephemeral virtual key." >&2
+            exit 1
+          fi
+          virtual_key_list="$(docker exec -i "$gateway_id" sh -c '
+            IFS= read -r authorization
+            exec wget -q -O - \
+              --header "Authorization: Bearer $authorization" \
+              "http://127.0.0.1:8080/api/governance/virtual-keys?limit=100&offset=0"
+          ' <<< "$authorization")"
+          printf '%s' "$virtual_key_list" | python3 -c '
+          import json, sys
+          expected_id = sys.argv[1]
+          response = json.load(sys.stdin)
+          keys = response.get("virtual_keys")
+          assert keys is None or isinstance(keys, list)
+          if keys is None:
+              raise SystemExit(0)
+          matches = [key for key in keys if isinstance(key, dict) and key.get("id") == expected_id]
+          assert not matches or matches[0].get("is_active") is not True
+          ' "$virtual_key_id"
           unset authorization virtual_key_payload virtual_key_response virtual_key_id virtual_key_list
 
           gateway_image="$(docker inspect --format '{{.Config.Image}}' "$gateway_id")"
