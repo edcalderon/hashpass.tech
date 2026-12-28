@@ -4,6 +4,7 @@ import { consoleOrigin, isProduction, supabaseConfig } from './config';
 import { csrfTokenForSession, decryptJson, encryptJson, hashOpaqueId, safeEqualText } from './crypto';
 import { inferenceDb } from './database';
 import { registeredInferenceContext } from './relying-party';
+import { exactOriginMatches } from './request-security';
 import type { InferenceSession, JwtClaims, StoredTokens, VerifiedIdentity } from './types/Auth.types';
 import type { InferenceClientContext } from './types';
 
@@ -203,7 +204,7 @@ export function sessionCookieOptions(maxAge: number) {
 }
 
 export function requestHasAllowedOrigin(request: Request): boolean {
-  return request.headers.get('origin') === consoleOrigin();
+  return exactOriginMatches(request.headers.get('origin'), consoleOrigin());
 }
 
 export function requestHasCsrf(request: Request, session: InferenceSession): boolean {

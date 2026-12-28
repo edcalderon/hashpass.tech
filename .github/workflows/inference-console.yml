@@ -55,6 +55,9 @@ jobs:
       - name: Validate the standalone versioning config
         run: pnpm --dir apps/inference-console exec versioning validate --config versioning.config.json
 
+      - name: Run inference console security boundary tests
+        run: pnpm --filter @hashpass/inference-console test
+
       - name: Typecheck the inference console
         run: pnpm --filter @hashpass/inference-console typecheck
 

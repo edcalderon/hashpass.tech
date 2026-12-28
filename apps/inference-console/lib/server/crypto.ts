@@ -1,5 +1,7 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 import { sessionEncryptionKey } from './config';
+
+export { safeEqualText } from './request-security';
 
 export function hashOpaqueId(value: string): string {
   return createHash('sha256').update(value).digest('hex');
@@ -25,10 +27,4 @@ export function decryptJson<T>(payload: Buffer): T {
 
 export function csrfTokenForSession(sessionId: string): string {
   return createHmac('sha256', sessionEncryptionKey()).update(`hashpass-inference-csrf:${sessionId}`).digest('base64url');
-}
-
-export function safeEqualText(actual: string, expected: string): boolean {
-  const actualBuffer = Buffer.from(actual);
-  const expectedBuffer = Buffer.from(expected);
-  return actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer);
 }

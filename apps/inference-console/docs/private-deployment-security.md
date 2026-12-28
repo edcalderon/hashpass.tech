@@ -36,9 +36,16 @@ does not change provider-subscription restrictions or permit customer use.
   pins the first accepted issuer/subject pair. Session cookies are `HttpOnly`,
   `Secure` in production, host-prefixed, and `SameSite=Lax`; sessions have a
   30-minute idle limit and eight-hour absolute limit. Protected mutations
-  require the exact configured Origin and a session-bound CSRF token. These
-  source controls still need the signed-in positive and negative live checks
-  noted above.
+  require the exact configured Origin and a session-bound CSRF token. Focused
+  tests now cover exact-origin rejection and timing-safe CSRF equality, and
+  develop CI runs them. These source controls still need the signed-in
+  positive and negative live checks noted above, including real session expiry
+  and revocation behavior.
+- The public Nginx edge applies a per-client API limit, a stricter QR-start
+  limit, and a connection cap. The app is loopback-bound, so those edge
+  controls are the deployed public rate boundary. A live threshold/429 check
+  has not been recorded; avoid load testing the public sign-in route while
+  operators are using it.
 - The global layout renders the runtime package version in a shared footer on
   both sign-in and workspace pages. The deployment workflow checks parsed
   footer text against the exact tagged version and pins checkout and Docker
