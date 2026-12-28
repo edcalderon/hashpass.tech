@@ -79,8 +79,13 @@ does not change provider-subscription restrictions or permit customer use.
   encryption credentials and no provider keys. Through the private Nginx
   gateway it verifies `/api/version`, requires anonymous `/api/providers` to
   return 401, and verifies that the configured admin credential receives 200
-  from the same management route. This is an ephemeral integration check; it
-  does not verify the production Bifrost instance or provider operations.
+  from the same management route. Inference Console CI run
+  [52259062488](https://github.com/hashpass-tech/hashpass.tech/actions/runs/52259062488)
+  additionally created an active virtual key with `allow_all_providers=false`
+  and no provider grants, confirmed it appeared in the management listing with
+  no grants, and removed the ephemeral Compose stack and volume. These are
+  ephemeral integration checks; they do not verify production Bifrost, provider
+  operations, or production key revocation.
 - The global layout renders the runtime package version in a shared footer on
   both sign-in and workspace pages. The deployment workflow checks parsed
   footer text against the exact tagged version and pins checkout and Docker
