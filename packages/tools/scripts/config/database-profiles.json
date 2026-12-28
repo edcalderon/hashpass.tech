@@ -389,7 +389,8 @@
     ],
     "inference-relay-domain": [
       "db/migrations/V192__inference_relay_domain.sql",
-      "db/migrations/V193__inference_service_api.sql"
+      "db/migrations/V193__inference_service_api.sql",
+      "db/migrations/V194__inference_ci_smoke_identity.sql"
     ]
   }
 }

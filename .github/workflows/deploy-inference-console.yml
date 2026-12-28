@@ -372,6 +372,10 @@ jobs:
           done
           exit 1
 
+      - name: Verify OpenAI routing through the HASHPASS API
+        shell: bash
+        run: node apps/inference-console/scripts/ci-openai-smoke.mjs
+
       - name: Remove temporary secret files and disconnect the ephemeral tailnet identity
         if: always()
         shell: bash
