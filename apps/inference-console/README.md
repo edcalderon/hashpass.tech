@@ -195,13 +195,15 @@ owner in **Definitions → Tags**, generate a new one-off key if the prior key i
 shown as used or revoked. This error is a tailnet policy rejection, not a TLS,
 Serve, or Infisical-origin failure.
 
-On 2026-12-28, `inference-console-v0.1.20` built and deployed. Its GitHub
+On 2026-12-28, `inference-console-v0.1.21` built and deployed. Its GitHub
 public-reachability job passed the landing page, parsed footer version,
-anti-framing headers, tagged `/api/health` version, and QR sign-in start. A
-direct HTTPS check confirmed the live footer and health endpoint both report
-v0.1.20. An unauthenticated GET to `/api/admin/overview` returned 401. A
-complete HASHPASS approval/session and denial of signed-in non-admin identities
-still needs an end-to-end operator check.
+anti-framing headers, tagged `/api/health` version, and QR sign-in start. Direct
+HTTPS checks confirmed the live footer and health endpoint both report
+v0.1.21. Headless Chromium confirmed the minimal auth view shows QR and browser
+sign-in, and that browser continuation reaches the existing HASHPASS approval
+route with the same challenge. An unauthenticated GET to `/api/admin/overview`
+returned 401. Authenticated admin approval and signed-in non-admin denial still
+need an end-to-end operator check.
 
 The public route is `https://hash.technology/` through the Nginx overlay in
 `packages/infra/vm-baseline/ansible/inference-dashboard-public.yml`. Only
@@ -209,7 +211,7 @@ TCP/80 and TCP/443 are public on the OVH security group. TLS private keys live
 on the encrypted runtime volume, Nginx rate-limits public API requests, and
 the renewal timer reloads Nginx after successful certificate renewal.
 The edge sends `X-Frame-Options: DENY` and a CSP `frame-ancestors 'none'`
-policy. The v0.1.20 tag workflow parses the footer version and requires both
+policy. The tag workflow parses the footer version and requires both
 headers, the footer version, the health version, and QR sign-in start to pass
 before it reports success.
 Tailscale Serve remains a separate, non-Funnel private route. The tag workflow
@@ -291,7 +293,7 @@ if they were added only for this setup. Keep the
 The `inference-production` GitHub environment is configured for project
 `hashpass-inference-console-pv3t`, environment `prod`, the `/inference-console`
 and `/bifrost` paths, and the `inference-console-v*` tag policy. Version
-`inference-console-v0.1.20` is deployed; image build, private deploy, Infisical
+`inference-console-v0.1.21` is deployed; image build, private deploy, Infisical
 OIDC retrieval, public landing/footer/header/health checks, and QR-start all
 passed. The first successful deployment needed a 15-minute Tailscale
 daemon-operator grant; cleanup revoked the grant and cleared its rollback

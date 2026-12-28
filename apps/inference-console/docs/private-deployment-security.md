@@ -12,15 +12,19 @@ does not change provider-subscription restrictions or permit customer use.
   returns short-lived credentials; the deployment identity has Viewer access
   to the isolated runtime project.
 - The protected production environment now selects the canonical
-  `secrets.hashpass.tech` Infisical hostname. The v0.1.20 deployment verified
+  `secrets.hashpass.tech` Infisical hostname. The v0.1.21 deployment verified
   OIDC retrieval for both the console and Bifrost production secret paths;
   development/staging identities, routes, and rotation remain separate work.
-- The public `inference-console-v0.1.20` image is deployed. Its image build,
+- The public `inference-console-v0.1.21` image is deployed. Its image build,
   private OVH deployment, both Infisical OIDC secret retrievals, and
   GitHub-hosted public-reachability job passed. The public check verified the
   parsed footer version, anti-framing headers, exact tagged health version,
   and QR sign-in start. A direct HTTPS check also confirmed the landing page
-  returns 200 and the live footer and health endpoint report v0.1.20. The
+  returns 200 and the live footer and health endpoint report v0.1.21. A fresh
+  headless Chromium check confirmed the minimal QR/browser sign-in UI and that
+  browser continuation reaches the HASHPASS `/auth/connect/` route using the
+  same short-lived challenge. Authenticated approval and signed-in non-admin
+  denial remain unverified. The
   preceding v0.1.19 deployment itself succeeded; its public job had stopped at
   a brittle raw-HTML assertion because the footer text was split by markup.
   The follow-up parses visible footer text. Earlier deployment setup required
@@ -138,7 +142,7 @@ does not change provider-subscription restrictions or permit customer use.
   host. OVH and guest firewalls allow TCP/80 for ACME and redirects and TCP/443
   for the public dashboard; the app remains bound to loopback.
 - The public browser origin is `https://hash.technology` in the production
-  `/inference-console` path and matching Links API allowlist. The v0.1.20
+  `/inference-console` path and matching Links API allowlist. The v0.1.21
   release passed public QR-start verification. A complete HASHPASS
   approval/session and denial of non-admin identities still needs an
   end-to-end operator check.
@@ -164,7 +168,7 @@ does not change provider-subscription restrictions or permit customer use.
 
 The checked-in Serve manifest uses an isolated internal Docker network and
 HTTPS on port 443. The stable Serve container is authenticated and its TLS
-certificate verifies over the tailnet. The public v0.1.20 release passed the
+certificate verifies over the tailnet. The public v0.1.21 release passed the
 landing, footer, anti-framing, health-version, and QR-start checks. Keep the existing
 `127.0.0.1:13001` binding for local diagnostics. Funnel remains disabled. The
 public dashboard is a separate Nginx edge terminating HTTPS on host ports
