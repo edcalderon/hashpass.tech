@@ -296,14 +296,14 @@ export async function resolveInferenceSession(request: Request): Promise<Inferen
     }
     await pool.query(
       `UPDATE inference_relay.auth_sessions
-       SET token_ciphertext = $2, email = $3, email_verified = $4, last_validated_at = now(), last_seen_at = now()
+       SET token_ciphertext = $2, email = $3, email_verified = $4, last_validated_at = $5, last_seen_at = $5
        WHERE session_id_hash = $1 AND revoked_at IS NULL`,
-      [hashOpaqueId(id), encryptJson(tokens), identity.email, identity.emailVerified],
+      [hashOpaqueId(id), encryptJson(tokens), identity.email, identity.emailVerified, new Date(now)],
     );
   } else {
     await pool.query(
-      'UPDATE inference_relay.auth_sessions SET last_seen_at = now() WHERE session_id_hash = $1 AND revoked_at IS NULL',
-      [hashOpaqueId(id)],
+      'UPDATE inference_relay.auth_sessions SET last_seen_at = $2 WHERE session_id_hash = $1 AND revoked_at IS NULL',
+      [hashOpaqueId(id), new Date(now)],
     );
     identity = {
       userId: row.hashpass_user_id,

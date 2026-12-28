@@ -1,3 +1,6 @@
+// Older rows can contain timestamps written by PostgreSQL while the app host clock lagged.
+const MAX_FUTURE_LAST_SEEN_SKEW_MS = 60_000;
+
 export function inferenceSessionExpired(
   nowMs: number,
   lastSeenAtMs: number,
@@ -8,5 +11,9 @@ export function inferenceSessionExpired(
     return true;
   }
 
-  return nowMs < lastSeenAtMs || nowMs >= absoluteExpiresAtMs || nowMs - lastSeenAtMs >= idleTtlMs;
+  if (nowMs >= absoluteExpiresAtMs) return true;
+  if (lastSeenAtMs - nowMs > MAX_FUTURE_LAST_SEEN_SKEW_MS) return true;
+
+  const idleElapsedMs = Math.max(0, nowMs - lastSeenAtMs);
+  return idleElapsedMs >= idleTtlMs;
 }

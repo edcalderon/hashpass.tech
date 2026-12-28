@@ -14,8 +14,13 @@ test('expires an active session at the exact absolute TTL boundary', () => {
   assert.equal(inferenceSessionExpired(20_000, 19_000, 20_000, 5_000), true);
 });
 
-test('fails closed for invalid timestamps, future last-seen times, or invalid TTLs', () => {
+test('tolerates small future last-seen skew but still enforces absolute expiry', () => {
+  assert.equal(inferenceSessionExpired(10_000, 10_500, 20_000, 5_000), false);
+  assert.equal(inferenceSessionExpired(10_000, 70_001, 20_000, 5_000), true);
+  assert.equal(inferenceSessionExpired(20_000, 20_500, 20_000, 5_000), true);
+});
+
+test('fails closed for invalid timestamps or TTLs', () => {
   assert.equal(inferenceSessionExpired(Number.NaN, 9_000, 20_000, 5_000), true);
-  assert.equal(inferenceSessionExpired(10_000, 11_000, 20_000, 5_000), true);
   assert.equal(inferenceSessionExpired(10_000, 9_000, 20_000, -1), true);
 });
