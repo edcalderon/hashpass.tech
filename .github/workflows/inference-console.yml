@@ -164,6 +164,9 @@ jobs:
           unset authorization
           echo "Private gateway reached Bifrost; anonymous management access returned 401 and the ephemeral admin credential was accepted."
 
+          gateway_image="$(docker inspect --format '{{.Config.Image}}' "$gateway_id")"
+          bash apps/inference-console/scripts/relay-gateway-concurrency-smoke.sh "$gateway_image"
+
       - name: Print redacted relay startup diagnostics
         if: failure()
         env:
