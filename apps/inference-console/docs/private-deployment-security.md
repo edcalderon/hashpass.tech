@@ -52,7 +52,9 @@ does not change provider-subscription restrictions or permit customer use.
   bodies at 16 KiB even when `Content-Length` is missing or inaccurate. The
   public Nginx edge separately caps incoming request bodies at 1 MiB. These are
   source/configuration controls; they do not replace a controlled live check of
-  the edge’s rate-limit response or signed-in authorization behavior.
+  the edge’s rate-limit response or signed-in authorization behavior. The
+  admin-route guard test now enumerates all current mutation handlers and fails
+  if one stops requiring JSON or switches to unbounded `request.json()` parsing.
 - A focused security review of the inference-console authentication/session,
   admin API authorization and project-grant paths, Bifrost adapter/provider
   credential handling, and CI secret-retrieval workflow found no actionable

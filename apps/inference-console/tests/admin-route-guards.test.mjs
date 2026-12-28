@@ -7,6 +7,7 @@ import ts from 'typescript';
 
 const routeRoot = fileURLToPath(new URL('../app/api/admin/', import.meta.url));
 const guardedMethods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
+const mutationMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function routeFiles(directory) {
   return readdirSync(directory, { withFileTypes: true })
@@ -48,5 +49,15 @@ for (const routePath of routes) {
       assert.match(second.expression.getText(sourceFile), /['"]response['"]\s+in\s+access/);
       assert.match(second.thenStatement.getText(sourceFile), /return\s+access\.response/);
     });
+
+    if (mutationMethods.has(handler.name.text)) {
+      test(`${path.relative(routeRoot, routePath)} ${handler.name.text} requires bounded JSON input`, () => {
+        const handlerSource = handler.getText(sourceFile);
+        assert.match(handlerSource, /content-type/i, 'mutation handler must inspect the request content type');
+        assert.match(handlerSource, /application\/json/i, 'mutation handler must require JSON');
+        assert.match(handlerSource, /readBoundedJson\s*\(\s*request\s*\)/, 'mutation handler must use the streaming body cap');
+        assert.doesNotMatch(handlerSource, /request\.json\s*\(/, 'mutation handler must not parse an unbounded JSON body');
+      });
+    }
   }
 }
