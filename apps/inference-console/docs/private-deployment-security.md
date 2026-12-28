@@ -45,6 +45,12 @@ does not change provider-subscription restrictions or permit customer use.
   work; develop CI runs both checks. These source controls still need the
   signed-in positive and negative live checks noted above, including real
   session expiry and revocation behavior.
+- A focused security review of the inference-console authentication/session,
+  admin API authorization and project-grant paths, Bifrost adapter/provider
+  credential handling, and CI secret-retrieval workflow found no actionable
+  source-level vulnerabilities. This review does not verify signed-in
+  production behavior, live Tailscale policy readback, or host backup and
+  recovery controls; those operational checks remain open below.
 - The public Nginx edge applies a per-client API limit, a stricter QR-start
   limit, and a connection cap. The app is loopback-bound, so those edge
   controls are the deployed public rate boundary. A live threshold/429 check
