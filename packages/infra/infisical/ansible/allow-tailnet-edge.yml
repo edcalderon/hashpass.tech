@@ -1,0 +1,62 @@
+- name: Allow the approved CI tailnet identity to use the Infisical HTTPS edge
+  hosts: infisical
+  become: true
+  gather_facts: false
+  vars:
+    infisical_install_dir: /opt/hashpass/infisical
+    infisical_runtime_dir: /srv/hashpass-infisical/runtime
+  tasks:
+    - name: Require the Infisical Tailscale interface
+      ansible.builtin.command:
+        argv:
+          - ip
+          - link
+          - show
+          - dev
+          - tailscale0
+      changed_when: false
+
+    - name: Require the existing Caddy edge container
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --project-directory
+          - "{{ infisical_install_dir }}"
+          - --env-file
+          - "{{ infisical_runtime_dir }}/.env"
+          - --profile
+          - edge
+          - ps
+          - --status
+          - running
+          - --services
+      register: infisical_edge_services
+      changed_when: false
+      failed_when: "'edge' not in infisical_edge_services.stdout_lines"
+      no_log: true
+
+    - name: Install the Caddy policy with the tailnet source matcher
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../Caddyfile"
+        dest: "{{ infisical_install_dir }}/Caddyfile"
+        owner: root
+        group: root
+        mode: "0644"
+      register: infisical_tailnet_caddyfile
+
+    - name: Restart Caddy after its source allowlist changes
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --project-directory
+          - "{{ infisical_install_dir }}"
+          - --env-file
+          - "{{ infisical_runtime_dir }}/.env"
+          - --profile
+          - edge
+          - restart
+          - edge
+      when: infisical_tailnet_caddyfile.changed
+      no_log: true

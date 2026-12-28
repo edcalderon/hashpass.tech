@@ -39,6 +39,27 @@ interface BootstrapCredentials {
   clientSecret: string;
 }
 
+const APPROVED_INFISICAL_ORIGIN = 'https://secrets.hashpass.tech';
+
+function resolveApprovedInfisicalOrigin(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length === 0 || value.trim() !== value) return null;
+
+  try {
+    const parsed = new URL(value);
+    const validBaseUrl =
+      parsed.pathname === '/' &&
+      parsed.search === '' &&
+      parsed.hash === '' &&
+      parsed.username === '' &&
+      parsed.password === '';
+    if (!validBaseUrl) return null;
+    if (parsed.origin === APPROVED_INFISICAL_ORIGIN) return APPROVED_INFISICAL_ORIGIN;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function resolveEnvironmentSlug(): string {
   // Lambda bundles run with NODE_ENV=production in every stage. AWS provides
   // the function name at runtime, which is the authoritative stage signal
@@ -76,8 +97,16 @@ async function getBootstrapCredentials(): Promise<BootstrapCredentials | null> {
   const envClientId = process.env.INFISICAL_CLIENT_ID;
   const envClientSecret = process.env.INFISICAL_CLIENT_SECRET;
   if (envProjectId && envClientId && envClientSecret) {
+    const domain = resolveApprovedInfisicalOrigin(envDomain);
+    if (!domain) {
+      console.error(
+        '[infisical] Local bootstrap rejected: only the approved Hashpass Infisical origin is allowed.'
+      );
+      cachedBootstrap = null;
+      return null;
+    }
     cachedBootstrap = {
-      domain: envDomain || 'https://secrets.cig.technology',
+      domain,
       projectId: envProjectId,
       clientId: envClientId,
       clientSecret: envClientSecret,
@@ -94,12 +123,28 @@ async function getBootstrapCredentials(): Promise<BootstrapCredentials | null> {
       return null;
     }
     const parsed = JSON.parse(response.SecretString);
-    if (!parsed?.projectId || !parsed?.clientId || !parsed?.clientSecret) {
+    if (
+      !parsed?.projectId ||
+      !parsed?.clientId ||
+      !parsed?.clientSecret ||
+      typeof parsed?.domain !== 'string'
+    ) {
+      cachedBootstrap = null;
+      return null;
+    }
+    // AWS bootstrap records must explicitly identify the owned Hashpass
+    // origin. Never infer a destination for credentials from a legacy or
+    // incomplete record.
+    const domain = resolveApprovedInfisicalOrigin(parsed.domain);
+    if (!domain) {
+      console.error(
+        '[infisical] AWS bootstrap rejected: the configured Infisical origin is not approved.'
+      );
       cachedBootstrap = null;
       return null;
     }
     cachedBootstrap = {
-      domain: parsed.domain || 'https://secrets.cig.technology',
+      domain,
       projectId: parsed.projectId,
       clientId: parsed.clientId,
       clientSecret: parsed.clientSecret,
@@ -128,6 +173,7 @@ async function getAccessToken(bootstrap: BootstrapCredentials): Promise<string |
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
+      redirect: 'error',
     });
     if (!response.ok) {
       console.error('[infisical] universal-auth login failed:', response.status);
@@ -186,7 +232,10 @@ async function fetchAllSecrets(): Promise<Record<string, string>> {
 
   try {
     const url = `${bootstrap.domain}/api/v4/secrets?projectId=${encodeURIComponent(bootstrap.projectId)}&environment=${encodeURIComponent(environment)}`;
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      redirect: 'error',
+    });
     if (!response.ok) {
       console.error('[infisical] secrets fetch failed:', response.status);
       return cached?.values || {};

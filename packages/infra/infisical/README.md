@@ -79,8 +79,10 @@ capabilities, and read-only support before production use.
 Outbound SMTP was configured on the prior host using the approved no-reply
 mailbox. Its root-owned mode `0600` `.smtp.env` file remains on the encrypted
 volume; no message was sent. The development bootstrap remains in AWS Secrets
-Manager and CIG Infisical remains in service during migration. No production
-secrets were moved.
+Manager. By owner direction dated 2026-12-27, shared CIG Infisical is
+deprecated for new HASHPASS integrations; existing consumers are temporary
+compatibility paths until their Hashpass identities and secret sets are
+migrated. No production secrets were moved.
 
 Route 53 has A and CAA records for `secrets.hashpass.tech`; the A record points
 to `51.79.94.184` and CAA allows Let's Encrypt while denying wildcard
@@ -469,9 +471,11 @@ Infisical or PostgreSQL upgrades.
 
 ## CIG and AWS coexistence / migration
 
-The owned instance is the long-term target. Existing CIG Infisical and AWS
-Secrets Manager consumers remain operational until each is migrated and
-verified. This package does not clone the CIG database or entire CIG instance:
+The owned instance is the only approved target for new HASHPASS integrations.
+Shared CIG Infisical is deprecated for new use by owner direction dated
+2026-12-27. Existing CIG and AWS Secrets Manager consumers may remain
+temporarily operational until each is migrated and verified. This package does
+not clone the CIG database or entire CIG instance:
 only HASHPASS-owned projects, environments, secret families, identities, and
 policies may be migrated. CIG is a shared service.
 
@@ -492,11 +496,22 @@ Cut over incrementally:
    update application bootstrap to the owned endpoint. Never log values or
    place exports in CI artifacts.
 
-The production application currently reads its Infisical bootstrap through
-AWS Secrets Manager and uses the CIG endpoint. Changing that runtime path is a
-separate cutover after the owned endpoint is reachable through an approved
-private/authenticated route; this package does not change that application
-behavior.
+The production application reads each stage's Infisical bootstrap through
+AWS Secrets Manager. Its runtime requires an explicit
+`https://secrets.hashpass.tech` origin; missing origins and any other origin
+are rejected. Before deploying the updated client,
+create separate read-only Hashpass identities for development and production,
+validate their project/environment/path scopes, and replace the corresponding
+AWS bootstrap records through an authenticated `hashpass` account session.
+Never reuse a CIG client ID or secret against the Hashpass endpoint, and never
+print bootstrap values during verification. Read-only verification on
+2026-12-27 confirmed both development and production AWS bootstrap records
+still use the deprecated CIG origin. Their values were not printed or
+changed. The organization-level admin machine identity now authenticates, but
+its Secrets Management product membership is empty and the inference project
+lookup returns 403. Grant the identity Secrets Management product access,
+then provision and validate the stage-scoped identities before either AWS
+record is rotated. This repository change does not claim a completed cutover.
 
 ## Reusable base OS blueprint
 

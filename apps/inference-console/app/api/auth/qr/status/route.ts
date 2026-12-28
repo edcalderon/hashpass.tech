@@ -3,25 +3,15 @@ import { flowCookieName, sessionCookieName, sessionCookieOptions, requestHasAllo
 import { csrfTokenForSession, safeEqualText } from '@/lib/server/crypto';
 import { createInferenceSession, InferenceAdminAccessDeniedError } from '@/lib/server/auth';
 import { deleteInferenceQrFlow, pollInferenceQrFlow } from '@/lib/server/qr-flow';
+import { readCookieValue } from '@/lib/server/request-security';
 
 export const runtime = 'nodejs';
-
-function cookieValue(request: Request, name: string): string | null {
-  const raw = request.headers.get('cookie');
-  if (!raw) return null;
-  for (const part of raw.split(';')) {
-    const index = part.indexOf('=');
-    if (index < 0 || part.slice(0, index).trim() !== name) continue;
-    return decodeURIComponent(part.slice(index + 1).trim());
-  }
-  return null;
-}
 
 export async function POST(request: Request) {
   if (!requestHasAllowedOrigin(request)) {
     return NextResponse.json({ error: 'Origin is not allowed' }, { status: 403 });
   }
-  const flowId = cookieValue(request, flowCookieName());
+  const flowId = readCookieValue(request.headers.get('cookie'), flowCookieName());
   const suppliedCsrf = request.headers.get('x-hashpass-flow-csrf');
   if (!flowId || !suppliedCsrf || !safeEqualText(suppliedCsrf, csrfTokenForSession(flowId))) {
     return NextResponse.json({ error: 'Sign-in flow is invalid or expired' }, { status: 401 });
@@ -71,7 +61,7 @@ export async function POST(request: Request) {
       response.cookies.set(flowCookieName(), '', sessionCookieOptions(0));
       return response;
     }
-    const response = NextResponse.json({ error: 'Hashpass sign-in could not be completed' }, { status: 502 });
+    const response = NextResponse.json({ error: 'HASHPASS sign-in could not be completed' }, { status: 502 });
     response.cookies.set(flowCookieName(), '', sessionCookieOptions(0));
     return response;
   }

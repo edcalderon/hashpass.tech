@@ -111,6 +111,7 @@ install step, unlike the Expo Router API's packaging script.
 |---|---|---|
 | `SUPABASE_URL` | yes | Admin Supabase client (`src/server.ts`'s `adminDb()`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | yes | Same — service-role key, never exposed to clients |
+| `HASHPASS_INFERENCE_AUTH_ORIGINS` | required to enable the inference-console relying party | Comma-separated exact HTTPS browser origins; each entry must match the console's `INFERENCE_CONSOLE_ORIGIN` (no path, query, fragment, credentials, or trailing slash). Keep the list limited to verified internal console origins; add the public dashboard origin only while its authenticated Nginx edge and request limits are active. |
 | `PUBLIC_ARTWORK_SHARE_ORIGIN` | no | Branded origin for public artwork pages (for example `https://hpass.id`); defaults to the API request origin |
 | `CORS_ALLOW_ORIGINS` | no | Comma-separated extra allowed origins, added to the built-in default list (`lambda/index.ts`'s `DEFAULT_CORS_ALLOWED_ORIGINS`: `hashpass.club`, `hashpass.link`, `localhost:3000`) |
 | `NODEMAILER_HOST` | no | SMTP host for optional artwork-link email delivery (primary transactional sender) |

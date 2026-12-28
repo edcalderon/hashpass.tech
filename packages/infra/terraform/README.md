@@ -255,12 +255,18 @@ Shortcut:
 
 Supply `mcp_ipv4_address` through a private `terraform.tfvars` file (or a
 `TF_VAR_mcp_ipv4_address` environment variable) to manage the production MCP
-gateway record without committing live topology to the repository.
+gateway record without committing live topology to the repository. For the
+internal inference dashboard, set `inference_console_ipv4_address` to the OVH
+public IPv4 in a local ignored tfvars file; the stack creates the apex A record
+and `www` CNAME in the `hash.technology` zone. The OVH adapter separately opens
+only TCP/80 and TCP/443 for the dashboard edge.
 
 Outputs include:
 
 - hosted zone IDs for `hashpass.tech`, `hashpass.lat`, and `hashpass.club`
 - nameserver sets for later registrar delegation
+- `hash.technology` dashboard apex and `www` records when the optional OVH
+  address is supplied
 
 ### HASHPASS API Stack
 

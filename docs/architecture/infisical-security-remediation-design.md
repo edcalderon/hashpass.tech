@@ -6,7 +6,7 @@
 
 Close the recovery and security gates for the self-hosted development Infisical instance before placing any production or customer secret there. This design covers the existing OVH VM, its AWS recovery material, backups, Infisical account controls, host logging, and private access.
 
-The VM is a single OVH `d2-4` host. Its 10 GB data volume uses LUKS; the local 50 GB boot disk has no verified at-rest encryption. The instance remains development-only. Existing AWS and shared CIG Infisical paths continue during migration.
+The VM is a single OVH `d2-4` host. Its 10 GB data volume uses LUKS; the local 50 GB boot disk has no verified at-rest encryption. The instance remains development-only. By owner direction dated 2026-12-27, shared CIG Infisical is deprecated for new HASHPASS integrations; existing consumers remain temporary compatibility paths until Hashpass identities, secret sets, and network routes are migrated and verified.
 
 The monitoring and status platform is a separate OVH SBG5 `d2-8` VM. It runs
 public Gatus checks and a private loopback Zabbix UI; its bootstrap SSH rule,

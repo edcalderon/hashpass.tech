@@ -4,6 +4,8 @@ import { consoleOrigin, isProduction, supabaseConfig } from './config';
 import { csrfTokenForSession, decryptJson, encryptJson, hashOpaqueId, safeEqualText } from './crypto';
 import { inferenceDb } from './database';
 import { registeredInferenceContext } from './relying-party';
+import { exactOriginMatches, readCookieValue } from './request-security';
+import { inferenceSessionExpired } from './session-policy';
 import type { InferenceSession, JwtClaims, StoredTokens, VerifiedIdentity } from './types/Auth.types';
 import type { InferenceClientContext } from './types';
 
@@ -13,7 +15,7 @@ const REVALIDATE_AFTER_MS = 5 * 60 * 1000;
 
 export class InferenceAdminAccessDeniedError extends Error {
   constructor() {
-    super('This Hashpass account is not authorized for the internal inference console');
+    super('This HASHPASS account is not authorized for the inference console');
     this.name = 'InferenceAdminAccessDeniedError';
   }
 }
@@ -27,10 +29,10 @@ function authClient() {
 
 function decodeClaims(accessToken: string): JwtClaims {
   const segments = accessToken.split('.');
-  if (segments.length !== 3) throw new Error('Hashpass access token is malformed');
+  if (segments.length !== 3) throw new Error('HASHPASS access token is malformed');
   const decoded = Buffer.from(segments[1]!, 'base64url').toString('utf8');
   const value = JSON.parse(decoded) as unknown;
-  if (!value || typeof value !== 'object') throw new Error('Hashpass access token claims are invalid');
+  if (!value || typeof value !== 'object') throw new Error('HASHPASS access token claims are invalid');
   return value as JwtClaims;
 }
 
@@ -99,9 +101,9 @@ export async function createInferenceSession(
   csrfToken: string;
 }> {
   const registeredContext = registeredInferenceContext(clientContext);
-  if (!registeredContext) throw new Error('Hashpass Inference relying-party context is invalid');
+  if (!registeredContext) throw new Error('HASHPASS Inference relying-party context is invalid');
   const verified = await verifyQrSession(session);
-  if (!verified) throw new Error('Hashpass identity validation failed');
+  if (!verified) throw new Error('HASHPASS identity validation failed');
 
   const id = randomBytes(32).toString('base64url');
   const now = new Date();
@@ -174,14 +176,7 @@ export async function createInferenceSession(
 }
 
 function readCookie(request: Request, name: string): string | null {
-  const cookieHeader = request.headers.get('cookie');
-  if (!cookieHeader) return null;
-  for (const part of cookieHeader.split(';')) {
-    const separator = part.indexOf('=');
-    if (separator < 0 || part.slice(0, separator).trim() !== name) continue;
-    return decodeURIComponent(part.slice(separator + 1).trim());
-  }
-  return null;
+  return readCookieValue(request.headers.get('cookie'), name);
 }
 
 export function sessionCookieName(): string {
@@ -203,7 +198,7 @@ export function sessionCookieOptions(maxAge: number) {
 }
 
 export function requestHasAllowedOrigin(request: Request): boolean {
-  return request.headers.get('origin') === consoleOrigin();
+  return exactOriginMatches(request.headers.get('origin'), consoleOrigin());
 }
 
 export function requestHasCsrf(request: Request, session: InferenceSession): boolean {
@@ -263,7 +258,12 @@ export async function resolveInferenceSession(request: Request): Promise<Inferen
   }
 
   const now = Date.now();
-  if (now >= new Date(row.absolute_expires_at).getTime() || now - new Date(row.last_seen_at).getTime() >= IDLE_TTL_MS) {
+  if (inferenceSessionExpired(
+    now,
+    row.last_seen_at.getTime(),
+    row.absolute_expires_at.getTime(),
+    IDLE_TTL_MS,
+  )) {
     await pool.query(
       'UPDATE inference_relay.auth_sessions SET revoked_at = now() WHERE session_id_hash = $1 AND revoked_at IS NULL',
       [hashOpaqueId(id)],
@@ -296,14 +296,14 @@ export async function resolveInferenceSession(request: Request): Promise<Inferen
     }
     await pool.query(
       `UPDATE inference_relay.auth_sessions
-       SET token_ciphertext = $2, email = $3, email_verified = $4, last_validated_at = now(), last_seen_at = now()
+       SET token_ciphertext = $2, email = $3, email_verified = $4, last_validated_at = $5, last_seen_at = $5
        WHERE session_id_hash = $1 AND revoked_at IS NULL`,
-      [hashOpaqueId(id), encryptJson(tokens), identity.email, identity.emailVerified],
+      [hashOpaqueId(id), encryptJson(tokens), identity.email, identity.emailVerified, new Date(now)],
     );
   } else {
     await pool.query(
-      'UPDATE inference_relay.auth_sessions SET last_seen_at = now() WHERE session_id_hash = $1 AND revoked_at IS NULL',
-      [hashOpaqueId(id)],
+      'UPDATE inference_relay.auth_sessions SET last_seen_at = $2 WHERE session_id_hash = $1 AND revoked_at IS NULL',
+      [hashOpaqueId(id), new Date(now)],
     );
     identity = {
       userId: row.hashpass_user_id,

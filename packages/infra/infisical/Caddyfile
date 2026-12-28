@@ -13,6 +13,10 @@
 	handle @allowed {
 		reverse_proxy infisical:8080
 	}
+	@tailnet remote_ip 100.64.0.0/10
+	handle @tailnet {
+		reverse_proxy infisical:8080
+	}
 	handle {
 		respond "Forbidden" 403
 	}

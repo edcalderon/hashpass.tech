@@ -3,7 +3,7 @@ services:
     image: ${INFERENCE_CONSOLE_IMAGE:?Set an immutable inference-console image tag}
     restart: unless-stopped
     env_file:
-      - /etc/hashpass/inference-console.env
+      - /srv/hashpass-inference/secrets/inference-console.env
     environment:
       NODE_ENV: production
       PORT: "3001"
@@ -12,8 +12,10 @@ services:
     ports:
       - "127.0.0.1:13001:3001"
     networks:
-      - inference-private
-      - inference-egress
+      inference-private: {}
+      inference-egress: {}
+      inference-console-ingress:
+        ipv4_address: ${INFERENCE_CONSOLE_INGRESS_APP_IP:?Set the private console address from ingress.env}
     healthcheck:
       test:
         - CMD
@@ -30,6 +32,43 @@ services:
         max-size: 10m
         max-file: "5"
 
+  inference-console-loopback-proxy:
+    image: ${INFERENCE_CONSOLE_IMAGE:?Set an immutable inference-console image tag}
+    container_name: hashpass-inference-console-loopback-proxy
+    restart: unless-stopped
+    init: true
+    network_mode: container:hashpass-inference-console-serve
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      INFERENCE_CONSOLE_INGRESS_APP_IP: ${INFERENCE_CONSOLE_INGRESS_APP_IP:?Set the private console address from ingress.env}
+    command:
+      - node
+      - apps/inference-console/scripts/tailscale-loopback-proxy.mjs
+    depends_on:
+      inference-console:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "const net=require('node:net');const socket=net.connect(18080,'127.0.0.1',()=>{socket.destroy();process.exit(0)});socket.on('error',()=>process.exit(1));"
+      interval: 15s
+      timeout: 4s
+      retries: 4
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
 networks:
   inference-private:
     external: true
@@ -37,3 +76,6 @@ networks:
   inference-egress:
     external: true
     name: hashpass-inference-relay-egress
+  inference-console-ingress:
+    external: true
+    name: hashpass-inference-console-ingress

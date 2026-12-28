@@ -171,13 +171,34 @@ and an isolated database/Redis restore passed, but recurring and
 provider-independent recovery remain open. Do not use real agent or production
 values until the access and audit gates have been reverified.
 
-AWS Secrets Manager and CIG Infisical remain in use during a staged migration.
-They are compatibility sources until each consumer has been moved, validated,
-and observed. Production values must not be copied to the owned instance until
-it has verified administrator and workload access controls, least-privilege
-identities, independently encrypted backups, and a successful isolated restore
-rehearsal. There is no
-automatic cutover and no deletion of existing values as part of provisioning.
+**Owner direction (2026-12-27):** the shared CIG Infisical service is deprecated
+for HASHPASS workloads. Do not add new integrations or secrets there. Existing
+deployed consumers must be migrated with a Hashpass project, path-scoped
+read-only machine identity, secret set, and approved network route before
+deployment. The mobile runtime requires the explicit origin
+`https://secrets.hashpass.tech` in local configuration and AWS bootstrap
+records; missing origins and any other origin are rejected. Update the `dev`
+and `prod` bootstrap records separately with their matching Hashpass
+credentials before deploying the code change.
+Do not redirect an old CIG client ID/secret to the Hashpass hostname: create
+new identities on the owned instance, validate each stage's scope, then
+rotate the corresponding AWS bootstrap. A read-only verification on
+2026-12-27 confirmed that both development and production bootstrap records
+exist in the validated Hashpass AWS account and still name the deprecated CIG
+origin. Their values were inspected only in memory and were not printed or
+changed. The previous local Infisical user token has an invalid instance
+signature. A separate organization-level Universal Auth machine identity now
+authenticates successfully with the `admin` organization role, but has no
+Secrets Management product membership; the inference project read still
+returns 403. Add that identity to the Secrets Management product before
+creating the replacement stage identities. No AWS bootstrap was rotated and
+no production cutover is claimed.
+
+Production values must not be copied to the owned instance until it has
+verified administrator and workload access controls, least-privilege
+identities, an approved consumer network path, independently encrypted
+backups, and a successful isolated restore rehearsal. There is no automatic
+cutover and no deletion of existing values as part of provisioning.
 
 This supersedes the 2026-08 hybrid note that designated a permanent AWS-only
 critical tier. Existing critical production values remain in their current

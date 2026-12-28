@@ -227,29 +227,6 @@
       changed_when: false
       no_log: true
 
-    - name: Allow ACME HTTP-01 and HTTPS at the host firewall
-      ansible.builtin.command:
-        argv:
-          - ufw
-          - allow
-          - 80/tcp
-      when: infisical_tls_edge_enabled | bool
-
-    - name: Restrict HTTPS at the host firewall to the approved IPv4 /32
-      ansible.builtin.command:
-        argv:
-          - ufw
-          - allow
-          - from
-          - "{{ infisical_edge_allowed_cidr }}"
-          - to
-          - any
-          - port
-          - "443"
-          - proto
-          - tcp
-      when: infisical_tls_edge_enabled | bool
-
     - name: Start the approved pinned Infisical stack
       ansible.builtin.command:
         argv: >-
@@ -261,4 +238,21 @@
           }}
       register: infisical_compose_up
       changed_when: "'Started' in infisical_compose_up.stdout or 'Created' in infisical_compose_up.stdout or 'Recreated' in infisical_compose_up.stdout"
+      no_log: true
+
+    - name: Restart Caddy after installing a changed allowlist
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --project-directory
+          - "{{ infisical_install_dir }}"
+          - --env-file
+          - "{{ infisical_runtime_dir }}/.env"
+          - --profile
+          - edge
+          - restart
+          - edge
+      when: infisical_tls_edge_enabled | bool
+      changed_when: true
       no_log: true

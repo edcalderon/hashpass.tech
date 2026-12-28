@@ -388,7 +388,8 @@
       "db/migrations/V191__inference_relay_identity_sessions.sql"
     ],
     "inference-relay-domain": [
-      "db/migrations/V192__inference_relay_domain.sql"
+      "db/migrations/V192__inference_relay_domain.sql",
+      "db/migrations/V193__inference_service_api.sql"
     ]
   }
 }

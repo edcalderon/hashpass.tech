@@ -23,7 +23,7 @@ jobs:
       digest: ${{ steps.publish.outputs.digest }}
     steps:
       - name: Checkout the tagged release
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
@@ -40,10 +40,10 @@ jobs:
           echo "version=$tag_version" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -56,7 +56,7 @@ jobs:
 
       - name: Build and publish immutable release image
         id: publish
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: apps/inference-console/Dockerfile
@@ -66,7 +66,7 @@ jobs:
           build-args: |
             INFERENCE_CONSOLE_VERSION=${{ steps.version.outputs.version }}
           labels: |
-            org.opencontainers.image.title=Hashpass Inference Console
+            org.opencontainers.image.title=HASHPASS Inference Console
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=inference-console
@@ -81,15 +81,209 @@ jobs:
     permissions:
       contents: read
       packages: read
-    timeout-minutes: 15
+      id-token: write
+    timeout-minutes: 30
+    env:
+      INFISICAL_PROJECT_SLUG: ${{ vars.INFISICAL_PROJECT_SLUG }}
+      INFISICAL_IDENTITY_ID: ${{ vars.INFISICAL_IDENTITY_ID }}
+      INFISICAL_ENV_SLUG: ${{ vars.INFISICAL_ENV_SLUG }}
+      INFISICAL_OIDC_AUDIENCE: ${{ vars.INFISICAL_OIDC_AUDIENCE }}
+      INFISICAL_CONSOLE_SECRET_PATH: ${{ vars.INFISICAL_CONSOLE_SECRET_PATH }}
+      INFISICAL_BIFROST_SECRET_PATH: ${{ vars.INFISICAL_BIFROST_SECRET_PATH }}
+      INFISICAL_HOSTNAME: ${{ vars.INFISICAL_HOSTNAME }}
+      INFISICAL_TRANSPORT: ${{ vars.INFISICAL_TRANSPORT || 'tailscale' }}
+      INFISICAL_TAILNET_IP: ${{ secrets.INFISICAL_TAILNET_IP }}
+      INFISICAL_VRACK_IP: ${{ vars.INFISICAL_VRACK_IP }}
+      INFISICAL_VRACK_INTERFACE: ${{ vars.INFISICAL_VRACK_INTERFACE }}
+      INFERENCE_RUNTIME_ROOT: ${{ vars.INFERENCE_RUNTIME_ROOT }}
+      TAILSCALE_AUTH_TAG: ${{ vars.TAILSCALE_AUTH_TAG }}
+      TAILSCALE_OAUTH_CLIENT_ID: ${{ vars.TAILSCALE_OAUTH_CLIENT_ID }}
+      TAILSCALE_OIDC_AUDIENCE: ${{ vars.TAILSCALE_OIDC_AUDIENCE }}
+      BIFROST_LOOPBACK_PORT: "18080"
     steps:
       - name: Checkout the tagged deployment manifest
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.ref }}
 
+      - name: Validate protected deployment settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in \
+            INFISICAL_PROJECT_SLUG INFISICAL_IDENTITY_ID INFISICAL_ENV_SLUG \
+            INFISICAL_OIDC_AUDIENCE INFISICAL_CONSOLE_SECRET_PATH \
+            INFISICAL_BIFROST_SECRET_PATH INFISICAL_HOSTNAME INFERENCE_RUNTIME_ROOT; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error title=Deployment configuration is incomplete::$name is not configured in the protected inference-production environment."
+              exit 1
+            fi
+          done
+          [[ "$INFISICAL_PROJECT_SLUG" =~ ^[A-Za-z0-9_-]+$ ]]
+          [[ "$INFISICAL_IDENTITY_ID" =~ ^[A-Fa-f0-9-]+$ ]]
+          [[ "$INFISICAL_ENV_SLUG" =~ ^[A-Za-z0-9_-]+$ ]]
+          [[ "$INFISICAL_OIDC_AUDIENCE" == https://* ]]
+          [[ "$INFISICAL_CONSOLE_SECRET_PATH" == /* && "$INFISICAL_CONSOLE_SECRET_PATH" != *..* ]]
+          [[ "$INFISICAL_BIFROST_SECRET_PATH" == /* && "$INFISICAL_BIFROST_SECRET_PATH" != *..* ]]
+          [[ "$INFISICAL_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]
+          [[ "$INFISICAL_HOSTNAME" != *..* ]]
+          [[ "$INFERENCE_RUNTIME_ROOT" == /* && "$INFERENCE_RUNTIME_ROOT" != / ]]
+          python3 apps/inference-console/scripts/resolve-infisical-transport.py >> "$GITHUB_ENV"
+
+      - name: Connect to the private Infisical tailnet
+        if: env.INFISICAL_TRANSPORT == 'tailscale'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n /usr/local/sbin/hashpass-inference-runner-tailscale-operator enable
+          python3 apps/inference-console/scripts/tailscale-oidc.py connect
+
+      - name: Validate Infisical identifiers and encrypted runtime mount
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount_target="$(findmnt -n -o TARGET --target "$INFERENCE_RUNTIME_ROOT")"
+          test "$mount_target" = "$INFERENCE_RUNTIME_ROOT"
+          # findmnt's table output pads MAJ:MIN with whitespace. Use raw output
+          # so the block-device guard compares the actual identifiers.
+          runtime_device="$(findmnt --raw -n -o MAJ:MIN --target "$INFERENCE_RUNTIME_ROOT")"
+          root_device="$(findmnt --raw -n -o MAJ:MIN /)"
+          if [[ ! "$runtime_device" =~ ^[0-9]+:[0-9]+$ ]]; then
+            echo "::error title=Runtime storage device is unavailable::The runner could not resolve INFERENCE_RUNTIME_ROOT to a block-device identifier."
+            exit 1
+          fi
+          if [[ "$runtime_device" == "$root_device" ]]; then
+            echo "::error title=Runtime storage is not isolated::INFERENCE_RUNTIME_ROOT resolves to the same block device as the boot filesystem."
+            exit 1
+          fi
+          docker_root="$(docker info --format '{{.DockerRootDir}}')"
+          test "$docker_root" = "$INFERENCE_RUNTIME_ROOT/docker"
+          install -d -m 0700 "$INFERENCE_RUNTIME_ROOT/.ci-secrets"
+          rm -f "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
+            "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env"
+
+      - name: Validate the private Infisical route and prepare encrypted secret output
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t resolved_ips < <(getent ahostsv4 "$INFISICAL_HOSTNAME" | awk '{print $1}' | sort -u)
+          if [[ "${#resolved_ips[@]}" != 1 || "${resolved_ips[0]}" != "$INFISICAL_ROUTE_IP" ]]; then
+            echo "::error title=Infisical route does not match the selected transport::The hostname must resolve only to the configured private address."
+            exit 1
+          fi
+          if [[ "$INFISICAL_TRANSPORT" == ovh-vrack ]]; then
+            route="$(ip -4 route get "$INFISICAL_VRACK_IP")"
+            route_device="$(awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}' <<< "$route")"
+            if [[ "$route_device" != "$INFISICAL_VRACK_INTERFACE" ]]; then
+              echo "::error title=OVH private route is unavailable::The Infisical route does not use the configured vRack interface."
+              exit 1
+            fi
+          else
+            route="$(ip -4 route get "$INFISICAL_TAILNET_IP")"
+            route_device="$(awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}' <<< "$route")"
+            if [[ "$route_device" != tailscale0 ]]; then
+              echo "::error title=Tailscale private route is unavailable::The Infisical route does not use tailscale0."
+              exit 1
+            fi
+          fi
+          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --resolve "${INFISICAL_HOSTNAME}:443:${INFISICAL_ROUTE_IP}" \
+            "https://${INFISICAL_HOSTNAME}/api/status")"
+          test "$status" = 200
+          case "$GITHUB_WORKSPACE/" in
+            "$INFERENCE_RUNTIME_ROOT/"*) ;;
+            *)
+              echo "::error title=Runner workspace is outside encrypted storage::Secret export cannot proceed outside the dedicated runtime volume."
+              exit 1
+              ;;
+          esac
+          secret_output_link="$GITHUB_WORKSPACE/.infisical-secret-output-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [[ -e "$secret_output_link" || -L "$secret_output_link" ]]; then
+            echo "::error title=Secret output path already exists::The temporary secret output link is not safe to replace."
+            exit 1
+          fi
+          ln -s "$INFERENCE_RUNTIME_ROOT/.ci-secrets" "$secret_output_link"
+          echo "INFISICAL_SECRET_OUTPUT_LINK=$secret_output_link" >> "$GITHUB_ENV"
+
+      - name: Retrieve console runtime secrets from Infisical with GitHub OIDC
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ env.INFISICAL_IDENTITY_ID }}
+          oidc-audience: ${{ env.INFISICAL_OIDC_AUDIENCE }}
+          domain: https://${{ env.INFISICAL_HOSTNAME }}
+          project-slug: ${{ env.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ env.INFISICAL_ENV_SLUG }}
+          secret-path: ${{ env.INFISICAL_CONSOLE_SECRET_PATH }}
+          include-imports: false
+          recursive: false
+          export-type: file
+          file-output-path: /.infisical-secret-output-${{ github.run_id }}-${{ github.run_attempt }}/inference-console.env
+
+      - name: Retrieve Bifrost runtime secrets from Infisical with GitHub OIDC
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ env.INFISICAL_IDENTITY_ID }}
+          oidc-audience: ${{ env.INFISICAL_OIDC_AUDIENCE }}
+          domain: https://${{ env.INFISICAL_HOSTNAME }}
+          project-slug: ${{ env.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ env.INFISICAL_ENV_SLUG }}
+          secret-path: ${{ env.INFISICAL_BIFROST_SECRET_PATH }}
+          include-imports: false
+          recursive: false
+          export-type: file
+          file-output-path: /.infisical-secret-output-${{ github.run_id }}-${{ github.run_attempt }}/bifrost.env
+
+      - name: Validate required runtime settings without printing values
+        shell: bash
+        run: |
+          set -euo pipefail
+          console_env="$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env"
+          bifrost_env="$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env"
+          chmod 0600 "$console_env" "$bifrost_env"
+          for key in \
+            INFERENCE_CONSOLE_ORIGIN \
+            HASH_PASS_LINKS_API_BASE_URL \
+            HASHPASS_INFERENCE_AUTH_CLIENT_SECRET \
+            INFERENCE_DATABASE_URL \
+            INFERENCE_SESSION_ENCRYPTION_KEY \
+            SUPABASE_URL \
+            SUPABASE_ANON_KEY \
+            HASHPASS_AUTH_ISSUER \
+            HASHPASS_AUTH_TOKEN_AUDIENCE \
+            BIFROST_ADMIN_BASE_URL; do
+            grep -q "^${key}=" "$console_env" || {
+              echo "::error title=Incomplete console secret set::Missing $key in the Infisical /inference-console path."
+              exit 1
+            }
+          done
+          # Infisical/secrets-action writes file exports as KEY='value'.
+          if [[ "$(grep -c '^INFERENCE_CONSOLE_ORIGIN=' "$console_env")" != 1 ]] || \
+            ! grep -Fxq "INFERENCE_CONSOLE_ORIGIN='https://hash.technology'" "$console_env"; then
+            echo "::error title=Invalid console origin::Set INFERENCE_CONSOLE_ORIGIN to the exact public origin https://hash.technology in Infisical."
+            exit 1
+          fi
+          for key in BIFROST_ADMIN_USERNAME BIFROST_ADMIN_PASSWORD BIFROST_ENCRYPTION_KEY; do
+            grep -q "^${key}=" "$bifrost_env" || {
+              echo "::error title=Incomplete Bifrost secret set::Missing $key in the Infisical /bifrost path."
+              exit 1
+            }
+          done
+          for key in BIFROST_ADMIN_USERNAME BIFROST_ADMIN_PASSWORD; do
+            if grep -q "^${key}=" "$console_env"; then
+              echo "::error title=Duplicate Bifrost credentials::Keep $key only in the Infisical /bifrost path."
+              exit 1
+            fi
+            if [[ "$(grep -c "^${key}=" "$bifrost_env")" != 1 ]]; then
+              echo "::error title=Invalid Bifrost secret set::$key must appear exactly once in the Infisical /bifrost path."
+              exit 1
+            fi
+          done
+          grep -E '^BIFROST_ADMIN_(USERNAME|PASSWORD)=' "$bifrost_env" >> "$console_env"
+
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -102,18 +296,208 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          compose=(docker compose --project-name hashpass-inference-console --file ops/self-hosted/inference-relay/inference-console.compose.yaml)
+          test "$(findmnt -n -o TARGET --target "$INFERENCE_RUNTIME_ROOT")" = "$INFERENCE_RUNTIME_ROOT"
+          if [[ ! -r "$INFERENCE_RUNTIME_ROOT/tailscale-serve/ingress.env" ]]; then
+            echo "The installed private Serve ingress network is missing; refusing application deployment."
+            exit 1
+          fi
+          ops/self-hosted/inference-relay/verify-private-serve.sh
+
+          install -d -m 0700 "$INFERENCE_RUNTIME_ROOT/secrets"
+          install -m 0600 \
+            "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env" \
+            "$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env"
+          install -m 0600 \
+            "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
+            "$INFERENCE_RUNTIME_ROOT/secrets/inference-console.env"
+          bifrost_config_dir="$INFERENCE_RUNTIME_ROOT/runner-work/.runtime/inference-console"
+          install -d -m 0700 "$bifrost_config_dir"
+          bifrost_config_file="$bifrost_config_dir/bifrost.json"
+          install -m 0644 \
+            ops/self-hosted/inference-relay/config.example.json \
+            "$bifrost_config_file"
+
+          bifrost_compose=(docker compose \
+            --project-name hashpass-inference-relay \
+            --env-file "$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
+            --file ops/self-hosted/inference-relay/compose.yaml)
+          BIFROST_ENV_FILE="$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
+            BIFROST_CONFIG_FILE="$bifrost_config_file" \
+            "${bifrost_compose[@]}" pull bifrost gateway
+          BIFROST_ENV_FILE="$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
+            BIFROST_CONFIG_FILE="$bifrost_config_file" \
+            "${bifrost_compose[@]}" up -d bifrost gateway
+          for attempt in $(seq 1 30); do
+            if BIFROST_ENV_FILE="$INFERENCE_RUNTIME_ROOT/secrets/bifrost.env" \
+              BIFROST_CONFIG_FILE="$bifrost_config_file" \
+              "${bifrost_compose[@]}" exec -T gateway \
+                wget -q -O /dev/null http://127.0.0.1:8080/health; then
+              break
+            fi
+            if [[ "$attempt" = 30 ]]; then
+              echo "Bifrost gateway did not become healthy inside its private Compose network."
+              exit 1
+            fi
+            sleep 2
+          done
+
+          compose=(docker compose \
+            --project-name hashpass-inference-console \
+            --env-file "$INFERENCE_RUNTIME_ROOT/tailscale-serve/ingress.env" \
+            --file ops/self-hosted/inference-relay/inference-console.compose.yaml)
           "${compose[@]}" pull
           "${compose[@]}" up -d --no-build
           for attempt in $(seq 1 30); do
+            if [[ "$(docker inspect --format '{{.State.Health.Status}}' hashpass-inference-console-loopback-proxy 2>/dev/null || true)" == healthy ]]; then
+              break
+            fi
+            if [[ "$attempt" = 30 ]]; then
+              echo "The loopback proxy did not become healthy inside the private Serve namespace."
+              exit 1
+            fi
+            sleep 2
+          done
+          for attempt in $(seq 1 30); do
             if response="$(curl --fail --silent --show-error http://127.0.0.1:13001/api/health 2>/dev/null)"; then
-              node -e 'const data=JSON.parse(process.argv[1]); if(data.status!=="ok" || data.service!=="inference-console" || data.version!==process.argv[2]) process.exit(1)' "$response" "$INFERENCE_CONSOLE_VERSION"
+              python3 - "$response" "$INFERENCE_CONSOLE_VERSION" <<'PY'
+          import json
+          import sys
+          data = json.loads(sys.argv[1])
+          if data.get("status") != "ok" or data.get("service") != "inference-console" or data.get("version") != sys.argv[2]:
+              raise SystemExit(1)
+          PY
               exit 0
             fi
             sleep 2
           done
           exit 1
 
+      - name: Remove temporary secret files and disconnect the ephemeral tailnet identity
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          if [[ -n "${INFERENCE_RUNTIME_ROOT:-}" && -d "$INFERENCE_RUNTIME_ROOT/.ci-secrets" ]]; then
+            rm -f \
+              "$INFERENCE_RUNTIME_ROOT/.ci-secrets/inference-console.env" \
+              "$INFERENCE_RUNTIME_ROOT/.ci-secrets/bifrost.env"
+          fi
+          if [[ -n "${INFISICAL_SECRET_OUTPUT_LINK:-}" && -L "$INFISICAL_SECRET_OUTPUT_LINK" ]]; then
+            if [[ "$(readlink "$INFISICAL_SECRET_OUTPUT_LINK")" == "$INFERENCE_RUNTIME_ROOT/.ci-secrets" ]]; then
+              rm -f "$INFISICAL_SECRET_OUTPUT_LINK"
+            fi
+          fi
+          if [[ "${INFISICAL_TRANSPORT:-}" == tailscale ]]; then
+            python3 apps/inference-console/scripts/tailscale-oidc.py logout
+            logout_status=$?
+            sudo -n /usr/local/sbin/hashpass-inference-runner-tailscale-operator disable
+            operator_status=$?
+            if [[ "$logout_status" != 0 || "$operator_status" != 0 ]]; then
+              echo "::error title=Tailnet cleanup failed::The temporary inference runner operator grant or OIDC tailnet session could not be cleared."
+              exit 1
+            fi
+          fi
+
       - name: Log out of GitHub Container Registry
         if: always()
         run: docker logout ghcr.io
+
+  public-reachability:
+    needs: [build, deploy]
+    if: github.repository == 'hashpass-tech/hashpass.tech'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the public dashboard landing and deployed version
+        env:
+          EXPECTED_VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          landing_file="$(mktemp)"
+          headers_file="$(mktemp)"
+          health_file="$(mktemp)"
+          qr_file="$(mktemp)"
+          bifrost_file="$(mktemp)"
+          trap 'rm -f "$landing_file" "$headers_file" "$health_file" "$qr_file" "$bifrost_file"' EXIT
+          curl --fail --silent --show-error --max-time 20 \
+            --dump-header "$headers_file" https://hash.technology/ --output "$landing_file"
+          python3 - "$landing_file" "$EXPECTED_VERSION" <<'PY'
+          import pathlib
+          import sys
+          from html.parser import HTMLParser
+
+          class FooterParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.in_footer = False
+                  self.footer_text = []
+
+              def handle_starttag(self, tag, attrs):
+                  attributes = dict(attrs)
+                  classes = attributes.get("class", "").split()
+                  if tag == "footer" and "console-version-footer" in classes:
+                      self.in_footer = True
+
+              def handle_endtag(self, tag):
+                  if tag == "footer" and self.in_footer:
+                      self.in_footer = False
+
+              def handle_data(self, data):
+                  if self.in_footer:
+                      self.footer_text.append(data)
+
+          parser = FooterParser()
+          parser.feed(pathlib.Path(sys.argv[1]).read_text())
+          footer_text = "".join(parser.footer_text).replace("\u00a0", " ")
+          expected = f"v{sys.argv[2]}"
+          if "HASHPASS" not in footer_text or expected not in footer_text:
+              raise SystemExit("The public dashboard footer is missing HASHPASS or the tagged version.")
+          PY
+          python3 - "$headers_file" <<'PY'
+          import pathlib
+          import sys
+
+          headers = {}
+          for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+              if ":" in line:
+                  name, value = line.split(":", 1)
+                  headers[name.strip().lower()] = value.strip().lower()
+          if headers.get("x-frame-options") != "deny":
+              raise SystemExit("The public dashboard is missing X-Frame-Options: DENY.")
+          if "frame-ancestors 'none'" not in headers.get("content-security-policy", ""):
+              raise SystemExit("The public dashboard is missing a restrictive frame-ancestors policy.")
+          PY
+          curl --fail --silent --show-error --max-time 10 \
+            https://hash.technology/api/health --output "$health_file"
+          python3 - "$health_file" "$EXPECTED_VERSION" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          data = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          if data.get("status") != "ok" or data.get("service") != "inference-console" or data.get("version") != sys.argv[2]:
+              raise SystemExit("The public inference dashboard is reachable but is not serving the tagged version.")
+          PY
+          bifrost_status="$(curl --silent --show-error --max-time 15 --output "$bifrost_file" --write-out '%{http_code}' https://hash.technology/bifrost/)"
+          if [[ "$bifrost_status" != 401 ]]; then
+            echo "The public Bifrost dashboard must deny requests without the console global-admin session (HTTP 401)." >&2
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 20 \
+            --request POST \
+            --header 'Origin: https://hash.technology' \
+            --header 'Content-Type: application/json' \
+            --data '{}' \
+            https://hash.technology/api/auth/qr/start --output "$qr_file"
+          python3 - "$qr_file" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          data = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          relying_party = data.get("relyingParty") or {}
+          if data.get("status") != "pending" or not data.get("qrUrl") or relying_party.get("origin") != "https://hash.technology":
+              raise SystemExit("The public QR sign-in endpoint did not start a flow for the configured dashboard origin.")
+          PY
+          echo "Public landing, footer and health versions, anti-framing headers, QR sign-in start, and unauthenticated Bifrost denial verified."

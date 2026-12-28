@@ -41,3 +41,11 @@ output "mcp_record_fqdn" {
   description = "Public hostname of the self-hosted MCP gateway when enabled"
   value       = try(aws_route53_record.mcp[0].fqdn, null)
 }
+
+output "inference_console_record_fqdns" {
+  description = "Public dashboard hostnames when its OVH IPv4 address is configured"
+  value = var.inference_console_ipv4_address == null ? [] : [
+    aws_route53_record.inference_console[0].fqdn,
+    aws_route53_record.inference_console_www[0].fqdn,
+  ]
+}

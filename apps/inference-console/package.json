@@ -1,11 +1,12 @@
 {
   "name": "@hashpass/inference-console",
-  "version": "0.1.0",
+  "version": "0.1.22",
   "private": true,
   "scripts": {
     "dev": "next dev --webpack --port 3001",
     "build": "pnpm --filter @hashpass-tech/sdk build && next build --webpack",
     "start": "next start --port 3001",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "typecheck": "pnpm --filter @hashpass-tech/sdk build && tsc --noEmit",
     "release": "node ../../packages/tools/scripts/release-inference-console.js",
     "release:patch": "node ../../packages/tools/scripts/release-inference-console.js patch",

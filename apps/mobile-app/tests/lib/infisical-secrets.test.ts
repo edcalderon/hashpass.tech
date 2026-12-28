@@ -63,7 +63,7 @@ describe('getInfisicalSecret', () => {
   });
 
   it('resolves credentials from env vars without touching Secrets Manager', async () => {
-    process.env.INFISICAL_DOMAIN = 'https://secrets.example.com';
+    process.env.INFISICAL_DOMAIN = 'https://secrets.hashpass.tech';
     process.env.INFISICAL_PROJECT_ID = 'proj-123';
     process.env.INFISICAL_CLIENT_ID = 'client-id';
     process.env.INFISICAL_CLIENT_SECRET = 'example-client-secret';
@@ -75,15 +75,75 @@ describe('getInfisicalSecret', () => {
     expect(value).toBe('no-reply@hashpass.info');
     expect(mockSend).not.toHaveBeenCalled();
     expect(global.fetch).toHaveBeenCalledWith(
-      'https://secrets.example.com/api/v1/auth/universal-auth/login',
-      expect.objectContaining({ method: 'POST' })
+      'https://secrets.hashpass.tech/api/v1/auth/universal-auth/login',
+      expect.objectContaining({ method: 'POST', redirect: 'error' })
     );
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      2,
+      'https://secrets.hashpass.tech/api/v4/secrets?projectId=proj-123&environment=dev',
+      expect.objectContaining({ headers: { Authorization: 'Bearer test-token' }, redirect: 'error' })
+    );
+  });
+
+  it('rejects local bootstrap origins that could redirect credentials outside the approved host', async () => {
+    Object.assign(process.env, {
+      INFISICAL_PROJECT_ID: 'proj-123',
+      INFISICAL_CLIENT_ID: 'client-id',
+      INFISICAL_CLIENT_SECRET: 'example-client-secret',
+    });
+
+    const invalidDomains = [
+      'https://attacker.example',
+      'https://secrets.hashpass.tech/path',
+      'https://secrets.hashpass.tech/?next=attacker',
+      'https://secrets.hashpass.tech/#fragment',
+      'https://user@secrets.hashpass.tech',
+      'https://user:pass@secrets.hashpass.tech',
+      ' https://secrets.hashpass.tech',
+      'not a URL',
+    ];
+
+    for (const domain of invalidDomains) {
+      jest.resetModules();
+      process.env.INFISICAL_DOMAIN = domain;
+      const { getInfisicalSecret } = require('../../lib/server/infisical-secrets');
+      await expect(getInfisicalSecret('NODEMAILER_FROM_INFO')).resolves.toBeUndefined();
+    }
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it('rejects incomplete or unapproved AWS bootstrap records before contacting Infisical', async () => {
+    mockSend.mockResolvedValueOnce({
+      SecretString: JSON.stringify({
+        projectId: 'proj-123',
+        clientId: 'sm-client-id',
+        clientSecret: 'sm-client-secret',
+      }),
+    }).mockResolvedValueOnce({
+      SecretString: JSON.stringify({
+        domain: 'https://attacker.example',
+        projectId: 'proj-123',
+        clientId: 'sm-client-id',
+        clientSecret: 'sm-client-secret',
+      }),
+    });
+
+    const { getInfisicalSecret } = require('../../lib/server/infisical-secrets');
+    await expect(getInfisicalSecret('NODEMAILER_FROM_INFO')).resolves.toBeUndefined();
+    jest.resetModules();
+    const { getInfisicalSecret: getSecretWithUnapprovedOrigin } = require('../../lib/server/infisical-secrets');
+    await expect(getSecretWithUnapprovedOrigin('NODEMAILER_FROM_INFO')).resolves.toBeUndefined();
+
+    expect(mockSend).toHaveBeenCalledTimes(2);
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it('falls back to Secrets Manager when env vars are not set, using the dev slug by default', async () => {
     mockSend.mockResolvedValue({
       SecretString: JSON.stringify({
-        domain: 'https://secrets.example.com',
+        domain: 'https://secrets.hashpass.tech',
         projectId: 'proj-123',
         clientId: 'sm-client-id',
         clientSecret: 'sm-client-secret',
@@ -105,7 +165,7 @@ describe('getInfisicalSecret', () => {
     Object.assign(process.env, { NODE_ENV: 'production' });
     mockSend.mockResolvedValue({
       SecretString: JSON.stringify({
-        domain: 'https://secrets.example.com',
+        domain: 'https://secrets.hashpass.tech',
         projectId: 'proj-123',
         clientId: 'sm-client-id',
         clientSecret: 'sm-client-secret',
@@ -252,7 +312,7 @@ describe('getInfisicalSecret', () => {
   });
 
   it('returns undefined without throwing when the Infisical login call fails', async () => {
-    process.env.INFISICAL_DOMAIN = 'https://secrets.example.com';
+    process.env.INFISICAL_DOMAIN = 'https://secrets.hashpass.tech';
     process.env.INFISICAL_PROJECT_ID = 'proj-123';
     process.env.INFISICAL_CLIENT_ID = 'client-id';
     process.env.INFISICAL_CLIENT_SECRET = 'example-client-secret';
@@ -265,7 +325,7 @@ describe('getInfisicalSecret', () => {
   });
 
   it('briefly caches a failed Infisical login instead of retrying each secret lookup', async () => {
-    process.env.INFISICAL_DOMAIN = 'https://secrets.example.com';
+    process.env.INFISICAL_DOMAIN = 'https://secrets.hashpass.tech';
     process.env.INFISICAL_PROJECT_ID = 'proj-123';
     process.env.INFISICAL_CLIENT_ID = 'client-id';
     process.env.INFISICAL_CLIENT_SECRET = '<test-invalid-credential>';
@@ -279,7 +339,7 @@ describe('getInfisicalSecret', () => {
   });
 
   it('caches secrets for the process lifetime instead of refetching on every call', async () => {
-    process.env.INFISICAL_DOMAIN = 'https://secrets.example.com';
+    process.env.INFISICAL_DOMAIN = 'https://secrets.hashpass.tech';
     process.env.INFISICAL_PROJECT_ID = 'proj-123';
     process.env.INFISICAL_CLIENT_ID = 'client-id';
     process.env.INFISICAL_CLIENT_SECRET = 'example-client-secret';

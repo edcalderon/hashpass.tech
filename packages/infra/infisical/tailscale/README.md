@@ -1,29 +1,12 @@
 # Tailscale private administration path
 
-**Status (2026-12-23 UTC):** Tailscale 1.106.6 is installed and online on the
-replacement OVH VM. The operator-only policy is applied, and the VM is
-assigned `tag:infisical`. The additional CI grant in
-[`policy.hujson`](policy.hujson) is a proposed change and has not been
-applied. A controlled reboot completed, and pinned SSH over the tailnet
-returned after startup; the encrypted data mount, Docker and application
-services, Infisical loopback `/api/status`, and audit rules also recovered.
-The last live Tailscale inventory on 2026-12-22 reported key expiry enabled
-with about 179 days remaining. Recheck periodically and reauthenticate before
-expiry.
-The other node, `ed-System`, remains untagged and owned by the same user, so
-the `autogroup:self` grant preserves the operator's access to it when it is
-online. It was offline during the latest inventory, so access to that node was
-not live-tested. The host fingerprint was verified through the OVH serial
-console. The OVH security
-group still allows TCP/22 from all IPv4 for SPA recovery, but the active host
-nftables gate drops new public SSH unless fwknop opens the source for 120
-seconds. UDP/62201 is allowed at OVH. Tests confirmed public SSH blocks
-without SPA, opens after an authenticated packet, then blocks again after
-the grant expires. OpenSSH remains available over Tailscale; Tailscale SSH is
-not enabled. The reboot check verified Tailscale rejoin and service recovery.
-The rotated SPA client pair still needs a successful public-source SSH check.
-OVH serial-console recovery has not been exercised during this reboot
-rehearsal.
+**Status (2026-12-26 UTC):** The private management path and Tailscale GitHub
+OIDC network identity are configured. The separate Infisical OIDC machine
+identity for secret reads remains to be provisioned and verified. A tagged
+deployment has not yet verified runner connectivity or secret retrieval, so
+production deployment remains gated on a successful CI run. The private edge
+configuration was applied and service recovery was checked after a controlled
+reboot. Remaining backup and disaster-recovery work is tracked separately.
 
 Tailscale is a secondary private management path for the Infisical VM. It is
 not the backup destination. Operator-run database backups and an isolated data
@@ -32,47 +15,39 @@ full service recovery remain open.
 
 ## Identity and policy
 
-Use the Tailscale identity authenticated through the `edcalderon` GitHub
-account. Tailscale's GitHub integration authenticates the user to a tailnet;
-it does not grant access to the GitHub repository. If this account already
-uses a different identity provider for its tailnet, verify the active tailnet
-before onboarding. Tailscale does not support migrating a tailnet to or from
-GitHub as its identity provider.
+Use the approved operator identity for tailnet access. Tailscale authenticates
+a user to a tailnet; it does not grant access to the GitHub repository. If the
+operator account already uses another identity provider for its tailnet,
+verify the active tailnet before onboarding. Tailscale does not support
+migrating a tailnet to or from GitHub as its identity provider.
 
-The applied policy preserves all-port access among a user's own untagged
-devices and permits the operator group to reach `tag:infisical` on TCP/22.
-The repository file [`policy.hujson`](policy.hujson) also contains a proposed
-TCP/443 grant from the separate `tag:infisical-ci` to `tag:infisical`; that
-CI grant is not applied. The tailnet currently has three
-devices, all owned by the same account; no node advertises subnet routes or
-acts as an exit node. Keep the policy file as the source of truth for future
-changes. Grants are additive, so remove any broad rule explicitly when
-tightening access.
+The policy preserves all-port access among a user's own untagged devices,
+permits the operator group to reach the server tag on TCP/22, and permits only
+the CI tag to reach it on TCP/443. The repository file
+[`policy.hujson`](policy.hujson) is the source of truth. Grants are additive,
+so remove any broad rule explicitly when tightening access.
 
-The applied policy's tests permit operator TCP/22 and deny ports 80 and 443 to
-the tagged VM. The operator group owns `tag:infisical`. The policy is tailnet-wide;
-the `autogroup:self` grant allows each member to reach devices owned by that
-same user on all ports, including untagged nodes such as `ed-System`. This
-policy controls Tailscale traffic only; it does not change OVH security-group
-rules or grant Tailscale access to an OVH VM that is not enrolled in this
-tailnet. Review the self-access rule if the tailnet adds other users or
-shared devices. Keep the public SPA recovery path until a post-rotation SPA
-login and OVH serial-console recovery have both been verified; retain the
-fallback while the other production security gates are incomplete.
+The checked-in policy tests permit operator TCP/22 and deny ports 80 and 443
+to the tagged VM; the CI test permits TCP/443 and denies TCP/22 and TCP/80.
+The policy is tailnet-wide; its self-access grant allows each member to reach
+devices owned by that same user on all ports, including untagged nodes. Review
+that rule if the tailnet adds other users or shared devices. The policy
+controls Tailscale traffic only; it does not change OVH security-group rules
+or grant access to a VM that is not enrolled in the tailnet. Keep the public
+SPA recovery path until post-rotation access and the provider console recovery
+route have both been verified.
 
 For future server enrollments, use a dedicated tag owned only by tailnet
-admins. Permit administrative client devices to reach that tag on TCP/22
-only. Keep Infisical bound to `127.0.0.1:8080`; access its UI through an SSH
-local forward over Tailscale. Do not expose PostgreSQL, Redis, or Infisical
-directly to the tailnet. Review the full policy and its tests in the Tailscale
-admin console before connecting another host.
+admins. Permit administrative client devices to reach that tag on TCP/22 only.
+Keep Infisical bound to `127.0.0.1:8080`; access its UI through an SSH local
+forward over Tailscale. Do not expose PostgreSQL, Redis, or Infisical directly
+to the tailnet. Review the full policy and its tests in the Tailscale admin
+console before connecting another host.
 
-The repository does not store Tailscale auth keys or node keys. The VM uses
-`tag:infisical`; the live node reported key expiry enabled with about 179 days
-remaining on 2026-12-22. Set an owner reminder and renew/re-enroll it before
-expiry; do not create a reusable pre-authentication key for this one-host
-setup. The controlled reboot on 2026-12-23 verified that the VM rejoins and
-its services recover. See [Tailscale key expiry
+The repository does not store Tailscale auth keys or node keys. Keep key expiry
+enabled and renew or re-enroll before expiry; do not create a reusable
+pre-authentication key for this one-host setup. A controlled reboot verified
+that the VM rejoins and its services recover. See [Tailscale key expiry
 guidance](https://tailscale.com/docs/features/access-control/key-expiry).
 
 ## Install and enroll
@@ -86,19 +61,18 @@ ansible-playbook -i "$INFISICAL_ANSIBLE_INVENTORY" \
 
 The playbook installs Tailscale from its signed Debian Bookworm stable APT
 repository and starts `tailscaled`. It deliberately does not enroll the node
-or change the OVH security group, UFW policy, SSH configuration, or Infisical
+or change the OVH security group, host firewall policy, SSH configuration, or Infisical
 bind address.
 
 Connect to the VM through the already verified SSH path and run:
 
 ```bash
-sudo tailscale up --hostname=hashpass-infisical --accept-dns=false
+sudo tailscale up --hostname="$INFISICAL_TAILNET_HOST" --accept-dns=false
 ```
 
 The interactive URL is generated through the pinned SSH session and saved in
-the owner-only ignored local output. Sign in with the `edcalderon` GitHub
-account, select the intended tailnet, confirm the device identity, and apply
-`tag:infisical` in the admin console. Do not paste the sign-in URL, node key,
+the owner-only ignored local output. Sign in with the approved operator identity, select the intended tailnet,
+confirm the device identity, and apply the server tag in the admin console. Do not paste the sign-in URL, node key,
 or auth key into GitHub, this repository, or chat.
 
 ## Verify before relying on it
@@ -254,23 +228,33 @@ If the owner later chooses a Tailscale-only path, remove TCP/22 and UDP/62201
 together in a reviewed infrastructure change and remove SPA from the recovery
 documentation.
 
-## GitHub Actions private HTTPS route (proposed)
+## GitHub Actions private HTTPS route
 
-GitHub-hosted Actions cannot currently reach Infisical. The checked-in policy
-contains a proposed grant from `tag:infisical-ci` to `tag:infisical` on TCP/443
-only, but the live tailnet policy remains operator SSH-only. Do not apply the
-draft until the owner creates a Tailscale workload identity and confirms the
-GitHub repository, workflow, environment, and tag restrictions in the admin
-console. Configure the identity for federated GitHub OIDC and ephemeral
-`auth_keys` scoped to `tag:infisical-ci`; set the GitHub workflow to request
-`id-token: write` and use `tailscale/github-action@v4`. Then permit the CI tag
-to reach only TCP/443, add the Tailnet source to the Caddy allowlist without
-changing the OVH public `/32`, and map `secrets.hashpass.tech` to the VM's
-Tailnet IP in the workflow so TLS hostname validation remains intact. Finally,
-create a separate Infisical machine identity limited to the development
-project/path and exact workflow OIDC claims. Network access and secret
-authorization are independent controls. See the [Tailscale GitHub Action and
-federated OIDC guide](https://tailscale.com/docs/integrations/github/github-action?tab=federated+oidc+identity)
+The tailnet policy permits the OIDC-authenticated CI node to reach the
+server tag on TCP/443 only. The federated credential is scoped to this
+repository's protected deployment environment and may create auth keys only
+for the CI tag. The deploy workflow verifies the Infisical HTTPS endpoint
+with its configured hostname and certificate while routing to the server's Tailnet IP.
+
+Apply only the Caddy source-matcher change from the operator workstation:
+
+```bash
+packages/infra/infisical/scripts/apply-tailnet-edge.sh
+```
+
+Set `INFISICAL_TAILNET_HOST` in the local shell to the private management
+hostname, then run the script. The script creates a temporary mode-0600
+inventory, reuses the pinned SSH key and host-key configuration, and removes
+the inventory on exit. It does not need local Infisical or backup environment
+files and does not print remote runtime values.
+
+The playbook requires the existing Tailscale interface and running Caddy edge,
+installs the Caddy source matcher, and restarts Caddy if its file changed.
+The remote Caddyfile validated and the edge container restarted. Public
+TCP/443 remains restricted at the provider boundary, while Tailscale's policy
+limits the CI tag to TCP/443 on the private interface. Network access and Infisical secret authorization remain
+independent controls. See the [Tailscale GitHub Action and federated
+OIDC guide](https://tailscale.com/docs/integrations/github/github-action?tab=federated+oidc+identity)
 and [workload identity federation reference](https://tailscale.com/docs/features/workload-identity-federation).
 
 Tailscale SSH is a possible later enhancement. It needs explicit network and

@@ -1,7 +1,6 @@
 {
   "$schema": "https://www.getbifrost.ai/schema",
   "encryption_key": "env.BIFROST_ENCRYPTION_KEY",
-  "setup_token": "env.BIFROST_SETUP_TOKEN",
   "client": {
     "enforce_auth_on_inference": true,
     "enable_logging": true,
@@ -14,7 +13,8 @@
     "auth_config": {
       "admin_username": "env.BIFROST_ADMIN_USERNAME",
       "admin_password": "env.BIFROST_ADMIN_PASSWORD",
-      "is_enabled": true
+      "is_enabled": true,
+      "disable_auth_on_inference": false
     }
   },
   "config_store": {

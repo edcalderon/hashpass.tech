@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+readonly operator_user="inference-runner"
+readonly unit="hashpass-inference-runner-tailscale-operator-reset"
+readonly tailscale_bin="/usr/bin/tailscale"
+readonly systemctl_bin="/usr/bin/systemctl"
+readonly systemd_run_bin="/usr/bin/systemd-run"
+
+case "${1:-}" in
+  enable)
+    "$systemctl_bin" stop "${unit}.timer" >/dev/null 2>&1 || true
+    "$systemctl_bin" reset-failed "${unit}.timer" "${unit}.service" >/dev/null 2>&1 || true
+    "$tailscale_bin" set "--operator=${operator_user}"
+    if ! "$systemd_run_bin" --quiet --collect --unit="$unit" --on-active=15m \
+      /usr/local/sbin/hashpass-inference-runner-tailscale-operator disable; then
+      "$tailscale_bin" set --operator=
+      exit 1
+    fi
+    ;;
+  disable)
+    "$systemctl_bin" stop "${unit}.timer" >/dev/null 2>&1 || true
+    "$tailscale_bin" set --operator=
+    ;;
+  *)
+    printf 'Usage: %s enable|disable\n' "$0" >&2
+    exit 2
+    ;;
+esac

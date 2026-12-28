@@ -16,6 +16,23 @@ variable "inference_zone_name" {
   default     = "hash.technology"
 }
 
+variable "inference_console_ipv4_address" {
+  description = "Optional OVH public IPv4 address serving the internal inference console at the hash.technology apex"
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition = var.inference_console_ipv4_address == null || (
+      can(regex("^([0-9]{1,3}\\.){3}[0-9]{1,3}$", var.inference_console_ipv4_address)) &&
+      try(alltrue([
+        for octet in split(".", var.inference_console_ipv4_address) : tonumber(octet) <= 255
+      ]), false)
+    )
+    error_message = "inference_console_ipv4_address must be a valid IPv4 address or null."
+  }
+}
+
 variable "dev_zone_name" {
   description = "Deprecated. dev.hashpass.tech is now hosted in the parent hashpass.tech zone and no separate target hosted zone is created."
   type        = string

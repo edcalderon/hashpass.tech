@@ -12,6 +12,7 @@ export type SessionResponse =
   | { authenticated: true; user: ConsoleUser; csrfToken: string };
 
 export type StartSignInResponse = {
+  challengeId: string;
   qrUrl: string;
   expiresAt: string;
   relyingParty: { displayName: string; origin: string };
