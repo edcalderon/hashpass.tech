@@ -67,6 +67,41 @@ server {
         proxy_pass {{ inference_dashboard_origin }};
     }
 
+    location = /bifrost {
+        return 308 /bifrost/;
+    }
+
+    location = /_internal_bifrost_admin_auth {
+        internal;
+        proxy_pass {{ inference_dashboard_origin }}/api/admin/bifrost-access;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    location ^~ /bifrost/ {
+        auth_request /_internal_bifrost_admin_auth;
+        limit_req zone=inference_console_bifrost burst=60 nodelay;
+        proxy_pass http://172.29.254.2:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $http_connection;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+    }
+
     location /api/ {
         limit_req zone=inference_console_api burst=30 nodelay;
         proxy_pass {{ inference_dashboard_origin }};

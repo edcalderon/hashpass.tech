@@ -172,9 +172,11 @@ certificate verifies over the tailnet. The public v0.1.21 release passed the
 landing, footer, anti-framing, health-version, and QR-start checks. Keep the existing
 `127.0.0.1:13001` binding for local diagnostics. Funnel remains disabled. The
 public dashboard is a separate Nginx edge terminating HTTPS on host ports
-80/443 and forwarding to the loopback app; it does not forward traffic to
-Infisical or Bifrost. Nginx applies API and QR-start rate limits and redirects
-the `www` host to the apex.
+80/443 and forwarding the console to the loopback app. The edge also routes
+`/bifrost/` to the private Bifrost gateway after an internal auth subrequest
+validates the console's global-admin session. Bifrost's native dashboard
+authentication remains enabled, and no Bifrost host port is published. Nginx
+applies API and QR-start rate limits and redirects the `www` host to the apex.
 
 The CI identity cannot provide this stable route. The deployment helper gives
 it a unique `hashpass-inference-ci-<run>-<attempt>` hostname, requests an
@@ -279,8 +281,9 @@ private deployment.
 ### Recommendation
 
 Keep Tailscale as the active CI-to-Infisical route until vRack is provisioned
-and validated. The browser dashboard uses its separate Nginx HTTPS edge. Do
-not switch CI to vRack just by changing a GitHub variable: the workflow and
+and validated. The browser dashboard uses its separate Nginx HTTPS edge;
+`/bifrost/` is protected by the console session guard and Bifrost's own sign-in.
+Do not switch CI to vRack just by changing a GitHub variable: the workflow and
 Ansible host route must change together, and the network must already carry
 the private traffic. The workflow rejects public or mismatched addresses and
 never falls back to public DNS.

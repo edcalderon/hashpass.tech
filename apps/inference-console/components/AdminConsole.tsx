@@ -398,10 +398,9 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
               Add a provider API key through the private Bifrost management API. The credential is submitted once, forwarded server-to-server, and never stored or returned by HASHPASS. Consumer subscription tokens are not supported.
             </Text>
             <View style={{ padding: uiTokens.space.md, backgroundColor: palette.raised, borderColor: palette.border, borderWidth: 1, borderRadius: uiTokens.radius.media, gap: uiTokens.space.xs }}>
-              <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>Private Bifrost dashboard</Text>
-              <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Open a trusted SSH tunnel to the Bifrost gateway's internal Docker address, then browse to http://127.0.0.1:18080. Keep Bifrost off host-published and public ingress.</Text>
-              <Text selectable style={{ color: palette.text, fontSize: uiTokens.type.caption, fontFamily: 'monospace' }}>ssh -L 18080:172.29.254.2:8080 &lt;operator&gt;@&lt;ovh-host&gt;</Text>
-              <ActionButton label="Open Bifrost dashboard" variant="secondary" onPress={() => window.open('http://127.0.0.1:18080', '_blank', 'noopener,noreferrer')} />
+              <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>Bifrost dashboard</Text>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Open the dashboard on hash.technology. Your HASHPASS workspace session and Bifrost sign-in are both required.</Text>
+              <ActionButton label="Open Bifrost dashboard" variant="secondary" onPress={() => window.open('/bifrost/', '_blank', 'noopener,noreferrer')} />
             </View>
             {snapshot.gateway.status !== 'ok' ? <EmptyState title="Bifrost is not reachable" body="Check the private Bifrost service and its server-only management credentials." /> : null}
             {snapshot.gateway.providers.map((provider) => (

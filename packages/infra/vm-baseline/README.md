@@ -85,9 +85,13 @@ The public dashboard overlay is
 `ansible/inference-dashboard-public.yml`. It requires the explicit
 `inference_dashboard_public_access_authorized=true` variable, the encrypted
 runtime mount, a public Route 53 A record, and the OVH adapter's
-`public_tcp_ports = [80, 443]`. Nginx proxies to the app's loopback port,
-stores certificate private keys on the encrypted volume, renews them with a
-systemd timer, and rate-limits QR sign-in requests. The overlay adds only TCP
+`public_tcp_ports = [80, 443]`. Nginx proxies the console to its loopback
+port and serves Bifrost at same-origin `/bifrost/` behind an internal auth
+subrequest to the console's database-backed global-admin session guard;
+Bifrost's own dashboard sign-in remains required. Bifrost stays on its
+private Docker network with no host-published port. Nginx stores certificate
+private keys on the encrypted volume, renews them with a systemd timer, and
+rate-limits QR sign-in requests. The overlay adds only TCP
 80/443 to the existing root-owned `hashpass-host-firewall` helper before its
 drop rule, then reloads that policy; it preserves the existing SSH restriction.
 It does not publish Bifrost or another app port.

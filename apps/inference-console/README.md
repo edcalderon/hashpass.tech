@@ -73,12 +73,15 @@ The console env file follows `.env.example`: `INFERENCE_CONSOLE_ORIGIN`,
 the console runtime file, so the console does not receive Bifrost's encryption
 key. Bifrost starts with dashboard and management API authentication enabled
 from its config; no setup-token or first-login bootstrap step is needed. The
-The Bifrost gateway has no host-published port. For direct operator access,
-forward workstation port `18080` to the gateway's fixed address on its internal
-Docker network: `ssh -L 18080:172.29.254.2:8080 <operator>@<ovh-host>`, then open
-`http://127.0.0.1:18080`. The compose service joins the Bifrost private network
-and its egress network so it can call the configured HASHPASS auth services
-while keeping Bifrost administration private.
+The Bifrost gateway has no host-published port. The public console edge serves
+its native dashboard at `https://hash.technology/bifrost/` after the edge
+validates the same database-backed global-admin session used by the console.
+Bifrost's own dashboard sign-in remains enabled as a second access check. The
+edge proxies to the gateway's fixed address on its internal Docker network;
+only the Nginx edge can reach that route. The compose service joins the
+Bifrost private network and its egress network so it can call the configured
+HASHPASS auth services while keeping Bifrost administration off a host-bound
+port.
 
 Create an OIDC-only Infisical machine identity for CI, separate from local
 development identities. Give it read-only access to the dedicated runtime
@@ -125,9 +128,12 @@ The app container remains bound to loopback. Browser access uses the public
 Nginx edge at `https://hash.technology/`; `www.hash.technology` redirects to
 the apex. The edge accepts only HTTP for ACME challenges and redirects, and
 HTTPS for the dashboard. It applies per-IP limits to `/api/` and a stricter
-limit to QR sign-in starts, then proxies to `127.0.0.1:13001`. Bifrost stays on
-its private Docker network. Tailscale Funnel remains disabled; Tailscale OIDC
-is still used for CI-to-Infisical access.
+limit to QR sign-in starts, then proxies the console to `127.0.0.1:13001`.
+`/bifrost/` is gated by an internal Nginx auth subrequest to the console's
+global-admin session guard, then proxied to the gateway's private Docker IP;
+Bifrost's native sign-in is still required. The Bifrost container has no
+host-published port. Tailscale Funnel remains disabled; Tailscale OIDC is
+still used for CI-to-Infisical access.
 
 Set `INFERENCE_CONSOLE_ORIGIN` in Infisical and
 `HASHPASS_INFERENCE_AUTH_ORIGINS` in the Links API runtime to the exact
@@ -152,9 +158,11 @@ Nginx → `127.0.0.1:13001` → the console. The private Tailscale Serve route
 remains separately available to authorized operators through its loopback
 relay and is not the public relying-party origin. The Serve node never joins
 the Bifrost network, and the console's host binding remains loopback-only. The
-Bifrost dashboard uses a separate internal Docker
-network and the operator SSH tunnel above; neither the dashboard nor Bifrost
-has a host-published port. Install the
+Bifrost dashboard is served at same-origin `/bifrost/` only after an internal
+Nginx auth subrequest validates the console's global-admin session; Bifrost's
+own dashboard authentication remains enabled. The edge forwards to the
+gateway's private Docker address, and neither the dashboard nor Bifrost has a
+host-published port. Install the
 operator-only sidecar manifest with
 `ops/self-hosted/inference-relay/install-private-serve-manifest.sh`; it does
 not start a container or enroll a node. The installed `bootstrap.sh` helper

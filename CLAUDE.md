@@ -202,9 +202,14 @@ Let's Encrypt TLS, encrypted-volume certificate storage, and trusted per-IP
 limits on API and QR sign-in requests. Route 53 and the OVH security group are
 managed separately from the app image. The tag workflow must pass a public
 landing check and an exact `/api/health` version check before deployment is
-reported successful. The runner must be isolated to this repository and must
-not run pull-request jobs from untrusted branches. Bifrost remains private and
-is a separate pinned service.
+reported successful. It also verifies `/bifrost/` rejects requests without
+the console global-admin session. The Bifrost container remains a separately
+pinned service with no host-published port; the Nginx edge serves its UI at
+`https://hash.technology/bifrost/` only after an internal auth subrequest
+validates the same database-backed global-admin session as the console.
+Bifrost's native dashboard sign-in remains enabled. The runner must be
+isolated to this repository and must not run pull-request jobs from untrusted
+branches.
 
 ### Mobile Android Release Workflow
 

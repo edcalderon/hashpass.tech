@@ -418,7 +418,8 @@ jobs:
           headers_file="$(mktemp)"
           health_file="$(mktemp)"
           qr_file="$(mktemp)"
-          trap 'rm -f "$landing_file" "$headers_file" "$health_file" "$qr_file"' EXIT
+          bifrost_file="$(mktemp)"
+          trap 'rm -f "$landing_file" "$headers_file" "$health_file" "$qr_file" "$bifrost_file"' EXIT
           curl --fail --silent --show-error --max-time 20 \
             --dump-header "$headers_file" https://hash.technology/ --output "$landing_file"
           python3 - "$landing_file" "$EXPECTED_VERSION" <<'PY'
@@ -478,6 +479,11 @@ jobs:
           if data.get("status") != "ok" or data.get("service") != "inference-console" or data.get("version") != sys.argv[2]:
               raise SystemExit("The public inference dashboard is reachable but is not serving the tagged version.")
           PY
+          bifrost_status="$(curl --silent --show-error --max-time 15 --output "$bifrost_file" --write-out '%{http_code}' https://hash.technology/bifrost/)"
+          if [[ "$bifrost_status" != 401 ]]; then
+            echo "The public Bifrost dashboard must deny requests without the console global-admin session (HTTP 401)." >&2
+            exit 1
+          fi
           curl --fail --silent --show-error --max-time 20 \
             --request POST \
             --header 'Origin: https://hash.technology' \
@@ -494,4 +500,4 @@ jobs:
           if data.get("status") != "pending" or not data.get("qrUrl") or relying_party.get("origin") != "https://hash.technology":
               raise SystemExit("The public QR sign-in endpoint did not start a flow for the configured dashboard origin.")
           PY
-          echo "Public landing, footer and health versions, anti-framing headers, and QR sign-in start verified."
+          echo "Public landing, footer and health versions, anti-framing headers, QR sign-in start, and unauthenticated Bifrost denial verified."

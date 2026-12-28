@@ -130,6 +130,9 @@ jobs:
           docker exec "$gateway_id" wget -q -O /dev/null \
             http://127.0.0.1:8080/api/version
 
+          docker exec "$gateway_id" wget -q -O /dev/null \
+            http://bifrost-origin:8080/bifrost/health
+
           anonymous_status="$(docker exec "$gateway_id" wget -S -O /dev/null \
             http://127.0.0.1:8080/api/providers 2>&1 || true)"
           if ! grep -Eq 'HTTP/[0-9.]+ 401' <<< "$anonymous_status"; then
