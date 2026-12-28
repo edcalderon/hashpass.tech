@@ -66,6 +66,11 @@ does not change provider-subscription restrictions or permit customer use.
   controls are the deployed public rate boundary. A live threshold/429 check
   has not been recorded; avoid load testing the public sign-in route while
   operators are using it.
+- The private relay Nginx config sets an aggregate eight-connection cap, an
+  HTTP 429 overload response with `Retry-After: 1`, and a health-check
+  exemption. An inference-console CI regression test pins those directives;
+  that config check does not establish the live relay's behavior under
+  concurrent requests.
 - The global layout renders the runtime package version in a shared footer on
   both sign-in and workspace pages. The deployment workflow checks parsed
   footer text against the exact tagged version and pins checkout and Docker
