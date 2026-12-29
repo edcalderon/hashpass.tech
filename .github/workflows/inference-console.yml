@@ -322,6 +322,9 @@ jobs:
               continue
             fi
             docker inspect --format '{{.Name}} state={{.State.Status}} exit={{.State.ExitCode}} restarts={{.RestartCount}} host_bindings={{json .HostConfig.PortBindings}} network_ports={{json .NetworkSettings.Ports}}' "$container_id"
+            if [[ "$service" == "subscription-test-tunnel" ]]; then
+              docker logs --tail=40 "$container_id" 2>&1 || true
+            fi
           done
           if docker exec hashpass-inference-relay-smoke-gateway-1 nginx -t >/dev/null 2>&1; then
             echo "nginx_config=valid"
