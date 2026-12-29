@@ -28,8 +28,17 @@ export function isInferenceModelAlias(value: unknown): value is string {
 }
 
 export function providerQualifiedModel(providerCode: string, providerModelId: string): string {
-  const prefix = `${providerCode}/`;
-  return providerModelId.startsWith(prefix) ? providerModelId : `${prefix}${providerModelId}`;
+  const prefix = `${providerCode.toLowerCase()}/`;
+  return providerModelId.toLowerCase().startsWith(prefix)
+    ? `${prefix}${providerModelId.slice(prefix.length)}`
+    : `${prefix}${providerModelId}`;
+}
+
+export function providerScopedModel(providerCode: string, providerModelId: string): string {
+  const prefix = `${providerCode.toLowerCase()}/`;
+  return providerModelId.toLowerCase().startsWith(prefix)
+    ? providerModelId.slice(prefix.length)
+    : providerModelId;
 }
 
 export function parseChatCompletionInput(value: unknown): { body: Record<string, unknown>; alias: string } | null {

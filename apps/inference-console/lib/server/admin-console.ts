@@ -167,7 +167,10 @@ export async function loadAdminConsoleSnapshot(): Promise<AdminConsoleSnapshot> 
     status: bifrost.status.status === 'available' && bifrost.status.data?.healthy ? 'ok' as const : 'unavailable' as const,
     version: bifrost.version.data?.version ?? null,
     providersAvailable: bifrost.providers.status === 'available',
-    modelsAvailable: bifrost.models.status === 'available',
+    modelsAvailable: bifrost.status.status === 'available'
+      && bifrost.status.data?.healthy === true
+      && bifrost.providers.status === 'available'
+      && bifrost.models.status === 'available',
     virtualKeysAvailable: bifrost.virtualKeys.status === 'available',
     virtualKeyCount: bifrost.virtualKeys.data?.totalCount ?? 0,
     virtualKeysTruncated: bifrost.virtualKeys.data?.truncated ?? false,

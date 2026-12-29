@@ -10,6 +10,7 @@ import {
   parseChatCompletionInput,
   parseInferenceBearer,
   providerQualifiedModel,
+  providerScopedModel,
   readBoundedInferenceJson,
 } from '../lib/server/inference-api-utils.ts';
 
@@ -48,6 +49,10 @@ test('client model selection is restricted to stable aliases and maps to the con
   assert.equal(isInferenceModelAlias('OpenAI/gpt-4o'), false);
   assert.equal(providerQualifiedModel('openai', 'gpt-4o-mini'), 'openai/gpt-4o-mini');
   assert.equal(providerQualifiedModel('openai', 'openai/gpt-4o-mini'), 'openai/gpt-4o-mini');
+  assert.equal(providerQualifiedModel('openai', 'OpenAI/gpt-4o-mini'), 'openai/gpt-4o-mini');
+  assert.equal(providerScopedModel('openai', 'openai/gpt-6-luna'), 'gpt-6-luna');
+  assert.equal(providerScopedModel('openai', 'gpt-6-luna'), 'gpt-6-luna');
+  assert.equal(providerScopedModel('openrouter', 'meta-llama/Llama-3-8B'), 'meta-llama/Llama-3-8B');
 
   assert.deepEqual(parseChatCompletionInput({ model: 'hashpass-small', messages: [{ role: 'user', content: 'OK' }] }), {
     body: { model: 'hashpass-small', messages: [{ role: 'user', content: 'OK' }] },

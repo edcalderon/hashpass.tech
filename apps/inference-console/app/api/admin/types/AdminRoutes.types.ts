@@ -39,7 +39,9 @@ export type ProfileInput = {
   maxOutputTokens?: unknown;
 };
 
-export type GrantInput = { projectId?: unknown; profileId?: unknown };
+export type ModelProfileRemapInput = { profileId?: unknown; providerModelId?: unknown };
+
+export type GrantInput = { projectId?: unknown; profileId?: unknown; profileIds?: unknown };
 
 export type InternalKeyInput = {
   projectId?: unknown;

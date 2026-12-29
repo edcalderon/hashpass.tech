@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { inferenceDb } from '@/lib/server/database';
 import { readBoundedJson, requireAdminRequest } from '@/lib/server/admin-http';
+import { getBifrostAdminSnapshot } from '@/lib/server/bifrost-admin';
+import { isBifrostModelAvailable } from '@/lib/server/bifrost-model-availability';
 import type { GrantInput } from '../types/AdminRoutes.types';
 
 export const runtime = 'nodejs';
@@ -19,44 +21,86 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: 'A valid, bounded JSON object is required' }, { status: 400 });
   }
-  if (typeof input.projectId !== 'string' || !uuidPattern.test(input.projectId) || typeof input.profileId !== 'string' || !uuidPattern.test(input.profileId)) {
-    return NextResponse.json({ error: 'Internal scope and model profile are required' }, { status: 400 });
+  const profileIds = Array.isArray(input.profileIds)
+    ? input.profileIds
+    : typeof input.profileId === 'string' ? [input.profileId] : null;
+  if (
+    typeof input.projectId !== 'string' || !uuidPattern.test(input.projectId)
+    || !profileIds || profileIds.length === 0 || profileIds.length > 50
+    || profileIds.some((profileId) => typeof profileId !== 'string' || !uuidPattern.test(profileId))
+    || new Set(profileIds).size !== profileIds.length
+  ) {
+    return NextResponse.json({ error: 'Choose one or more valid model profiles for an active project' }, { status: 400 });
   }
 
-  const client = await inferenceDb().connect();
+  const db = inferenceDb();
+  const gateway = await getBifrostAdminSnapshot().catch(() => null);
+  if (!gateway || gateway.status.status !== 'available' || gateway.status.data?.healthy !== true || gateway.providers.status !== 'available' || gateway.models.status !== 'available') {
+    return NextResponse.json({ error: 'Bifrost model inventory is unavailable; refresh it before granting model access' }, { status: 503 });
+  }
+  const profiles = await db.query<{
+    profile_id: string;
+    public_alias: string;
+    provider_model_id: string;
+    provider_code: string;
+  }>(
+    `SELECT m.profile_id, m.public_alias, m.provider_model_id, c.provider_code
+     FROM inference_relay.model_profiles m
+     JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
+     WHERE m.profile_id = ANY($1::uuid[]) AND m.status = 'active'
+       AND c.status = 'active' AND c.terms_review_status = 'approved'`,
+    [profileIds],
+  );
+  if (profiles.rowCount !== profileIds.length) {
+    return NextResponse.json({ error: 'Every selected profile must be active and connected to an approved provider' }, { status: 400 });
+  }
+  const unavailable = profiles.rows.find((profile) =>
+    !isBifrostModelAvailable(gateway, profile.provider_code, profile.provider_model_id),
+  );
+  if (unavailable) {
+    return NextResponse.json({
+      error: `Profile ${unavailable.public_alias} maps to Bifrost model ${unavailable.provider_model_id}, which is unavailable. Repair the profile from the Models tab before granting it.`,
+    }, { status: 409 });
+  }
+
+  const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const accessCheck = await client.query(
-      `SELECT 1
+    const accessCheck = await client.query<{ profile_id: string }>(
+      `SELECT m.profile_id
        FROM inference_relay.projects p
-       JOIN inference_relay.model_profiles m ON m.profile_id = $2 AND m.status = 'active'
+       JOIN unnest($2::uuid[]) AS selected(profile_id) ON true
+       JOIN inference_relay.model_profiles m ON m.profile_id = selected.profile_id AND m.status = 'active'
        JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
        WHERE p.project_id = $1 AND p.status = 'active' AND c.status = 'active' AND c.terms_review_status = 'approved'
-       LIMIT 1`,
-      [input.projectId, input.profileId],
+       FOR UPDATE OF p, m`,
+      [input.projectId, profileIds],
     );
-    if (accessCheck.rowCount !== 1) {
+    if (accessCheck.rowCount !== profileIds.length) {
       await client.query('ROLLBACK');
-      return NextResponse.json({ error: 'Grant requires an active internal scope and an approved active model profile' }, { status: 400 });
+      return NextResponse.json({ error: 'Grant requires an active project and approved active model profiles' }, { status: 400 });
     }
     const result = await client.query(
       `INSERT INTO inference_relay.project_model_grants (project_id, profile_id, status, granted_by_user_id, granted_at, revoked_at)
-       SELECT $1, $2, 'active', u.user_id, now(), NULL
-       FROM inference_relay.users u WHERE u.hashpass_user_id = $3 AND u.status = 'active'
+       SELECT $1, selected.profile_id, 'active', u.user_id, now(), NULL
+       FROM unnest($2::uuid[]) AS selected(profile_id)
+       JOIN inference_relay.users u ON u.hashpass_user_id = $3 AND u.status = 'active'
        ON CONFLICT (project_id, profile_id) DO UPDATE
        SET status = 'active', granted_by_user_id = EXCLUDED.granted_by_user_id, granted_at = now(), revoked_at = NULL`,
-      [input.projectId, input.profileId, access.session.userId],
+      [input.projectId, profileIds, access.session.userId],
     );
-    if (result.rowCount !== 1) throw new Error('Active admin record was not found');
-    await client.query(
+    if (result.rowCount !== profileIds.length) throw new Error('Active admin record was not found');
+    const audit = await client.query(
       `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
        SELECT u.user_id, 'model_profile.granted', 'internal_scope', $1,
-              jsonb_build_object('profile_id', $2::text)
-       FROM inference_relay.users u WHERE u.hashpass_user_id = $3 AND u.status = 'active'`,
-      [input.projectId, input.profileId, access.session.userId],
+              jsonb_build_object('profile_id', selected.profile_id::text)
+       FROM unnest($2::uuid[]) AS selected(profile_id)
+       JOIN inference_relay.users u ON u.hashpass_user_id = $3 AND u.status = 'active'`,
+      [input.projectId, profileIds, access.session.userId],
     );
+    if (audit.rowCount !== profileIds.length) throw new Error('Model grants could not be audited');
     await client.query('COMMIT');
-    return NextResponse.json({ status: 'active' }, { status: 201 });
+    return NextResponse.json({ status: 'active', granted: profileIds.length }, { status: 201 });
   } catch {
     await client.query('ROLLBACK').catch(() => undefined);
     return NextResponse.json({ error: 'Model grant could not be saved' }, { status: 503 });

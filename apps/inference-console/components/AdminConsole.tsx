@@ -11,7 +11,9 @@ import type {
   BifrostProviderKeyOption,
   CreatedInternalVirtualKey,
   CreatedProjectAccountBootstrap,
+  GatewayModel,
   InternalProject,
+  ModelProfile,
   ProjectAccount,
   ProjectAccountPasswordMode,
   ProjectAccountStatusFilter,
@@ -52,6 +54,18 @@ function EmptyState({ title, body }: { title: string; body: string }) {
   );
 }
 
+function profileIsAvailable(profile: ModelProfile, models: GatewayModel[]): boolean {
+  const provider = profile.providerName.toLowerCase();
+  const providerPrefix = `${provider}/`;
+  const qualifiedModelId = profile.providerModelId.toLowerCase().startsWith(providerPrefix)
+    ? `${providerPrefix}${profile.providerModelId.slice(providerPrefix.length)}`
+    : `${providerPrefix}${profile.providerModelId}`;
+  return models.some((model) =>
+    (model.id === profile.providerModelId || model.id === qualifiedModelId)
+    && (!model.provider || model.provider.toLowerCase() === provider),
+  );
+}
+
 export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleProps) {
   const palette = uiPalette('light');
   const [snapshot, setSnapshot] = useState(initialSnapshot);
@@ -85,7 +99,9 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   const [profileContextLimit, setProfileContextLimit] = useState('');
   const [profileOutputLimit, setProfileOutputLimit] = useState('');
   const [grantProjectId, setGrantProjectId] = useState('');
-  const [grantProfileId, setGrantProfileId] = useState('');
+  const [grantProfileIds, setGrantProfileIds] = useState<string[]>([]);
+  const [repairProfileId, setRepairProfileId] = useState('');
+  const [repairModelId, setRepairModelId] = useState('');
   const [keyProjectId, setKeyProjectId] = useState('');
   const [keyName, setKeyName] = useState('');
   const [keyProfileIds, setKeyProfileIds] = useState<string[]>([]);
@@ -108,6 +124,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   const [recoveryEmailDraft, setRecoveryEmailDraft] = useState('');
   const [oneTimeProjectAccount, setOneTimeProjectAccount] = useState<CreatedProjectAccountBootstrap | null>(null);
   const [projectAccounts, setProjectAccounts] = useState<ProjectAccount[]>([]);
+  const repairProfile = snapshot.profiles.find((profile) => profile.id === repairProfileId);
 
   async function refresh() {
     setBusy(true);
@@ -561,19 +578,46 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
     }
   }
 
-  async function grantProfile() {
+  async function remapModelProfile() {
+    const profile = snapshot.profiles.find((item) => item.id === repairProfileId);
+    if (!profile || !repairModelId) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch('/api/admin/model-profiles', {
+        method: 'PATCH', cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
+        body: JSON.stringify({ profileId: profile.id, providerModelId: repairModelId }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Model profile could not be repaired');
+      setRepairProfileId('');
+      setRepairModelId('');
+      await refresh();
+      setMessage(`Profile ${profile.alias} now uses ${repairModelId}. Existing project grants remain in place.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Model profile could not be repaired');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function grantSelectedProfiles() {
+    if (!grantProjectId || grantProfileIds.length === 0) return;
     setBusy(true);
     setMessage(null);
     try {
       const response = await fetch('/api/admin/project-grants', {
         method: 'POST', cache: 'no-store',
         headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
-        body: JSON.stringify({ projectId: grantProjectId, profileId: grantProfileId }),
+        body: JSON.stringify({ projectId: grantProjectId, profileIds: grantProfileIds }),
       });
-      const result = await response.json() as { error?: string };
+      const result = await response.json() as { error?: string; granted?: number };
       if (!response.ok) throw new Error(result.error ?? 'Model access grant could not be saved');
+      const granted = result.granted ?? grantProfileIds.length;
+      setGrantProfileIds([]);
       await refresh();
-      setMessage('Model access granted to the selected project.');
+      setMessage(`${granted} model ${granted === 1 ? 'profile was' : 'profiles were'} granted to the selected project.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Model access grant could not be saved');
     } finally {
@@ -990,19 +1034,46 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
 
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Model profiles</Text>
-              {snapshot.profiles.length ? snapshot.profiles.map((profile) => (
+              {snapshot.profiles.length ? snapshot.profiles.map((profile) => {
+                const available = snapshot.gateway.modelsAvailable && profileIsAvailable(profile, snapshot.gateway.models);
+                return (
                 <View key={profile.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md, paddingVertical: uiTokens.space.md, borderBottomColor: palette.border, borderBottomWidth: 1 }}>
                   <KeyValue label="Alias" value={profile.alias} />
                   <KeyValue label="Bifrost model" value={`${profile.providerName}/${profile.providerModelId}`} />
                   <KeyValue label="Connection" value={profile.connectionName} />
-                  <Badge mode="light" tone={statusTone(profile.status)}>{profile.status.toUpperCase()}</Badge>
+                  <Badge mode="light" tone={available ? statusTone(profile.status) : 'neutral'}>{!snapshot.gateway.modelsAvailable ? 'INVENTORY UNAVAILABLE' : available ? profile.status.toUpperCase() : 'MODEL UNAVAILABLE'}</Badge>
+                  {snapshot.gateway.modelsAvailable && !available && profile.status === 'active' ? (
+                    <ActionButton label={repairProfileId === profile.id ? 'Selected' : 'Repair model'} variant="secondary" disabled={busy || !snapshot.gateway.modelsAvailable} onPress={() => { setRepairProfileId(profile.id); setRepairModelId(''); }} />
+                  ) : null}
                 </View>
-              )) : <EmptyState title="No model profiles" body="Profiles are created after a provider connection and its permitted models are reviewed." />}
+                );
+              }) : <EmptyState title="No model profiles" body="Profiles are created after a provider connection and its permitted models are reviewed." />}
             </Surface>
+            {repairProfile && snapshot.gateway.modelsAvailable ? (
+              <Surface mode="light" style={{ padding: uiTokens.space.md, gap: uiTokens.space.sm }}>
+                <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>Repair {repairProfile.alias}</Text>
+                <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20 }}>
+                  This profile points to {repairProfile.providerModelId}, which Bifrost no longer lists. Choose a live {repairProfile.providerName} model. Its public alias and project grants will stay the same.
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                  {snapshot.gateway.models.filter((model) => !model.provider || model.provider.toLowerCase() === repairProfile.providerName.toLowerCase()).slice(0, 50).map((model) => (
+                    <FilterChip key={`${model.provider ?? 'provider'}:${model.id}`} mode="light" label={model.displayName ? `${model.displayName} · ${model.id}` : model.id} selected={repairModelId === model.id} onPress={() => setRepairModelId(model.id)} />
+                  ))}
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                  <ActionButton label="Update model mapping" loading={busy} disabled={!repairModelId} onPress={remapModelProfile} />
+                  <ActionButton label="Cancel" variant="secondary" disabled={busy} onPress={() => { setRepairProfileId(''); setRepairModelId(''); }} />
+                </View>
+              </Surface>
+            ) : null}
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Models visible in Bifrost</Text>
               {snapshot.gateway.modelsAvailable ? snapshot.gateway.models.slice(0, 100).map((model) => (
-                <FilterChip key={`${model.provider ?? 'provider'}:${model.id}`} mode="light" label={`${model.provider ?? 'provider'} · ${model.id}`} selected={profileModelId === model.id} onPress={() => {
+                <FilterChip key={`${model.provider ?? 'provider'}:${model.id}`} mode="light" label={`${model.provider ?? 'provider'} · ${model.id}`} selected={repairProfile ? repairModelId === model.id : profileModelId === model.id} onPress={() => {
+                  if (repairProfile) {
+                    if (!model.provider || model.provider.toLowerCase() === repairProfile.providerName.toLowerCase()) setRepairModelId(model.id);
+                    return;
+                  }
                   setProfileModelId(model.id);
                   const match = snapshot.connections.find((connection) => connection.providerCode.toLowerCase() === (model.provider ?? '').toLowerCase());
                   if (match) setProfileConnectionId(match.id);
@@ -1031,12 +1102,22 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                 {snapshot.grants.filter((grant) => grant.projectId === keyProjectId && grant.status === 'active').map((grant) => {
                   const profile = snapshot.profiles.find((item) => item.id === grant.profileId && item.status === 'active');
                   if (!profile) return null;
+                  if (!snapshot.gateway.modelsAvailable) {
+                    return <Text key={profile.id} style={{ color: palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20 }}>Bifrost model inventory is unavailable. Refresh before creating a key.</Text>;
+                  }
+                  if (!profileIsAvailable(profile, snapshot.gateway.models)) {
+                    return (
+                      <Text key={profile.id} style={{ color: palette.danger, fontSize: uiTokens.type.caption, lineHeight: 20 }}>
+                        {profile.alias} is unavailable in Bifrost. A global admin can repair its model mapping in Models before it can be used in a key.
+                      </Text>
+                    );
+                  }
                   const selected = keyProfileIds.includes(profile.id);
                   return <FilterChip key={profile.id} mode="light" label={`${profile.alias} · ${profile.providerName}`} selected={selected} onPress={() => setKeyProfileIds((current) => selected ? current.filter((id) => id !== profile.id) : [...current, profile.id])} />;
                 })}
               </View>
               {!keyProjectId ? <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Choose a project scope to see its active model grants.</Text> : null}
-              {keyProjectId && !snapshot.grants.some((grant) => grant.projectId === keyProjectId && grant.status === 'active') ? <EmptyState title="No active model grants" body="Grant at least one active profile to this project before creating its API key." /> : null}
+              {keyProjectId && !snapshot.grants.some((grant) => grant.projectId === keyProjectId && grant.status === 'active' && snapshot.profiles.some((profile) => profile.id === grant.profileId && profile.status === 'active' && profileIsAvailable(profile, snapshot.gateway.models))) ? <EmptyState title="No available model grants" body="Grant a live model profile to this project before creating its API key." /> : null}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.md }}>
                 <View style={{ minWidth: 220, flexGrow: 1 }}><FormField mode="light" label="Requests per minute" value={keyRequestsPerMinute} onChangeText={setKeyRequestsPerMinute} keyboardType="number-pad" maxLength={6} /></View>
                 <View style={{ minWidth: 220, flexGrow: 1 }}><FormField mode="light" label="Tokens per minute" value={keyTokensPerMinute} onChangeText={setKeyTokensPerMinute} keyboardType="number-pad" maxLength={9} /></View>
@@ -1159,16 +1240,19 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
               <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Project</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
                 {snapshot.projects.filter((project) => project.status === 'active').map((project) => (
-                  <FilterChip key={project.id} mode="light" label={project.displayName} selected={grantProjectId === project.id} onPress={() => setGrantProjectId(project.id)} />
+                  <FilterChip key={project.id} mode="light" label={project.displayName} selected={grantProjectId === project.id} onPress={() => { setGrantProjectId(project.id); setGrantProfileIds([]); }} />
                 ))}
               </View>
-              <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Active model profile</Text>
+              <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Available model profiles</Text>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Select one or more live profiles to grant together.</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
-                {snapshot.profiles.filter((profile) => profile.status === 'active').map((profile) => (
-                  <FilterChip key={profile.id} mode="light" label={profile.alias} selected={grantProfileId === profile.id} onPress={() => setGrantProfileId(profile.id)} />
+                {snapshot.profiles.filter((profile) => profile.status === 'active' && profileIsAvailable(profile, snapshot.gateway.models)).map((profile) => (
+                  <FilterChip key={profile.id} mode="light" label={`${profile.alias}${snapshot.grants.some((grant) => grant.projectId === grantProjectId && grant.profileId === profile.id && grant.status === 'active') ? ' · granted' : ''}`} selected={grantProfileIds.includes(profile.id)} onPress={() => setGrantProfileIds((current) => current.includes(profile.id) ? current.filter((id) => id !== profile.id) : [...current, profile.id])} />
                 ))}
               </View>
-              <ActionButton label="Grant model to project" loading={busy} disabled={!grantProjectId || !grantProfileId} onPress={grantProfile} />
+              {!snapshot.gateway.modelsAvailable ? <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Bifrost model inventory is unavailable. Refresh before granting access.</Text> : null}
+              {snapshot.gateway.modelsAvailable && !snapshot.profiles.some((profile) => profile.status === 'active' && profileIsAvailable(profile, snapshot.gateway.models)) ? <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>No active profiles match the current Bifrost model inventory. Add or repair a profile in Models first.</Text> : null}
+              <ActionButton label={grantProfileIds.length ? `Grant ${grantProfileIds.length} model ${grantProfileIds.length === 1 ? 'profile' : 'profiles'}` : 'Grant selected models'} loading={busy} disabled={!grantProjectId || grantProfileIds.length === 0 || !snapshot.gateway.modelsAvailable} onPress={grantSelectedProfiles} />
               {snapshot.grants.length ? snapshot.grants.map((grant) => (
                 <View key={`${grant.projectId}:${grant.profileId}`} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md, paddingVertical: uiTokens.space.sm, borderBottomColor: palette.border, borderBottomWidth: 1 }}>
                   <KeyValue label="Scope" value={grant.projectSlug} />

@@ -27,6 +27,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <span style={{ color: palette.text, fontSize: uiTokens.type.caption, fontWeight: '700', letterSpacing: 1 }}>
               HASHPASS · INFERENCE CONSOLE
             </span>
+            <a
+              href="https://hashpass.club/documentation/developers/inference-api"
+              aria-label="Inference API and MCP documentation"
+              style={{ color: palette.accent, fontSize: uiTokens.type.caption, fontWeight: '600', textDecorationLine: 'underline' }}
+            >
+              Inference documentation
+            </a>
             <span style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>
               v{version}
             </span>

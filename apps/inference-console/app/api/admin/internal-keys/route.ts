@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import type { PoolClient } from 'pg';
-import { inferenceApiKeyFingerprint, parseInferenceBearer } from '@/lib/server/inference-api-utils';
+import { inferenceApiKeyFingerprint, parseInferenceBearer, providerScopedModel } from '@/lib/server/inference-api-utils';
 import { partnerAccountProvisioningEnabled, sessionEncryptionKey } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
 import { readBoundedJson } from '@/lib/server/admin-http';
 import { requireProjectKeyRequest } from '@/lib/server/project-key-http';
+import { isBifrostModelAvailable } from '@/lib/server/bifrost-model-availability';
 import {
   bifrostAdminFailureCode,
   createBifrostVirtualKey,
@@ -155,15 +156,13 @@ export async function POST(request: Request) {
 
   const providerConfigsByProvider = new Map<string, { allowedModels: Set<string>; keyIds: Set<string> }>();
   for (const row of selected.rows) {
-    const liveProvider = (gateway.providers.data ?? []).find((provider) => provider.id === row.provider_code && provider.enabled !== false);
-    const liveModel = (gateway.models.data ?? []).some((model) =>
-      model.id === row.provider_model_id && (!model.provider || model.provider.toLowerCase() === row.provider_code.toLowerCase()),
-    );
-    if (!liveProvider || !liveModel) {
-      return NextResponse.json({ error: `Bifrost no longer lists the selected provider model ${row.public_alias}` }, { status: 400 });
+    if (!isBifrostModelAvailable(gateway, row.provider_code, row.provider_model_id)) {
+      return NextResponse.json({
+        error: `Model profile ${row.public_alias} points to ${row.provider_model_id}, which Bifrost no longer lists for ${row.provider_code}. A global admin must remap the profile to a live Bifrost model before creating this key.`,
+      }, { status: 409 });
     }
     const current = providerConfigsByProvider.get(row.provider_code) ?? { allowedModels: new Set<string>(), keyIds: new Set<string>() };
-    current.allowedModels.add(row.provider_model_id);
+    current.allowedModels.add(providerScopedModel(row.provider_code, row.provider_model_id));
     current.keyIds.add(row.bifrost_provider_key_id);
     providerConfigsByProvider.set(row.provider_code, current);
   }
@@ -217,21 +216,34 @@ export async function POST(request: Request) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const currentGrants = await client.query(
-      `SELECT g.profile_id
+    const currentGrants = await client.query<{
+      profile_id: string;
+      provider_code: string;
+      provider_model_id: string;
+      bifrost_provider_key_id: string;
+    }>(
+      `SELECT g.profile_id, c.provider_code, m.provider_model_id, c.bifrost_provider_key_id
        FROM inference_relay.projects p
        JOIN inference_relay.project_model_grants g ON g.project_id = p.project_id AND g.status = 'active'
        JOIN inference_relay.model_profiles m ON m.profile_id = g.profile_id AND m.status = 'active'
        JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
          AND c.status = 'active' AND c.terms_review_status = 'approved'
        WHERE p.project_id = $1 AND p.status = 'active' AND g.profile_id = ANY($2::uuid[])
-       FOR UPDATE OF p, g`,
+       FOR UPDATE OF p, g, m`,
       [projectId, profileIds],
     );
-    if (currentGrants.rowCount !== profileIds.length) {
+    const expectedByProfile = new Map(selected.rows.map((row) => [row.profile_id, row]));
+    const mappingChanged = currentGrants.rows.some((row) => {
+      const expected = expectedByProfile.get(row.profile_id);
+      return !expected
+        || row.provider_code !== expected.provider_code
+        || row.provider_model_id !== expected.provider_model_id
+        || row.bifrost_provider_key_id !== expected.bifrost_provider_key_id;
+    });
+    if (currentGrants.rowCount !== profileIds.length || mappingChanged) {
       await client.query('ROLLBACK');
       await deleteBifrostVirtualKey(created.id).catch(() => undefined);
-      return NextResponse.json({ error: 'Project grants changed while the key was being created; the Bifrost key was removed. Refresh and retry.' }, { status: 409 });
+      return NextResponse.json({ error: 'Project grants or model mappings changed while the key was being created; the Bifrost key was removed. Refresh and retry.' }, { status: 409 });
     }
     const inserted = await client.query<{ binding_id: string }>(
       `INSERT INTO inference_relay.internal_virtual_keys
