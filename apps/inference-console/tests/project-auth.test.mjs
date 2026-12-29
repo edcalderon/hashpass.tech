@@ -84,17 +84,26 @@ test('global admin has a dedicated project-account workspace and explicit passwo
 });
 
 test('project-account creation explains each readiness check and reports server failures inline', () => {
-  assert.match(adminConsole, /Creation checks/);
   assert.match(adminConsole, /Approved partner project/);
   assert.match(adminConsole, /Use 3–64 letters, numbers, dots, underscores, or hyphens/);
   assert.match(adminConsole, /Enter a valid email address up to 254 characters/);
   assert.match(adminConsole, /Use at least 12 characters/);
   assert.match(adminConsole, /Passwords do not match/);
-  assert.match(adminConsole, /Production account controls/);
-  assert.match(adminConsole, /Blocked by the production security gate\. See issue #683\./);
-  assert.match(adminConsole, /All checks passed\. The account is ready to create\./);
+  assert.match(adminConsole, /Production provisioning is paused while approval and isolation checks remain open\. See issue #683\./);
+  assert.match(adminConsole, /Account is ready to create\./);
+  assert.match(adminConsole, /CHECKING/);
+  assert.match(adminConsole, /Account inventory unavailable:/);
+  assert.doesNotMatch(adminConsole, /Could not verify the server controls\. Reload accounts and try again\./);
   assert.match(adminConsole, /accountFormError/);
-  assert.match(adminConsole, /Account creation is gated/);
+  assert.match(adminConsole, /Account status unavailable/);
+});
+
+test('account inventory errors preserve the production provisioning gate for the admin UI', () => {
+  assert.match(accountRoute, /const provisioningEnabled = partnerAccountProvisioningEnabled\(\)/);
+  assert.match(accountRoute, /error: 'The account inventory is temporarily unavailable\.'/);
+  assert.match(accountRoute, /provisioningEnabled,[\s\S]*status: 503/);
+  assert.match(adminConsole, /typeof result\?\.provisioningEnabled === 'boolean'/);
+  assert.match(adminConsole, /The server did not report the production account-control status/);
 });
 
 test('first-party project accounts explain the partner requirement and can record an audited conversion', () => {

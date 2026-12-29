@@ -30,39 +30,49 @@ function cleanRecoveryEmail(value: unknown): string | null {
 export async function GET(request: Request) {
   const access = await requireAdminRequest(request);
   if ('response' in access) return access.response;
+  const provisioningEnabled = partnerAccountProvisioningEnabled();
   const projectId = new URL(request.url).searchParams.get('projectId');
-  if (!projectId || !uuidPattern.test(projectId)) return NextResponse.json({ error: 'A valid partner project is required' }, { status: 400 });
-  const result = await inferenceDb().query<{
-    account_id: string;
-    username: string;
-    recovery_email: string | null;
-    status: string;
-    must_change_password: boolean;
-    last_seen_at: Date | null;
-    created_at: Date;
-    updated_at: Date;
-  }>(
-    `SELECT a.account_id, a.username, a.recovery_email, a.status, a.must_change_password,
-            (SELECT max(s.last_seen_at)
-             FROM inference_relay.project_account_sessions s
-             WHERE s.account_id = a.account_id) AS last_seen_at,
-            a.created_at, a.updated_at
-     FROM inference_relay.project_accounts a
-     JOIN inference_relay.projects p ON p.project_id = a.project_id
-     WHERE a.project_id = $1 AND p.project_kind = 'partner'
-     ORDER BY a.created_at DESC`,
-    [projectId],
-  );
-  return NextResponse.json({ accounts: result.rows.map((row) => ({
-    id: row.account_id,
-    username: row.username,
-    recoveryEmail: row.recovery_email,
-    status: row.status,
-    mustChangePassword: row.must_change_password,
-    lastSeenAt: row.last_seen_at?.toISOString() ?? null,
-    createdAt: row.created_at.toISOString(),
-    updatedAt: row.updated_at.toISOString(),
-  })), provisioningEnabled: partnerAccountProvisioningEnabled() }, { headers: { 'cache-control': 'no-store' } });
+  if (!projectId || !uuidPattern.test(projectId)) {
+    return NextResponse.json({ error: 'A valid partner project is required', provisioningEnabled }, { status: 400, headers: { 'cache-control': 'no-store' } });
+  }
+  try {
+    const result = await inferenceDb().query<{
+      account_id: string;
+      username: string;
+      recovery_email: string | null;
+      status: string;
+      must_change_password: boolean;
+      last_seen_at: Date | null;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `SELECT a.account_id, a.username, a.recovery_email, a.status, a.must_change_password,
+              (SELECT max(s.last_seen_at)
+               FROM inference_relay.project_account_sessions s
+               WHERE s.account_id = a.account_id) AS last_seen_at,
+              a.created_at, a.updated_at
+       FROM inference_relay.project_accounts a
+       JOIN inference_relay.projects p ON p.project_id = a.project_id
+       WHERE a.project_id = $1 AND p.project_kind = 'partner'
+       ORDER BY a.created_at DESC`,
+      [projectId],
+    );
+    return NextResponse.json({ accounts: result.rows.map((row) => ({
+      id: row.account_id,
+      username: row.username,
+      recoveryEmail: row.recovery_email,
+      status: row.status,
+      mustChangePassword: row.must_change_password,
+      lastSeenAt: row.last_seen_at?.toISOString() ?? null,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString(),
+    })), provisioningEnabled }, { headers: { 'cache-control': 'no-store' } });
+  } catch {
+    return NextResponse.json({
+      error: 'The account inventory is temporarily unavailable.',
+      provisioningEnabled,
+    }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  }
 }
 
 export async function POST(request: Request) {

@@ -100,6 +100,8 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   const [accountPasswordConfirmation, setAccountPasswordConfirmation] = useState('');
   const [accountFormError, setAccountFormError] = useState<string | null>(null);
   const [accountProvisioningEnabled, setAccountProvisioningEnabled] = useState<boolean | null>(null);
+  const [accountControlsLoading, setAccountControlsLoading] = useState(false);
+  const [accountLoadError, setAccountLoadError] = useState<string | null>(null);
   const [accountStatusFilter, setAccountStatusFilter] = useState<ProjectAccountStatusFilter>('all');
   const [accountSearch, setAccountSearch] = useState('');
   const [recoveryEmailAccountId, setRecoveryEmailAccountId] = useState<string | null>(null);
@@ -210,21 +212,34 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   async function loadProjectAccounts(projectId: string) {
     setAccountProjectId(projectId);
     setAccountFormError(null);
+    setAccountLoadError(null);
     setAccountProvisioningEnabled(null);
     setOneTimeProjectAccount(null);
     setProjectAccounts([]);
     if (!projectId) return;
+    setAccountControlsLoading(true);
     setBusy(true);
     setMessage(null);
     try {
       const response = await fetch(`/api/admin/project-accounts?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' });
-      const result = await response.json() as { error?: string; accounts?: ProjectAccount[]; provisioningEnabled?: boolean };
-      if (!response.ok) throw new Error(result.error ?? 'Project accounts could not be loaded');
-      setProjectAccounts(result.accounts ?? []);
-      setAccountProvisioningEnabled(result.provisioningEnabled ?? false);
+      const result = await response.json().catch(() => null) as { error?: string; accounts?: ProjectAccount[]; provisioningEnabled?: boolean } | null;
+      if (typeof result?.provisioningEnabled === 'boolean') {
+        setAccountProvisioningEnabled(result.provisioningEnabled);
+      }
+      if (!response.ok) {
+        throw new Error(result?.error ?? `Account status request failed (HTTP ${response.status}).`);
+      }
+      if (!Array.isArray(result?.accounts)) {
+        throw new Error(`Account status response was incomplete (HTTP ${response.status}).`);
+      }
+      if (typeof result.provisioningEnabled !== 'boolean') {
+        throw new Error('The server did not report the production account-control status.');
+      }
+      setProjectAccounts(result.accounts);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Project accounts could not be loaded');
+      setAccountLoadError(error instanceof Error ? error.message : 'Project accounts could not be loaded.');
     } finally {
+      setAccountControlsLoading(false);
       setBusy(false);
     }
   }
@@ -734,16 +749,29 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
           ? 'Blocked by the production security gate. See issue #683.'
           : busy
             ? 'Checking server controls…'
-            : 'Could not verify the server controls. Reload accounts and try again.',
-    },
-    {
-      id: 'busy',
-      label: 'Form status',
-      ready: !busy,
-      detail: busy ? 'Another account action is in progress.' : 'Ready for validation.',
+            : 'Server account-control status is unavailable.',
     },
   ];
-  const canCreateProjectAccount = accountCreationChecks.every((check) => check.ready);
+  const canCreateProjectAccount = !busy && accountCreationChecks.every((check) => check.ready);
+  const accountCheckStatus = canCreateProjectAccount
+    ? 'READY'
+    : accountProvisioningEnabled === false
+      ? 'GATED'
+      : accountControlsLoading
+        ? 'CHECKING'
+        : accountLoadError
+          ? 'UNAVAILABLE'
+          : 'NEEDS INPUT';
+  const accountCheckSummary = canCreateProjectAccount
+    ? 'Account is ready to create.'
+    : accountProvisioningEnabled === false
+      ? 'Production provisioning is paused while approval and isolation checks remain open. See issue #683.'
+      : accountControlsLoading
+        ? 'Checking production account controls…'
+        : accountLoadError
+          ? 'Account controls could not be checked. See inventory for the request error.'
+          : accountCreationChecks.filter((check) => !check.ready).slice(0, 2).map((check) => check.detail).join(' · ')
+            || 'Complete the required account fields.';
 
   return (
     <ScrollView contentContainerStyle={{ flexGrow: 1, backgroundColor: palette.canvas, padding: uiTokens.space.lg }}>
@@ -1161,11 +1189,6 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                   <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Project accounts</Text>
                   <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Create and manage project manager logins for approved partner projects. Each account can access only its own project.</Text>
                 </View>
-                {accountProjectId && accountProvisioningEnabled !== null ? (
-                  <Badge mode="light" tone={accountProvisioningEnabled ? 'accent' : 'neutral'}>
-                    ACCOUNT ACTIONS {accountProvisioningEnabled ? 'ENABLED' : 'GATED'}
-                  </Badge>
-                ) : null}
               </View>
               {partnerProjects.length ? (
                 <>
@@ -1209,11 +1232,6 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                   ) : null}
                 </>
               )}
-              {accountProjectId && accountProvisioningEnabled === false ? (
-                <Text accessibilityRole="alert" style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>
-                  Account creation, password changes, reset links, and reactivation are gated by production security controls. Existing account inventory remains available.
-                </Text>
-              ) : null}
             </Surface>
 
             {accountProjectId ? (
@@ -1258,34 +1276,23 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                       </View>
                     </>
                   )}
-                  <View style={{ gap: uiTokens.space.sm }}>
-                    <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Creation checks</Text>
-                    {accountCreationChecks.map((check) => {
-                      const checkStatus = check.ready
-                        ? 'READY'
-                        : check.id === 'gate' && accountProvisioningEnabled === false
-                          ? 'GATED'
-                          : 'NEEDS INPUT';
-                      return (
-                        <View key={check.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.xs }}>
-                          <Badge mode="light" tone={check.ready ? 'accent' : 'neutral'}>{checkStatus}</Badge>
-                          <Text style={{ color: check.ready ? palette.text : palette.muted, fontSize: uiTokens.type.caption }}>
-                            {check.label}: {check.detail}
-                          </Text>
-                        </View>
-                      );
-                    })}
+                  <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.xs }}>
+                    <Badge mode="light" tone={accountCheckStatus === 'READY' ? 'accent' : 'neutral'}>{accountCheckStatus}</Badge>
+                    <Text style={{ color: accountCheckStatus === 'READY' ? palette.accent : palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20, flexShrink: 1 }}>
+                      {accountCheckSummary}
+                    </Text>
                   </View>
                   {accountFormError ? (
                     <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: uiTokens.type.caption, lineHeight: 20 }}>
                       {accountFormError}
                     </Text>
                   ) : null}
-                  <Text accessibilityLiveRegion="polite" style={{ color: canCreateProjectAccount ? palette.accent : palette.muted, fontSize: uiTokens.type.caption }}>
-                    {canCreateProjectAccount ? 'All checks passed. The account is ready to create.' : 'Complete the checks above to enable account creation.'}
-                  </Text>
                   <ActionButton
-                    label={accountProvisioningEnabled === false ? 'Account creation is gated' : 'Create project manager account'}
+                    label={accountProvisioningEnabled === false
+                      ? 'Account creation is gated'
+                      : accountLoadError && accountProvisioningEnabled === null
+                        ? 'Account status unavailable'
+                        : 'Create project manager account'}
                     loading={busy}
                     disabled={!canCreateProjectAccount}
                     onPress={() => void createProjectAccount()}
@@ -1320,6 +1327,11 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                     </View>
                     <ActionButton label="Reload accounts" variant="secondary" loading={busy} onPress={() => void loadProjectAccounts(accountProjectId)} />
                   </View>
+                  {accountLoadError ? (
+                    <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: uiTokens.type.caption, lineHeight: 20 }}>
+                      Account inventory unavailable: {accountLoadError}
+                    </Text>
+                  ) : null}
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
                     {([
                       { id: 'all', label: 'All' },
