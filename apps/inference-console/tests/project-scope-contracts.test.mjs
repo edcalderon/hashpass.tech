@@ -8,6 +8,9 @@ const internalKeys = readFileSync(`${routeRoot}/internal-keys/route.ts`, 'utf8')
 const projectGrants = readFileSync(`${routeRoot}/project-grants/route.ts`, 'utf8');
 const projectKeyGuard = readFileSync(new URL('../lib/server/project-key-http.ts', import.meta.url), 'utf8');
 const projectAuth = readFileSync(new URL('../lib/server/project-auth.ts', import.meta.url), 'utf8');
+const projectConsole = readFileSync(new URL('../components/ProjectConsole.tsx', import.meta.url), 'utf8');
+const projectKeysRoute = readFileSync(new URL('../app/api/project/keys/route.ts', import.meta.url), 'utf8');
+const projectPasswordRoute = readFileSync(new URL('../app/api/project/account/password/route.ts', import.meta.url), 'utf8');
 const projectAccountsMigration = readFileSync(new URL('../../../db/migrations/V195__inference_project_accounts.sql', import.meta.url), 'utf8');
 
 function queryBlock(source, start, end) {
@@ -49,6 +52,13 @@ test('project key requests take the project from a session or scoped OAuth token
   assert.match(projectKeyGuard, /resolveProjectMcpIdentity/);
   assert.match(projectKeyGuard, /inference:keys:manage/);
   assert.match(projectKeyGuard, /requestHasProjectCsrf/);
+  assert.match(projectConsole, /fetch\('\/api\/project\/keys'/);
+  assert.match(projectKeysRoute, /export \{ GET, POST, DELETE \} from '\.\.\/\.\.\/admin\/internal-keys\/route'/);
+});
+
+test('project password change writes a typed audit target and actor', () => {
+  assert.match(projectPasswordRoute, /VALUES \(\$1::uuid, 'project_account\.password_changed', 'project_account', \$2::text\)/);
+  assert.match(projectPasswordRoute, /\[session\.accountId, session\.accountId\]/);
 });
 
 test('partner account auth and MCP OAuth data stay project-scoped and hash one-time secrets', () => {

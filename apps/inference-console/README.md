@@ -51,8 +51,9 @@ this API.
 
 The source revision adds a global-admin project-account route at
 `POST /api/admin/project-accounts` and a project-only key surface at
-`/api/project/keys`. Project accounts are attached to one approved partner
-project, use scrypt password hashes, receive an eight-hour absolute / thirty-
+`/api/project/keys`, backed by the project-scoped account guard. Project
+accounts are attached to one approved partner project, use scrypt password
+hashes, receive an eight-hour absolute / thirty-
 minute idle session, and must change the initial password before key or MCP
 access. The Console generates a high-entropy temporary password and shows it
 once after creation or reset; it is never written to `.env` or stored in

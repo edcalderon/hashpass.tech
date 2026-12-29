@@ -64,8 +64,8 @@ export async function POST(request: Request) {
     );
     const audit = await client.query(
       `INSERT INTO inference_relay.audit_events (actor_project_account_id, action, target_type, target_id)
-       VALUES ($1, 'project_account.password_changed', 'project_account', $1)`,
-      [session.accountId],
+       VALUES ($1::uuid, 'project_account.password_changed', 'project_account', $2::text)`,
+      [session.accountId, session.accountId],
     );
     if (audit.rowCount !== 1) throw new Error('Audit record failed');
     await client.query('COMMIT');
