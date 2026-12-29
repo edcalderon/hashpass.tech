@@ -17,7 +17,7 @@ export function ResetPasswordPanel() {
 
   useEffect(() => {
     const tokenFromLink = new URLSearchParams(window.location.hash.slice(1)).get('token');
-    setToken(tokenFromLink);
+    if (tokenFromLink !== null) setToken(tokenFromLink);
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
     setReady(true);
   }, []);

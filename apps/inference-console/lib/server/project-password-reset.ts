@@ -7,7 +7,7 @@ import type { ProjectPasswordResetDelivery } from './types/ProjectPasswordReset.
 
 export async function sendProjectPasswordResetLink(
   accountId: string,
-  requestedByUserId?: string,
+  requestedByHashpassUserId?: string,
 ): Promise<ProjectPasswordResetDelivery> {
   const token = randomBytes(32).toString('base64url');
   const tokenHash = hashOpaqueId(token);
@@ -41,6 +41,17 @@ export async function sendProjectPasswordResetLink(
       return { status: 'missing_email' };
     }
 
+    let requestedByRelayUserId: string | null = null;
+    if (requestedByHashpassUserId) {
+      const actor = await client.query<{ user_id: string }>(
+        `SELECT user_id FROM inference_relay.users
+         WHERE hashpass_user_id = $1 AND status = 'active'`,
+        [requestedByHashpassUserId],
+      );
+      requestedByRelayUserId = actor.rows[0]?.user_id ?? null;
+      if (!requestedByRelayUserId) throw new Error('Active relay administrator could not be resolved');
+    }
+
     await client.query(
       `UPDATE inference_relay.project_password_reset_tokens
        SET revoked_at = now()
@@ -51,15 +62,14 @@ export async function sendProjectPasswordResetLink(
       `INSERT INTO inference_relay.project_password_reset_tokens
          (token_hash, account_id, requested_by_user_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '30 minutes')`,
-      [tokenHash, account.account_id, requestedByUserId ?? null],
+      [tokenHash, account.account_id, requestedByRelayUserId],
     );
-    if (requestedByUserId) {
+    if (requestedByRelayUserId) {
       const audit = await client.query(
         `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
-         SELECT u.user_id, 'project_account.password_reset_link_sent', 'project_account', $1,
-                jsonb_build_object('project_slug', $2::text, 'username', $3::text)
-         FROM inference_relay.users u WHERE u.hashpass_user_id = $4 AND u.status = 'active'`,
-        [account.account_id, account.project_slug, account.username, requestedByUserId],
+         VALUES ($1, 'project_account.password_reset_link_sent', 'project_account', $2,
+                 jsonb_build_object('project_slug', $3::text, 'username', $4::text))`,
+        [requestedByRelayUserId, account.account_id, account.project_slug, account.username],
       );
       if (audit.rowCount !== 1) throw new Error('Audit record could not be written');
     } else {
