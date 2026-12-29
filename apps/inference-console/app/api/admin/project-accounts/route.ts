@@ -30,12 +30,22 @@ function cleanRecoveryEmail(value: unknown): string | null {
 export async function GET(request: Request) {
   const access = await requireAdminRequest(request);
   if ('response' in access) return access.response;
-  const provisioningEnabled = partnerAccountProvisioningEnabled();
   const projectId = new URL(request.url).searchParams.get('projectId');
   if (!projectId || !uuidPattern.test(projectId)) {
-    return NextResponse.json({ error: 'A valid partner project is required', provisioningEnabled }, { status: 400, headers: { 'cache-control': 'no-store' } });
+    return NextResponse.json({ error: 'A valid partner project is required', provisioningEnabled: false }, { status: 400, headers: { 'cache-control': 'no-store' } });
   }
+  let provisioningEnabled = false;
   try {
+    const project = await inferenceDb().query<{ slug: string }>(
+      `SELECT slug FROM inference_relay.projects
+       WHERE project_id = $1 AND project_kind = 'partner' AND status = 'active'
+         AND partner_approval_reference IS NOT NULL AND length(btrim(partner_approval_reference)) > 0
+       LIMIT 1`,
+      [projectId],
+    );
+    provisioningEnabled = project.rows[0]
+      ? partnerAccountProvisioningEnabled(project.rows[0].slug)
+      : false;
     const result = await inferenceDb().query<{
       account_id: string;
       username: string;
@@ -78,9 +88,6 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const access = await requireAdminRequest(request, true);
   if ('response' in access) return access.response;
-  if (!partnerAccountProvisioningEnabled()) {
-    return NextResponse.json({ error: 'Partner account provisioning is disabled until the production security gates are cleared' }, { status: 503 });
-  }
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
   }
@@ -115,6 +122,9 @@ export async function POST(request: Request) {
   );
   const projectRow = project.rows[0];
   if (!projectRow) return NextResponse.json({ error: 'Approved partner project was not found' }, { status: 404 });
+  if (!partnerAccountProvisioningEnabled(projectRow.slug)) {
+    return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
+  }
 
   try {
     const bootstrapPassword = passwordMode === 'temporary' ? randomBytes(32).toString('base64url') : null;
@@ -167,9 +177,6 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   const access = await requireAdminRequest(request, true);
   if ('response' in access) return access.response;
-  if (!partnerAccountProvisioningEnabled()) {
-    return NextResponse.json({ error: 'Partner account provisioning is disabled until the production security gates are cleared' }, { status: 503 });
-  }
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
   }
@@ -192,6 +199,7 @@ export async function PUT(request: Request) {
        FROM inference_relay.projects p
        WHERE a.account_id = $1 AND a.project_id = p.project_id
          AND a.status IN ('active', 'suspended') AND p.status = 'active' AND p.project_kind = 'partner'
+         AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
        RETURNING a.account_id, a.username, p.slug AS project_slug`,
       [input.accountId, recoveryEmail],
     );
@@ -199,6 +207,10 @@ export async function PUT(request: Request) {
     if (!account) {
       await client.query('ROLLBACK');
       return NextResponse.json({ error: 'Active project account was not found' }, { status: 404 });
+    }
+    if (!partnerAccountProvisioningEnabled(account.project_slug)) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
     }
     await client.query(
       `UPDATE inference_relay.project_password_reset_tokens
@@ -230,9 +242,6 @@ export async function PUT(request: Request) {
 export async function PATCH(request: Request) {
   const access = await requireAdminRequest(request, true);
   if ('response' in access) return access.response;
-  if (!partnerAccountProvisioningEnabled()) {
-    return NextResponse.json({ error: 'Partner account provisioning is disabled until the production security gates are cleared' }, { status: 503 });
-  }
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
   }
@@ -258,6 +267,7 @@ export async function PATCH(request: Request) {
          FROM inference_relay.projects p
          WHERE a.account_id = $1 AND a.project_id = p.project_id
            AND a.status = 'active' AND p.status = 'active' AND p.project_kind = 'partner'
+           AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
          RETURNING a.account_id, a.project_id, p.slug AS project_slug, a.username`,
         [input.accountId, passwordHash],
       );
@@ -265,6 +275,10 @@ export async function PATCH(request: Request) {
       if (!account) {
         await client.query('ROLLBACK');
         return NextResponse.json({ error: 'Active project account was not found' }, { status: 404 });
+      }
+      if (!partnerAccountProvisioningEnabled(account.project_slug)) {
+        await client.query('ROLLBACK');
+        return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
       }
       await client.query(
         `UPDATE inference_relay.project_account_sessions SET revoked_at = now()
@@ -325,14 +339,22 @@ export async function DELETE(request: Request) {
   const client = await inferenceDb().connect();
   try {
     await client.query('BEGIN');
-    const result = await client.query<{ project_id: string }>(
+    const result = await client.query<{ project_id: string; project_slug: string }>(
       `UPDATE inference_relay.project_accounts a SET status = 'suspended', updated_at = now()
-       WHERE a.account_id = $1 AND a.status = 'active' RETURNING a.project_id`,
+       FROM inference_relay.projects p
+       WHERE a.account_id = $1 AND a.project_id = p.project_id AND a.status = 'active'
+         AND p.status = 'active' AND p.project_kind = 'partner'
+         AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
+       RETURNING a.project_id, p.slug AS project_slug`,
       [input.accountId],
     );
     if (result.rowCount !== 1) {
       await client.query('ROLLBACK');
       return NextResponse.json({ error: 'Active project account was not found' }, { status: 404 });
+    }
+    if (!partnerAccountProvisioningEnabled(result.rows[0]!.project_slug)) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
     }
     await client.query(
       `UPDATE inference_relay.project_account_sessions SET revoked_at = now()

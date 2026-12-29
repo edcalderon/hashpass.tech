@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { inferenceDb } from '@/lib/server/database';
-import { inferenceMcpResourceUrl, partnerAccountProvisioningEnabled } from '@/lib/server/config';
+import { inferenceMcpResourceUrl, partnerAccountProvisioningConfigured } from '@/lib/server/config';
 import { requestHasProjectOrigin, resolveProjectMcpIdentity } from '@/lib/server/project-auth';
 import { readBoundedJson } from '@/lib/server/admin-http';
 import { GET as listKeys, POST as createKey, DELETE as revokeKey } from '@/app/api/admin/internal-keys/route';
@@ -165,7 +165,7 @@ export async function POST(request: Request) {
   const requestOrigin = request.headers.get('origin');
   if (requestOrigin && !requestHasProjectOrigin(request)) return rpcError(null, -32000, 'Origin is not allowed', 403);
   if (!acceptsMcpResponses(request.headers.get('accept'))) return rpcError(null, -32600, 'Accept must include application/json and text/event-stream', 406);
-  if (!partnerAccountProvisioningEnabled()) return rpcError(null, -32003, 'Project MCP access is disabled', 503);
+  if (!partnerAccountProvisioningConfigured()) return rpcError(null, -32003, 'Project MCP access is disabled', 503);
   if (request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') {
     return rpcError(null, -32600, 'Content-Type must be application/json', 415);
   }

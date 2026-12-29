@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { readBoundedJson } from '@/lib/server/admin-http';
-import { partnerAccountProvisioningEnabled } from '@/lib/server/config';
+import { partnerAccountProvisioningConfigured, partnerAccountProvisioningEnabled } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
 import {
   clearProjectLoginFailures,
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   if (!requestHasProjectOrigin(request)) {
     return NextResponse.json({ error: 'Origin is not allowed' }, { status: 403, headers: { 'cache-control': 'no-store' } });
   }
-  if (!partnerAccountProvisioningEnabled()) {
+  if (!partnerAccountProvisioningConfigured()) {
     return NextResponse.json({ error: 'Project account sign-in is not enabled' }, { status: 503, headers: { 'cache-control': 'no-store' } });
   }
 
@@ -55,17 +55,23 @@ export async function POST(request: Request) {
     if (await projectLoginLocked(identifier, sourceHash)) {
       return NextResponse.json({ error: 'Too many sign-in attempts. Try again later.' }, { status: 429, headers: { 'cache-control': 'no-store', 'retry-after': '900' } });
     }
-    const result = await inferenceDb().query<{ account_id: string; password_hash: string }>(
-      `SELECT a.account_id, a.password_hash
+    const result = await inferenceDb().query<{ account_id: string; password_hash: string; project_slug: string }>(
+      `SELECT a.account_id, a.password_hash, p.slug AS project_slug
        FROM inference_relay.project_accounts a
        JOIN inference_relay.projects p ON p.project_id = a.project_id
        WHERE (a.username = $1 OR lower(a.recovery_email) = $1)
          AND a.status = 'active' AND p.status = 'active'
          AND p.project_kind = 'partner' AND p.partner_approval_reference IS NOT NULL
+         AND length(btrim(p.partner_approval_reference)) > 0
        LIMIT 1`,
       [identifier],
     );
     const account = result.rows[0];
+    if (account && !partnerAccountProvisioningEnabled(account.project_slug)) {
+      await checkUnknownProjectPassword(password);
+      await recordProjectLoginFailure(identifier, sourceHash);
+      return NextResponse.json({ error: 'Username or password is incorrect' }, { status: 401, headers: { 'cache-control': 'no-store' } });
+    }
     const valid = account ? await verifyProjectPassword(password, account.password_hash) : await checkUnknownProjectPassword(password).then(() => false);
     if (!valid || !account) {
       await recordProjectLoginFailure(identifier, sourceHash);

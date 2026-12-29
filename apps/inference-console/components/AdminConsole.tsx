@@ -746,7 +746,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
       detail: accountProvisioningEnabled === true
         ? 'Enabled.'
         : accountProvisioningEnabled === false
-          ? 'Blocked by the production security gate. See issue #683.'
+          ? 'This project is not enabled for account provisioning.'
           : busy
             ? 'Checking server controls…'
             : 'Server account-control status is unavailable.',
@@ -765,7 +765,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   const accountCheckSummary = canCreateProjectAccount
     ? 'Account is ready to create.'
     : accountProvisioningEnabled === false
-      ? 'Production provisioning is paused while approval and isolation checks remain open. See issue #683.'
+      ? 'Account provisioning is disabled for this project.'
       : accountControlsLoading
         ? 'Checking production account controls…'
         : accountLoadError

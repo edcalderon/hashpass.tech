@@ -28,6 +28,7 @@ export async function sendProjectPasswordResetLink(
        JOIN inference_relay.projects p ON p.project_id = a.project_id
        WHERE a.account_id = $1 AND a.status = 'active' AND p.status = 'active'
          AND p.project_kind = 'partner' AND p.partner_approval_reference IS NOT NULL
+         AND length(btrim(p.partner_approval_reference)) > 0
        FOR UPDATE OF a`,
       [accountId],
     );

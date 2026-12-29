@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { readBoundedJson, requireAdminRequest } from '@/lib/server/admin-http';
+import { partnerAccountProvisioningEnabled } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
 import type { ProjectAccountRouteContext } from '@/app/types/ProjectAccountRoute.types';
 
@@ -32,7 +33,8 @@ export async function DELETE(request: Request, { params }: ProjectAccountRouteCo
        SET status = 'deleted', updated_at = now()
        FROM inference_relay.projects p
        WHERE a.account_id = $1 AND a.project_id = p.project_id
-         AND a.status <> 'deleted' AND p.project_kind = 'partner'
+         AND a.status <> 'deleted' AND p.status = 'active' AND p.project_kind = 'partner'
+         AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
        RETURNING a.account_id, a.project_id, p.slug AS project_slug, a.username`,
       [accountId],
     );
@@ -40,6 +42,10 @@ export async function DELETE(request: Request, { params }: ProjectAccountRouteCo
     if (!account) {
       await client.query('ROLLBACK');
       return NextResponse.json({ error: 'Project account was not found' }, { status: 404 });
+    }
+    if (!partnerAccountProvisioningEnabled(account.project_slug)) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
     }
     await client.query(
       `UPDATE inference_relay.project_account_sessions SET revoked_at = now()

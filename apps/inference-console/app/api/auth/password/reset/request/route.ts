@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'A valid, bounded JSON object is required' }, { status: 400, headers: { 'cache-control': 'no-store' } });
   }
   const identifier = cleanIdentifier(input.identifier);
-  if (!identifier || !partnerAccountProvisioningEnabled()) {
+  if (!identifier) {
     return NextResponse.json(genericResponse, { status: 202, headers: { 'cache-control': 'no-store' } });
   }
 
@@ -49,19 +49,22 @@ export async function POST(request: Request) {
     if (allowed) {
       after(async () => {
         try {
-          const result = await inferenceDb().query<{ account_id: string }>(
-            `SELECT a.account_id
+          const result = await inferenceDb().query<{ account_id: string; project_slug: string }>(
+            `SELECT a.account_id, p.slug AS project_slug
              FROM inference_relay.project_accounts a
              JOIN inference_relay.projects p ON p.project_id = a.project_id
              WHERE a.status = 'active' AND p.status = 'active'
                AND p.project_kind = 'partner'
                AND p.partner_approval_reference IS NOT NULL
+               AND length(btrim(p.partner_approval_reference)) > 0
                AND (a.username = $1 OR lower(a.recovery_email) = $1)
              LIMIT 1`,
             [identifier],
           );
           const account = result.rows[0];
-          if (account) await sendProjectPasswordResetLink(account.account_id);
+          if (account && partnerAccountProvisioningEnabled(account.project_slug)) {
+            await sendProjectPasswordResetLink(account.account_id);
+          }
         } catch {
           // Keep account lookup and delivery failures private from the requester.
         }

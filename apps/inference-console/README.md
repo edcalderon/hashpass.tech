@@ -75,12 +75,13 @@ runtime. Use an approved transactional SMTP sender; `NODEMAILER_PASS` must stay
 in the deployment secret store. Recovery emails are unique across active and
 suspended project accounts. Reset tokens are stored only as SHA-256 hashes.
 
-Partner account creation, sign-in, and MCP registration require
-`INFERENCE_PARTNER_ACCOUNTS_ENABLED=true`. The example configuration defaults
-this setting to false. A credential-free production sign-in check returned
-HTTP 503 with `Project account sign-in is not enabled`, confirming that the
-partner sign-in gate is currently closed. The raw runtime setting has not been
-read back. There is no anonymous guest account or public self-signup.
+Partner account creation, sign-in, and MCP access are disabled by default.
+`INFERENCE_PARTNER_ACCOUNTS_ENABLED=true` is the explicit global switch for all
+partner projects. A narrower rollout can leave it false and set
+`INFERENCE_PARTNER_ACCOUNT_PROJECT_SLUGS` to a comma-separated project allowlist.
+The production deploy currently allows only `a-quant`; account and key routes
+still require the project to be active, approved, and scoped to that project.
+There is no anonymous guest account or public self-signup.
 
 The Streamable HTTP MCP endpoint is `/api/mcp`. Its OAuth authorization server
 uses dynamic public-client registration, exact HTTPS or loopback redirect URI

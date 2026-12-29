@@ -14,9 +14,6 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 export async function POST(request: Request, { params }: ProjectAccountRouteContext) {
   const access = await requireAdminRequest(request, true);
   if ('response' in access) return access.response;
-  if (!partnerAccountProvisioningEnabled()) {
-    return NextResponse.json({ error: 'Partner account provisioning is disabled until the production security gates are cleared' }, { status: 503 });
-  }
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
   }
@@ -56,6 +53,10 @@ export async function POST(request: Request, { params }: ProjectAccountRouteCont
       if (!account) {
         await client.query('ROLLBACK');
         return NextResponse.json({ error: 'Suspended account for an active approved partner was not found' }, { status: 404 });
+      }
+      if (!partnerAccountProvisioningEnabled(account.project_slug)) {
+        await client.query('ROLLBACK');
+        return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
       }
       await client.query(
         `UPDATE inference_relay.project_account_sessions SET revoked_at = now()

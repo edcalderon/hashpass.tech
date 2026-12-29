@@ -133,13 +133,18 @@ export async function POST(request: Request) {
      JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
        AND c.status = 'active' AND c.terms_review_status = 'approved'
      WHERE p.project_id = $1 AND p.status = 'active' AND m.profile_id = ANY($2::uuid[])
+       AND (p.project_kind = 'first_party' OR (p.project_kind = 'partner'
+         AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0))
      ORDER BY m.public_alias`,
     [projectId, profileIds],
   );
   if (selected.rowCount !== profileIds.length) {
     return NextResponse.json({ error: 'Every selected profile must be active, granted to this project, and connected to an approved provider key' }, { status: 400 });
   }
-  if (selected.rows[0]?.project_kind === 'partner' && !partnerAccountProvisioningEnabled()) {
+  if (
+    selected.rows[0]?.project_kind === 'partner' &&
+    !partnerAccountProvisioningEnabled(selected.rows[0]?.project_slug)
+  ) {
     return NextResponse.json({ error: 'Partner API-key issuance is disabled until the security gates are cleared' }, { status: 503 });
   }
 
