@@ -34,6 +34,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.32
+
+- Show compact account readiness and preserve control status when inventory is unavailable
+
 ## 0.1.31
 
 - Explain project account creation readiness and blocking checks
