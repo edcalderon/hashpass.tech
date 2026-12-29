@@ -20,23 +20,27 @@
   HASHPASS is the active monorepo for the mobile product, the new <code>hashpass.club</code> web app, shared UI, docs, and deployment tooling.
 </p>
 
-## 📋 Latest Changes (v1.9.254)
+## 📋 Latest Changes (v1.9.255)
 
 ### Bug Fixes
 
-* **release:** advance club docs past published tags ([50242cd](https://github.com/hashpass-tech/hashpass.tech/commit/50242cdcfc5aa4ba448b5030cc1a411f86ee0bef))
+* **inference-console:** clarify account control readiness ([c52f666](https://github.com/hashpass-tech/hashpass.tech/commit/c52f666e898cb9a6a57a4d764f4c2d93e86ca749))
+* **inference-console:** correct partner account onboarding ([90b5402](https://github.com/hashpass-tech/hashpass.tech/commit/90b5402a02c2e686dab0744aa309a5f24881a151))
+* **inference-console:** explain account creation readiness ([ea97dcf](https://github.com/hashpass-tech/hashpass.tech/commit/ea97dcfab351c3eed0d04ab6511a1dcab0c60d68))
+* **inference-console:** scope partner account provisioning ([6c70137](https://github.com/hashpass-tech/hashpass.tech/commit/6c701370d3e8027e9ff4684d406ac9cfbbe1833b))
+
+
+### Features
+
+* **inference-console:** add project account management ([c326a6b](https://github.com/hashpass-tech/hashpass.tech/commit/c326a6b5ff840bf393585d0b37706fc1f788344b))
 ### Release Highlights
-- add project account recovery; render nftables address sets in Ansible; advance club docs past published tags
+- add project account management; scope partner account provisioning; clarify account control readiness; explain account creation readiness; correct partner account onboarding
 
 ### Release scope
-- Compared with: `v1.9.253` (the previous global release tag)
+- Compared with: `v1.9.254` (the previous global release tag)
 
 ### Affected products & packages
-- Club web
-- Database migrations
-- Infrastructure
 - Self-hosted operations
-- Documentation
 - Release tooling
 
 For full version history, see [CHANGELOG.md](./CHANGELOG.md)
