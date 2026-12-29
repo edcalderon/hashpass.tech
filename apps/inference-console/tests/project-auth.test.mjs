@@ -14,6 +14,10 @@ const mcpRoute = readFileSync(`${appRoot}/app/api/mcp/route.ts`, 'utf8');
 const projectAuth = readFileSync(`${appRoot}/lib/server/project-auth.ts`, 'utf8');
 const internalKeys = readFileSync(`${appRoot}/app/api/admin/internal-keys/route.ts`, 'utf8');
 const oauthRegister = readFileSync(`${appRoot}/app/api/oauth/register/route.ts`, 'utf8');
+const oauthAuthorizeRoute = readFileSync(`${appRoot}/app/api/oauth/authorize/route.ts`, 'utf8');
+const oauthMetadata = readFileSync(`${appRoot}/app/.well-known/oauth-authorization-server/api/oauth/route.ts`, 'utf8');
+const resourceMetadata = readFileSync(`${appRoot}/app/.well-known/oauth-protected-resource/api/mcp/route.ts`, 'utf8');
+const mcpProtocol = readFileSync(`${appRoot}/lib/server/mcp-protocol.ts`, 'utf8');
 const publicEdgeTemplate = readFileSync(fileURLToPath(new URL('../../../packages/infra/vm-baseline/ansible/templates/inference-dashboard-public.nginx.conf.j2', import.meta.url)), 'utf8');
 const publicEdgeLimits = readFileSync(fileURLToPath(new URL('../../../packages/infra/vm-baseline/ansible/inference-dashboard-public.yml', import.meta.url)), 'utf8');
 const projectMigration = readFileSync(fileURLToPath(new URL('../../../db/migrations/V195__inference_project_accounts.sql', import.meta.url)), 'utf8');
@@ -69,6 +73,9 @@ test('public MCP client registration is feature-gated and receives a dedicated e
   assert.match(publicEdgeTemplate, /location = \/api\/auth\/password\/login \{[\s\S]*?limit_req zone=inference_console_project_login burst=2 nodelay;/);
   assert.match(projectMigration, /PRIMARY KEY \(username_hash, source_hash\)/);
   assert.match(projectAuth, /WHERE username_hash = \$1 AND source_hash = \$2/);
+  assert.match(resourceMetadata, /hashpass\.club\/documentation\/developers\/inference-api/);
+  assert.match(oauthMetadata, /authorization_response_iss_parameter_supported: true/);
+  assert.match(oauthAuthorizeRoute, /searchParams\.set\('iss', inferenceMcpIssuerUrl\(\)\)/);
 });
 
 test('OAuth codes are one use and MCP keys remain limited to scoped project tools', () => {
@@ -80,6 +87,16 @@ test('OAuth codes are one use and MCP keys remain limited to scoped project tool
   assert.doesNotMatch(oauthToken, /Date\.now\(\)/);
   assert.match(oauthToken, /pkceMatches/);
   assert.match(oauthToken, /hashOpaqueId\(token\)/);
+  assert.match(mcpRoute, /server\/discover/);
+  assert.match(mcpRoute, /-32022/);
+  assert.match(mcpRoute, /-32020/);
+  assert.ok(mcpRoute.includes("resultType: typeof responseResult.resultType === 'string' ? responseResult.resultType : 'complete'"));
+  assert.match(mcpRoute, /cacheScope: 'private'/);
+  assert.doesNotMatch(mcpRoute, /cacheScope: 'public'/);
+  assert.match(mcpRoute, /initialize' && protocolVersion !== '2026-07-28'/);
+  assert.match(mcpRoute, /insufficient_scope/);
+  assert.match(mcpRoute, /resolveMcpProtocol/);
+  assert.match(mcpRoute, /MCP_SUPPORTED_PROTOCOLS/);
   assert.match(mcpRoute, /inference\.keys\.create/);
   assert.match(mcpRoute, /inference\.keys\.revoke/);
   assert.match(mcpRoute, /inference\.models\.list/);
@@ -93,7 +110,7 @@ test('MCP sessions use valid SQL and enforce Streamable HTTP origin, media, and 
   assert.doesNotMatch(sessionCreation, /RETURNING a\.account_id/);
   assert.match(mcpRoute, /requestOrigin && !requestHasProjectOrigin\(request\)/);
   assert.match(mcpRoute, /acceptsMcpResponses\(request\.headers\.get\('accept'\)\)/);
-  assert.match(mcpRoute, /'2025-11-25', '2025-06-18', '2025-03-26'/);
+  assert.match(mcpProtocol, /'2026-07-28',\s*'2025-11-25',\s*'2025-06-18',\s*'2025-03-26'/);
   assert.doesNotMatch(mcpRoute, /'2024-11-05'/);
 });
 

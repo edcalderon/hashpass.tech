@@ -4,16 +4,30 @@ import { inferenceMcpResourceUrl, partnerAccountProvisioningEnabled } from '@/li
 import { requestHasProjectOrigin, resolveProjectMcpIdentity } from '@/lib/server/project-auth';
 import { readBoundedJson } from '@/lib/server/admin-http';
 import { GET as listKeys, POST as createKey, DELETE as revokeKey } from '@/app/api/admin/internal-keys/route';
+import { MCP_SUPPORTED_PROTOCOLS, resolveMcpProtocol } from '@/lib/server/mcp-protocol';
 import type { JsonRpcRequest } from '@/lib/server/types/ProjectOAuth.types';
 
 export const runtime = 'nodejs';
 
+const MCP_SERVER_INFO = { name: 'hashpass-inference', version: '0.1.25' };
+
 function rpcResponse(id: unknown, result: unknown, protocolVersion: string): NextResponse {
-  return NextResponse.json({ jsonrpc: '2.0', id: id ?? null, result }, { headers: { 'cache-control': 'no-store', 'mcp-protocol-version': protocolVersion } });
+  const responseResult = object(result) ?? {};
+  const versionedResult = protocolVersion === '2026-07-28'
+    ? {
+      ...responseResult,
+      resultType: typeof responseResult.resultType === 'string' ? responseResult.resultType : 'complete',
+      _meta: {
+        ...(object(responseResult._meta) ?? {}),
+        'io.modelcontextprotocol/serverInfo': MCP_SERVER_INFO,
+      },
+    }
+    : responseResult;
+  return NextResponse.json({ jsonrpc: '2.0', id: id ?? null, result: versionedResult }, { headers: { 'cache-control': 'no-store', 'mcp-protocol-version': protocolVersion } });
 }
 
-function rpcError(id: unknown, code: number, message: string, status = 200, protocolVersion = '2025-11-25'): NextResponse {
-  return NextResponse.json({ jsonrpc: '2.0', id: id ?? null, error: { code, message } }, { status, headers: { 'cache-control': 'no-store', 'mcp-protocol-version': protocolVersion } });
+function rpcError(id: unknown, code: number, message: string, status = 200, protocolVersion = '2025-11-25', data?: unknown): NextResponse {
+  return NextResponse.json({ jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data === undefined ? {} : { data }) } }, { status, headers: { 'cache-control': 'no-store', 'mcp-protocol-version': protocolVersion } });
 }
 
 function hasScope(scopes: string[], required: string): boolean {
@@ -68,6 +82,18 @@ function toolsFor(scopes: string[]) {
 
 function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function protectedResourceMetadataUrl(): string {
+  const resource = new URL(inferenceMcpResourceUrl());
+  return new URL(`/.well-known/oauth-protected-resource${resource.pathname}`, resource.origin).toString();
+}
+
+function requiredToolScope(name: string): string | null {
+  if (name === 'inference.models.list') return 'inference:models:read';
+  if (name === 'inference.keys.list') return 'inference:keys:read';
+  if (name === 'inference.keys.create' || name === 'inference.keys.revoke') return 'inference:keys:manage';
+  return null;
 }
 
 function acceptsMcpResponses(value: string | null): boolean {
@@ -145,16 +171,13 @@ export async function POST(request: Request) {
   }
   const identity = await resolveProjectMcpIdentity(request).catch(() => null);
   if (!identity) {
-    let metadata = '';
     try {
-      const resource = new URL(inferenceMcpResourceUrl());
-      metadata = new URL(`/.well-known/oauth-protected-resource${resource.pathname}`, resource.origin).toString();
+      const response = rpcError(null, -32001, 'Authentication required', 401);
+      response.headers.set('www-authenticate', `Bearer resource_metadata="${protectedResourceMetadataUrl()}", scope="inference:models:read inference:keys:read"`);
+      return response;
     } catch {
       return rpcError(null, -32001, 'Authentication required', 401);
     }
-    const response = rpcError(null, -32001, 'Authentication required', 401);
-    response.headers.set('www-authenticate', `Bearer resource_metadata="${metadata}"`);
-    return response;
   }
 
   let payload: unknown;
@@ -167,34 +190,67 @@ export async function POST(request: Request) {
   if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') return rpcError(null, -32600, 'Invalid JSON-RPC request', 400);
   const id = message.id;
   const params = object(message.params) ?? {};
-  const declaredProtocol = request.headers.get('mcp-protocol-version')?.trim();
-  const bodyProtocol = message.method === 'initialize' && typeof params.protocolVersion === 'string' ? params.protocolVersion : null;
-  const protocolVersion = declaredProtocol || bodyProtocol || '2025-03-26';
-  if (!['2025-11-25', '2025-06-18', '2025-03-26'].includes(protocolVersion)) {
-    return rpcError(id, -32600, 'Unsupported MCP protocol version', 400);
+  const protocol = resolveMcpProtocol(request, message.method, params);
+  const protocolVersion = protocol.protocolVersion;
+  if (!protocol.ok && protocol.kind === 'unsupported') {
+    return rpcError(id, -32022, 'Unsupported protocol version', 400, protocolVersion, {
+      supported: MCP_SUPPORTED_PROTOCOLS,
+      requested: protocol.requested,
+    });
   }
+  if (!protocol.ok && protocol.kind === 'invalid_params') {
+    return rpcError(id, -32602, 'Modern MCP requests require valid protocol metadata and client capabilities', 400, protocolVersion);
+  }
+  if (!protocol.ok) return rpcError(id, -32020, 'MCP request metadata headers do not match the JSON-RPC body', 400, protocolVersion);
   if (id !== undefined && (
     (typeof id !== 'string' && typeof id !== 'number') ||
-    (typeof id === 'number' && !Number.isFinite(id))
+    (typeof id === 'number' && !Number.isSafeInteger(id))
   )) {
     return rpcError(null, -32600, 'Invalid JSON-RPC request ID', 400, protocolVersion);
   }
-  if (message.method.startsWith('notifications/') && id === undefined) return new NextResponse(null, { status: 202, headers: { 'cache-control': 'no-store', 'mcp-protocol-version': protocolVersion } });
-  if (id === undefined) return rpcError(null, -32600, 'MCP requests must include a JSON-RPC ID', 400, protocolVersion);
+  if (message.method.startsWith('notifications/') && id === undefined) {
+    if (protocolVersion === '2026-07-28') return rpcError(null, -32600, 'Client notifications are not supported over Streamable HTTP', 400, protocolVersion);
+    return new NextResponse(null, { status: 202, headers: { 'cache-control': 'no-store', 'mcp-protocol-version': protocolVersion } });
+  }
+  if (id === undefined || id === null) return rpcError(null, -32600, 'MCP requests must include a non-null JSON-RPC ID', 400, protocolVersion);
   if (message.method === 'ping') return rpcResponse(id, {}, protocolVersion);
-  if (message.method === 'initialize') {
+  if (message.method === 'server/discover' && protocolVersion === '2026-07-28') {
+    return rpcResponse(id, {
+      supportedVersions: MCP_SUPPORTED_PROTOCOLS,
+      capabilities: { tools: {} },
+      instructions: 'Tools are limited to the project authorized by the current access token.',
+      ttlMs: 0,
+      cacheScope: 'private',
+    }, protocolVersion);
+  }
+  if (message.method === 'initialize' && protocolVersion !== '2026-07-28') {
     return rpcResponse(id, {
       protocolVersion,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: 'hashpass-inference', version: '0.1.25' },
-      instructions: `Authenticated project ${identity.projectSlug}. Tools can access only this project's model grants and API key records.`,
+      serverInfo: MCP_SERVER_INFO,
+      instructions: 'Tools are limited to the project authorized by the current access token.',
     }, protocolVersion);
   }
-  if (message.method === 'tools/list') return rpcResponse(id, { tools: toolsFor(identity.scopes) }, protocolVersion);
+  if (message.method === 'tools/list') {
+    return rpcResponse(id, {
+      tools: toolsFor(identity.scopes),
+      ...(protocolVersion === '2026-07-28' ? { ttlMs: 0, cacheScope: 'private' } : {}),
+    }, protocolVersion);
+  }
   if (message.method === 'tools/call') {
     const params = object(message.params);
     const name = typeof params?.name === 'string' ? params.name : '';
     const args = object(params?.arguments) ?? {};
+    const requiredScope = requiredToolScope(name);
+    if (requiredScope && !hasScope(identity.scopes, requiredScope)) {
+      try {
+        const response = rpcError(id, -32003, 'The MCP access token has insufficient scope', 403, protocolVersion);
+        response.headers.set('www-authenticate', `Bearer error="insufficient_scope", scope="${requiredScope}", resource_metadata="${protectedResourceMetadataUrl()}"`);
+        return response;
+      } catch {
+        return rpcError(id, -32003, 'The MCP access token has insufficient scope', 403, protocolVersion);
+      }
+    }
     const result = await callTool(request, name, args, identity.scopes).catch(() => ({ error: 'Inference management request failed' }));
     const isError = Boolean(object(result)?.error);
     return rpcResponse(id, {
@@ -202,7 +258,7 @@ export async function POST(request: Request) {
       isError,
     }, protocolVersion);
   }
-  return rpcError(id, -32601, 'Method not found', 200, protocolVersion);
+  return rpcError(id, -32601, 'Method not found', protocolVersion === '2026-07-28' ? 404 : 200, protocolVersion);
 }
 
 export async function GET(request: Request) {

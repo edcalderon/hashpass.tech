@@ -16,6 +16,7 @@ export async function GET() {
       grant_types_supported: ['authorization_code'],
       token_endpoint_auth_methods_supported: ['none'],
       code_challenge_methods_supported: ['S256'],
+      authorization_response_iss_parameter_supported: true,
       scopes_supported: MCP_INFERENCE_SCOPES,
     }, { headers: { 'cache-control': 'public, max-age=300' } });
   } catch {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { consoleOrigin } from '@/lib/server/config';
+import { consoleOrigin, inferenceMcpIssuerUrl } from '@/lib/server/config';
 import { hashOpaqueId } from '@/lib/server/crypto';
 import { inferenceDb } from '@/lib/server/database';
 import {
@@ -31,6 +31,7 @@ function callbackError(redirectUri: string, state: string, error: string): NextR
   const callback = new URL(redirectUri);
   callback.searchParams.set('error', error);
   callback.searchParams.set('state', state);
+  callback.searchParams.set('iss', inferenceMcpIssuerUrl());
   return NextResponse.redirect(callback, 302);
 }
 
@@ -169,5 +170,6 @@ export async function POST(request: Request) {
   const callback = new URL(authorization.redirectUri);
   callback.searchParams.set('code', code);
   callback.searchParams.set('state', authorization.state);
+  callback.searchParams.set('iss', inferenceMcpIssuerUrl());
   return NextResponse.redirect(callback, 302);
 }

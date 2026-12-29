@@ -39,13 +39,29 @@ Each model alias has an administrator-configured context and output limit. The A
 
 ## MCP connection
 
-The MCP endpoint is `https://hash.technology/api/mcp`. It uses Streamable HTTP and the OAuth authorization-code flow with PKCE. MCP POST requests must include both `application/json` and `text/event-stream` in `Accept`. The endpoint supports protocol versions `2025-03-26`, `2025-06-18`, and `2025-11-25`; it does not open a server-sent event stream for GET. The authorization server supports public-client dynamic registration with S256 PKCE and exposes resource and authorization-server metadata at:
+The MCP endpoint is `https://hash.technology/api/mcp`. It uses Streamable HTTP and the OAuth authorization-code flow with PKCE. MCP POST requests must include both `application/json` and `text/event-stream` in `Accept`. The endpoint supports the current per-request protocol version `2026-07-28` and legacy handshake versions `2025-11-25`, `2025-06-18`, and `2025-03-26`. Modern requests include the protocol metadata in each request; the server implements `server/discover` for version and capability discovery. GET returns `405 Method Not Allowed`, because the server does not expose a separate SSE stream. The authorization server supports public-client dynamic registration with S256 PKCE and exposes resource and authorization-server metadata at:
 
 - Protected resource: `https://hash.technology/.well-known/oauth-protected-resource/api/mcp`
 - Authorization server: `https://hash.technology/.well-known/oauth-authorization-server/api/oauth`
 - Scopes: `inference:models:read`, `inference:keys:read`, and `inference:keys:manage`
 
-Configure the MCP client with the endpoint URL. The client registers its callback URI, opens the project sign-in page, and asks the project manager to approve the requested scopes. After the partner feature and edge policy are deployed, public client registration is limited to 5 requests per minute per source address and project sign-in is limited to 10 requests per minute per source address. Access tokens expire after one hour; the client can run the authorization flow again when it needs a new token. The server does not issue refresh tokens.
+For protocol version `2026-07-28`, include the version and client capabilities in every request's `params._meta`. `clientInfo` is optional. Mirror the JSON-RPC method into `Mcp-Method`, and include `Mcp-Name` for `tools/call` using the request's `params.name` value. The server checks the headers against the body before routing the call.
+
+```http
+POST /api/mcp HTTP/1.1
+Host: hash.technology
+Authorization: Bearer $MCP_ACCESS_TOKEN
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: 2026-07-28
+Mcp-Method: tools/list
+
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"A-quant client","version":"1.0.0"}}}}
+```
+
+Modern successful responses identify their result as `complete`. Project-specific tool lists and discovery results use private, immediately stale cache hints so one project's grants or instructions are not shared with another project.
+
+Configure a current MCP client with the endpoint URL. It discovers supported protocol versions, registers its callback URI, opens the project sign-in page, and asks the project manager to approve the requested scopes. The authorization response includes the issuer for mix-up protection. After the partner feature and edge policy are deployed, public client registration is limited to 5 requests per minute per source address and project sign-in is limited to 10 requests per minute per source address. Access tokens expire after one hour; the client can run the authorization flow again when it needs a new token. The server does not issue refresh tokens.
 
 Available tools:
 
