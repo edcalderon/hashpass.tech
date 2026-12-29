@@ -6,9 +6,11 @@ inference API serves HASHPASS first-party applications and individually
 approved partner projects with issued private credentials. There is no public
 self-signup. Partner access requires a project-scoped account created by a
 global administrator and explicit feature enablement. The v0.1.26 application
-is deployed, but its production partner-account flag and onboarding path have
-not been verified. This app has an independent semantic version and release
-stream; its releases do not change the root platform or mobile version.
+is deployed. A credential-free live project sign-in check returned HTTP 503
+with the message that sign-in is not enabled, so partner onboarding is
+currently disabled in production. This app has an independent semantic
+version and release stream; its releases do not change the root platform or
+mobile version.
 
 The dashboard is available at <https://hash.technology/>. The landing page
 uses HASHPASS sign-in; workspace access still requires a valid, verified
@@ -67,10 +69,10 @@ suspension.
 
 Partner account creation, sign-in, and MCP registration require
 `INFERENCE_PARTNER_ACCOUNTS_ENABLED=true`. The example configuration defaults
-this setting to false. The deployed runtime value has not been read back, so
-partner sign-in and onboarding must be treated as gated until an authorized
-administrator confirms enablement and the live partner checks are complete.
-There is no anonymous guest account or public self-signup.
+this setting to false. A credential-free production sign-in check returned
+HTTP 503 with `Project account sign-in is not enabled`, confirming that the
+partner sign-in gate is currently closed. The raw runtime setting has not been
+read back. There is no anonymous guest account or public self-signup.
 
 The Streamable HTTP MCP endpoint is `/api/mcp`. Its OAuth authorization server
 uses dynamic public-client registration, exact HTTPS or loopback redirect URI
@@ -119,9 +121,9 @@ catalog first.
 This smoke is not a partner-readiness test. Release v0.1.26 includes
 request-time model-profile limits, fail-closed retryable key revocation,
 database-clock session timestamp handling with bounded skew tolerance, and the
-legacy MCP initialization compatibility fix. The production partner-account
-flag, tenant isolation, signed-in admin/non-admin behavior, and partner rate
-limits have not been verified live.
+legacy MCP initialization compatibility fix. The partner-account sign-in gate
+currently returns 503. Tenant isolation, signed-in admin/non-admin behavior,
+and partner rate-limit responses have not been verified live.
 
 Client smoke check (use a small prompt and an alias returned by `/models`):
 
@@ -196,9 +198,10 @@ The v0.1.26 release includes model-profile limits, fail-closed retryable
 key-revocation handling, database-clock session timestamp handling with bounded
 skew tolerance, and the MCP legacy-initialization fix. These controls shipped,
 but partner-specific live behavior remains unverified. The production
-partner-account feature flag was not read back, and no partner account or
-credentials were created. A temporary smoke key also has no automatic expiry
-after an abrupt process stop.
+partner-account sign-in route returned 503 with the disabled message, and no
+partner account or credentials were created. The raw runtime flag was not read
+back. A temporary smoke key also has no automatic expiry after an abrupt
+process stop.
 
 The infrastructure review found additional hardening work around explicit
 container restrictions, HSTS duration, and digest-pinning the Node base image.

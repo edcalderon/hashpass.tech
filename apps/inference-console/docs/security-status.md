@@ -38,11 +38,12 @@ findings:
   addition to the shared API limit.
 
 These controls are deployed, but the private partner-account and MCP paths
-have not received live end-to-end verification. The example configuration
-defaults `INFERENCE_PARTNER_ACCOUNTS_ENABLED` to `false`; the production runtime
-value has not been read back. Do not treat partner onboarding as available until
-an authorized administrator confirms the setting and completes the remaining
-checks. No partner account or credentials have been created.
+have not received live end-to-end verification. A credential-free production
+project sign-in check returned HTTP 503 with `Project account sign-in is not
+enabled`, confirming that partner sign-in is currently gated. The example
+configuration defaults `INFERENCE_PARTNER_ACCOUNTS_ENABLED` to `false`; the raw
+production runtime value has not been read back. No partner account or
+credentials have been created.
 
 ## Remaining findings
 
