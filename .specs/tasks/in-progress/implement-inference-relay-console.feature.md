@@ -28,6 +28,8 @@ Keep the TypeScript console and PostgreSQL as the Hashpass-owned control plane a
 
 The MVP uses only Bifrost OSS features verified for this deployment: virtual keys, provider/model filtering, key/provider budgets and rate limits, provider routing/fallbacks, and OpenAI-compatible inference. Bifrost's documented OAuth key configuration supports OAuth-minted provider credentials for compatible upstreams, but does not provide a generic consumer-subscription pool; specific passthrough flows do not establish permission to share a central account across projects. Do not depend on Bifrost Enterprise-only identity federation, data-access controls, clustering, customer/team hierarchy, or secret-manager integrations. Keep direct response caching disabled until an internal app sends a scope-specific cache key; never enable semantic embeddings before payload handling and privacy are reviewed.
 
+For a narrow technical evaluation, Bifrost's per-user Claude Code subscription passthrough may be exercised through the opt-in loopback-only SSH tunnel overlay documented in `ops/self-hosted/inference-relay/README.md`. Each caller authenticates in their own Claude Code client and supplies a narrow Bifrost virtual key; the console does not ingest or store the provider token. This does not permit a centrally shared account, Sub2API quota pooling, generic Anthropic SDK use, or ChatGPT subscription routing. A live provider request remains gated on documented provider authorization for this exact caller and deployment use.
+
 ## Product rules
 
 ### Identity, roles, and project boundaries

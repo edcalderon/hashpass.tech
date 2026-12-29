@@ -1,3 +1,23 @@
+## [1.9.254](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.253...v1.9.254) (2026-12-29)
+
+
+### Bug Fixes
+
+* **release:** advance club docs past published tags ([50242cd](https://github.com/hashpass-tech/hashpass.tech/commit/50242cdcfc5aa4ba448b5030cc1a411f86ee0bef))
+### Release Highlights
+- add project account recovery; render nftables address sets in Ansible; advance club docs past published tags
+
+### Release scope
+- Compared with: `v1.9.253` (the previous global release tag)
+
+### Affected products & packages
+- Club web
+- Database migrations
+- Infrastructure
+- Self-hosted operations
+- Documentation
+- Release tooling
+
 ## [1.9.253](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.252...v1.9.253) (2026-12-29)
 
 

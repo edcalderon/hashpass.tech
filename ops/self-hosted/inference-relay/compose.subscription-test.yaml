@@ -1,0 +1,31 @@
+services:
+  subscription-test-tunnel:
+    image: docker.io/library/nginx:1.30.6-alpine3.24@sha256:901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a
+    restart: unless-stopped
+    user: "101:101"
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: [nginx]
+    command: ["-g", "daemon off;"]
+    ports:
+      - "127.0.0.1:${BIFROST_SUBSCRIPTION_TEST_PORT:-18081}:8081"
+    depends_on:
+      bifrost:
+        condition: service_started
+    volumes:
+      - ./nginx.subscription-test.conf:/etc/nginx/nginx.conf:ro
+    tmpfs:
+      - /tmp:mode=1777,size=16m,noexec,nosuid,nodev
+    networks:
+      backend: {}
+      subscription-test-ingress: {}
+
+networks:
+  subscription-test-ingress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"

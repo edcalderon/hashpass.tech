@@ -36,7 +36,7 @@ run(
     "inet",
     table,
     "ssh4",
-    f"{{ {address} }}",
+    "{" + str(address) + "}",
     check=False,
 )
 run(
@@ -46,5 +46,5 @@ run(
     "inet",
     table,
     "ssh4",
-    f"{{ {address} timeout 120s }}",
+    "{" + str(address) + " timeout 120s}",
 )

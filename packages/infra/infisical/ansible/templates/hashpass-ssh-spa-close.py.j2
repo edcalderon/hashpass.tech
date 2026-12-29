@@ -19,7 +19,7 @@ subprocess.run(
         "inet",
         "hashpass_ssh_spa",
         "ssh4",
-        f"{{ {address} }}",
+        "{" + str(address) + "}",
     ],
     check=False,
     stdout=subprocess.DEVNULL,

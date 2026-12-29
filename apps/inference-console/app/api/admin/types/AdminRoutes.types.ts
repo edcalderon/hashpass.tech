@@ -47,8 +47,18 @@ export type InternalKeyInput = {
 export type ProjectAccountInput = {
   projectId?: unknown;
   username?: unknown;
+  recoveryEmail?: unknown;
 };
 
 export type ProjectAccountResetInput = {
+  accountId?: unknown;
+};
+
+export type ProjectAccountRecoveryEmailInput = {
+  accountId?: unknown;
+  recoveryEmail?: unknown;
+};
+
+export type ProjectAccountResetLinkInput = {
   accountId?: unknown;
 };

@@ -88,6 +88,9 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   const [oneTimeKey, setOneTimeKey] = useState<CreatedInternalVirtualKey | null>(null);
   const [accountProjectId, setAccountProjectId] = useState('');
   const [accountUsername, setAccountUsername] = useState('');
+  const [accountRecoveryEmail, setAccountRecoveryEmail] = useState('');
+  const [recoveryEmailAccountId, setRecoveryEmailAccountId] = useState<string | null>(null);
+  const [recoveryEmailDraft, setRecoveryEmailDraft] = useState('');
   const [oneTimeProjectAccount, setOneTimeProjectAccount] = useState<CreatedProjectAccountBootstrap | null>(null);
   const [projectAccounts, setProjectAccounts] = useState<ProjectAccount[]>([]);
 
@@ -186,12 +189,13 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
         method: 'POST',
         cache: 'no-store',
         headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
-        body: JSON.stringify({ projectId: accountProjectId, username: accountUsername }),
+        body: JSON.stringify({ projectId: accountProjectId, username: accountUsername, recoveryEmail: accountRecoveryEmail }),
       });
       const result = await response.json() as { error?: string; account?: { username: string }; bootstrapPassword?: string };
       if (!response.ok) throw new Error(result.error ?? 'Project account could not be created');
       if (!result.account?.username || !result.bootstrapPassword) throw new Error('Project account was created, but the one-time credential could not be displayed. Reset the account before sharing access.');
       setAccountUsername('');
+      setAccountRecoveryEmail('');
       await loadProjectAccounts(accountProjectId);
       setOneTimeProjectAccount({ projectId: accountProjectId, username: result.account.username, password: result.bootstrapPassword });
       setMessage(`Project account ${result.account.username} created. Its temporary password must be shared through an approved private channel.`);
@@ -225,6 +229,49 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
     }
   }
 
+  async function sendProjectPasswordResetLink(account: ProjectAccount) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch('/api/admin/project-accounts/reset-link', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
+        body: JSON.stringify({ accountId: account.id }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Password reset link could not be sent');
+      setMessage(`A password reset link was sent to ${account.recoveryEmail}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Password reset link could not be sent');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveProjectRecoveryEmail(account: ProjectAccount) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch('/api/admin/project-accounts', {
+        method: 'PUT',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
+        body: JSON.stringify({ accountId: account.id, recoveryEmail: recoveryEmailDraft }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Recovery email could not be saved');
+      setRecoveryEmailAccountId(null);
+      setRecoveryEmailDraft('');
+      await loadProjectAccounts(accountProjectId);
+      setMessage(`Recovery email saved for ${account.username}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Recovery email could not be saved');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function copyProjectAccountCredentials() {
     if (!oneTimeProjectAccount) return;
     try {
@@ -247,9 +294,33 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Project account could not be suspended');
+      if (oneTimeProjectAccount?.username === account.username) setOneTimeProjectAccount(null);
       await loadProjectAccounts(accountProjectId);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Project account could not be suspended');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteProjectAccount(account: ProjectAccount) {
+    if (!window.confirm(`Delete the project account “${account.username}”? This blocks sign-in and revokes its dashboard and MCP sessions. Project API keys stay active.`)) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/admin/project-accounts/${encodeURIComponent(account.id)}`, {
+        method: 'DELETE',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
+        body: JSON.stringify({ accountId: account.id }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Project account could not be deleted');
+      if (oneTimeProjectAccount?.username === account.username) setOneTimeProjectAccount(null);
+      setMessage(`Project account ${account.username} was deleted. Its project API keys remain separately managed.`);
+      await loadProjectAccounts(accountProjectId);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Project account could not be deleted');
     } finally {
       setBusy(false);
     }
@@ -815,7 +886,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
             </Surface>
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Project manager accounts</Text>
-              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Project accounts can sign in with a username and password, then manage API keys only inside their approved partner project. Suspending an account blocks its dashboard and MCP access but leaves project API keys active; revoke those keys separately when needed. Account provisioning stays disabled until the production security gates are cleared.</Text>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Project managers sign in with a username or recovery email. Each account is limited to its approved partner project. Password changes and resets revoke active sessions and MCP tokens. Deleting an account does not revoke project API keys; manage those separately. Account provisioning stays disabled until the production security gates are cleared.</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
                 {snapshot.projects.filter((project) => project.status === 'active' && project.projectKind === 'partner').map((project) => (
                   <FilterChip key={project.id} mode="light" label={project.displayName} selected={accountProjectId === project.id} onPress={() => void loadProjectAccounts(project.id)} />
@@ -824,7 +895,8 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
               {accountProjectId ? (
                 <>
                   <FormField mode="light" label="Username" value={accountUsername} onChangeText={setAccountUsername} autoCapitalize="none" autoCorrect={false} placeholder="project-manager" maxLength={64} />
-                  <ActionButton label="Create project manager account" loading={busy} disabled={!accountUsername.trim()} onPress={() => void createProjectAccount()} />
+                  <FormField mode="light" label="Recovery email" value={accountRecoveryEmail} onChangeText={setAccountRecoveryEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="manager@example.com" maxLength={254} />
+                  <ActionButton label="Create project manager account" loading={busy} disabled={!accountUsername.trim() || !accountRecoveryEmail.trim()} onPress={() => void createProjectAccount()} />
                   {oneTimeProjectAccount?.projectId === accountProjectId ? (
                     <Surface mode="light" style={{ padding: uiTokens.space.md, gap: uiTokens.space.sm }}>
                       <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>Temporary credentials · shown once</Text>
@@ -839,9 +911,22 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                   {projectAccounts.length ? projectAccounts.map((account) => (
                     <View key={account.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md, paddingVertical: uiTokens.space.sm, borderBottomColor: palette.border, borderBottomWidth: 1 }}>
                       <KeyValue label="Username" value={account.username} />
+                      <KeyValue label="Recovery email" value={account.recoveryEmail ?? 'Not set'} />
                       <Badge mode="light" tone={statusTone(account.status)}>{account.status.toUpperCase()}</Badge>
-                      {account.status === 'active' ? <ActionButton label="Reset password" variant="secondary" disabled={busy} onPress={() => void resetProjectAccountPassword(account)} /> : null}
+                      {account.status === 'active' ? <ActionButton label="Assign temporary password" variant="secondary" disabled={busy} onPress={() => void resetProjectAccountPassword(account)} /> : null}
+                      {account.status === 'active' ? <ActionButton label="Send reset link" variant="secondary" disabled={busy || !account.recoveryEmail} onPress={() => void sendProjectPasswordResetLink(account)} /> : null}
+                      {account.status !== 'deleted' ? <ActionButton label={account.recoveryEmail ? 'Change email' : 'Add email'} variant="secondary" disabled={busy} onPress={() => { setRecoveryEmailAccountId(account.id); setRecoveryEmailDraft(account.recoveryEmail ?? ''); }} /> : null}
                       {account.status === 'active' ? <ActionButton label="Suspend account" variant="secondary" disabled={busy} onPress={() => void suspendProjectAccount(account)} /> : null}
+                      {account.status !== 'deleted' ? <ActionButton label="Delete account" variant="secondary" disabled={busy} onPress={() => void deleteProjectAccount(account)} /> : null}
+                      {recoveryEmailAccountId === account.id ? (
+                        <View style={{ flexBasis: '100%', gap: uiTokens.space.sm }}>
+                          <FormField mode="light" label="Recovery email" value={recoveryEmailDraft} onChangeText={setRecoveryEmailDraft} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="manager@example.com" maxLength={254} />
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                            <ActionButton label="Save email" loading={busy} disabled={!recoveryEmailDraft.trim()} onPress={() => void saveProjectRecoveryEmail(account)} />
+                            <ActionButton label="Cancel" variant="secondary" disabled={busy} onPress={() => { setRecoveryEmailAccountId(null); setRecoveryEmailDraft(''); }} />
+                          </View>
+                        </View>
+                      ) : null}
                     </View>
                   )) : null}
                 </>

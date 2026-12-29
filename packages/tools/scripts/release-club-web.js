@@ -191,6 +191,50 @@ function readPackageVersion() {
   return version;
 }
 
+function parseVersion(version) {
+  const match = String(version).match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (!match) return null;
+  return match.slice(1).map((part) => Number.parseInt(part, 10));
+}
+
+function compareVersions(left, right) {
+  const leftParts = parseVersion(left);
+  const rightParts = parseVersion(right);
+  if (!leftParts || !rightParts) {
+    throw new Error(`Invalid semantic version comparison: ${left} and ${right}`);
+  }
+
+  for (let index = 0; index < leftParts.length; index += 1) {
+    if (leftParts[index] !== rightParts[index]) {
+      return leftParts[index] > rightParts[index] ? 1 : -1;
+    }
+  }
+  return 0;
+}
+
+function readLatestTagVersion() {
+  const localTags = runAndRead('git', ['tag', '--list', `${TAG_PREFIX}*`], { log: false });
+  const remoteTags = runAndRead('git', ['ls-remote', '--tags', 'origin', `refs/tags/${TAG_PREFIX}*`], { log: false });
+  const versions = new Set();
+
+  for (const tag of localTags.split('\n')) {
+    const version = tag.trim().startsWith(TAG_PREFIX) ? tag.trim().slice(TAG_PREFIX.length) : '';
+    if (parseVersion(version)) versions.add(version);
+  }
+
+  for (const line of remoteTags.split('\n')) {
+    const ref = line.trim().split(/\s+/)[1] || '';
+    const tag = ref.replace(/\^\{\}$/, '');
+    if (!tag.startsWith(`refs/tags/${TAG_PREFIX}`)) continue;
+    const version = tag.slice(`refs/tags/${TAG_PREFIX}`.length);
+    if (parseVersion(version)) versions.add(version);
+  }
+
+  return [...versions].reduce((latest, version) => (
+    latest === null || compareVersions(version, latest) > 0 ? version : latest
+  ), null);
+}
+
 function bumpVersion(version, bumpType = 'patch') {
   const parts = version.split('.').map((part) => Number.parseInt(part, 10));
   if (parts.length !== 3 || parts.some((part) => Number.isNaN(part))) {
@@ -266,7 +310,11 @@ function main() {
 
     ensureCleanGitState(options);
 
-    const currentVersion = readPackageVersion();
+    const packageVersion = readPackageVersion();
+    const latestTagVersion = readLatestTagVersion();
+    const currentVersion = latestTagVersion && compareVersions(latestTagVersion, packageVersion) > 0
+      ? latestTagVersion
+      : packageVersion;
     const bump = options.bump || 'patch';
     if (!VALID_BUMPS.has(bump)) {
       throw new Error(`Invalid bump type "${bump}"`);
@@ -278,6 +326,9 @@ function main() {
     console.log('Club web release plan');
     console.log(`  Branch:      ${branch}`);
     console.log(`  Current:     ${currentVersion}`);
+    if (currentVersion !== packageVersion) {
+      console.log(`  Package:     ${packageVersion} (behind the latest published tag)`);
+    }
     console.log(`  Next:        ${nextVersion}`);
     console.log(`  Bump:        ${bump}`);
     console.log(`  Tag:         ${TAG_PREFIX}${nextVersion}`);

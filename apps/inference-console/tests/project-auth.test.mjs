@@ -8,6 +8,8 @@ import { pkceChallenge, pkceMatches, safeRedirectUri } from '../lib/server/proje
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 const loginRoute = readFileSync(`${appRoot}/app/api/auth/password/login/route.ts`, 'utf8');
 const accountRoute = readFileSync(`${appRoot}/app/api/admin/project-accounts/route.ts`, 'utf8');
+const passwordResetService = readFileSync(`${appRoot}/lib/server/project-password-reset.ts`, 'utf8');
+const resetPasswordPanel = readFileSync(`${appRoot}/components/ResetPasswordPanel.tsx`, 'utf8');
 const oauthAuthorize = readFileSync(`${appRoot}/app/api/oauth/authorize/route.ts`, 'utf8');
 const oauthToken = readFileSync(`${appRoot}/app/api/oauth/token/route.ts`, 'utf8');
 const mcpRoute = readFileSync(`${appRoot}/app/api/mcp/route.ts`, 'utf8');
@@ -64,6 +66,18 @@ test('project sign-in is partner-only, throttled, and gated by the deployment fl
   assert.match(accountRoute, /project_account\.password_reset/);
   assert.match(accountRoute, /project_mcp_access_tokens SET revoked_at/);
   assert.match(accountRoute, /'project_account\.created'/);
+});
+
+test('administrator password reset records the inference relay user as token requester and audit actor', () => {
+  assert.match(passwordResetService, /SELECT user_id FROM inference_relay\.users[\s\S]*WHERE hashpass_user_id = \$1 AND status = 'active'/);
+  assert.match(passwordResetService, /requestedByRelayUserId = actor\.rows\[0\]\?\.user_id \?\? null/);
+  assert.match(passwordResetService, /\[tokenHash, account\.account_id, requestedByRelayUserId\]/);
+  assert.match(passwordResetService, /\[requestedByRelayUserId, account\.account_id, account\.project_slug, account\.username\]/);
+});
+
+test('reset link capture keeps the token when Strict Mode repeats the mount effect', () => {
+  assert.match(resetPasswordPanel, /if \(tokenFromLink !== null\) setToken\(tokenFromLink\)/);
+  assert.match(resetPasswordPanel, /window\.history\.replaceState\(null, '', `\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\)/);
 });
 
 test('public MCP client registration is feature-gated and receives a dedicated edge limit', () => {
