@@ -41,6 +41,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.39
+
+- Internal inference console release.
+
 ## 0.1.38
 
 - Show per-model limits and reference pricing in the project dashboard
