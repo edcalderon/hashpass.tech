@@ -99,6 +99,8 @@ export async function POST(request: Request) {
     ...limited.body,
     model: providerQualifiedModel(model.provider_code, model.provider_model_id),
   };
+  // Bifrost's fallback list must come from an approved profile configuration, not API-key input.
+  delete body.fallbacks;
   if (body.stream === true) {
     const streamOptions = body.stream_options && typeof body.stream_options === 'object' && !Array.isArray(body.stream_options)
       ? body.stream_options as Record<string, unknown>
