@@ -7,10 +7,16 @@ location and never add credentials here.
 
 ## Verified state
 
-- The `inference-console-v0.1.25` production deployment and bounded live OpenAI
-  smoke completed successfully. The request returned 28 total tokens in about
-  5.2 seconds, and normal cleanup revoked the temporary key. The successful
-  response required an audit write, but no direct audit-row readback was done.
+- The separately versioned production tag `inference-console-v0.1.25` and its
+  bounded live OpenAI smoke completed successfully. The request returned 28
+  total tokens in about 5.2 seconds, and normal cleanup revoked the temporary
+  key. The successful response required an audit write, but no direct audit-row
+  readback was done. The main branch at this PR's base has app package version
+  0.1.23, so this result is historical evidence for the separately deployed
+  v0.1.25 tag, not a test of the main-branch package snapshot.
+- The current main-branch deployment workflow contains the live completion
+  step. The app package on main predates the v0.1.25 change that removed the
+  model-catalog preflight which blocked the earlier production smoke attempt.
 - The workflow builds on a GitHub-hosted runner, validates that the tag version
   matches the app version and that its commit is on `develop`, then deploys the
   release image by digest from a dedicated self-hosted runner. Third-party
@@ -28,7 +34,7 @@ location and never add credentials here.
 
 ## Findings
 
-- **P2 — Model-profile limits are not enforced.** The completion route forwards
+- **P2 — Model-profile limits are not enforced.** The v0.1.25 completion route forwards
   caller token fields without applying the selected profile's configured
   limits. Partner API keys should remain gated until request-time enforcement
   and regression coverage are added.

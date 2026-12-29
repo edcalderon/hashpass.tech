@@ -45,7 +45,7 @@ credential; it is not a client API key. Existing virtual keys created before
 the fingerprint migration must be revoked and reissued before they can call
 this API.
 
-The production tag workflow also runs one live OpenAI smoke request after deploy.
+The current main-branch deployment workflow also runs one live OpenAI smoke request after deploy.
 It uses a short-lived GitHub OIDC token restricted to this repository's
 `inference-production` deployment workflow. The Console verifies the token
 signature and exact repository, environment, workflow file and release tag,
@@ -57,20 +57,22 @@ The workflow calls the public smoke endpoint; the Console exercises
 `/api/v1/models` and `/api/v1/chat/completions` through its local Next.js HTTP
 listener. The Console revokes the temporary key in a cleanup
 path and records safe audit metadata. The raw key and prompt are never returned
-or logged. Production tag `inference-console-v0.1.25` passed a live request
-through HASHPASS and Bifrost to OpenAI: 28 total tokens, about 5.2 seconds, and
-successful temporary-key revocation. The v0.1.24 attempt stopped before a
-completion because its Bifrost catalog preflight rejected the configured model;
-v0.1.25 now lets the actual completion verify routing. This route cannot create
+or logged. The separately versioned production tag
+`inference-console-v0.1.25` passed a live request through HASHPASS and Bifrost
+to OpenAI: 28 total tokens, about 5.2 seconds, and successful temporary-key
+revocation. The main branch at this PR's base has app package version 0.1.23;
+the v0.1.25 production result is historical evidence for that separately
+deployed tag, not a run of the main-branch package snapshot. The v0.1.24 attempt
+stopped before a completion because its Bifrost catalog preflight rejected the
+configured model; v0.1.25 removed that preflight dependency. This route cannot create
 or administer arbitrary projects, profiles, provider keys or user sessions. The
 provider connection stores a durable
 terms-review reference; the workflow is recorded as the actor that creates the
 connection. Root release `v1.9.252` deployed V194 before this route. The
 successful v0.1.25 response required its audit write to complete; a direct
 audit-row readback was not performed. The default model is
-`gpt-6-luna`; set
-`INFERENCE_SMOKE_MODEL_ID` in the Console's protected Infisical runtime path to
-test another OpenAI model allowed by the Bifrost provider key. The smoke request
+`gpt-6-luna`; the supported optional `INFERENCE_SMOKE_MODEL_ID` setting can
+select another OpenAI model allowed by the Bifrost provider key. The smoke request
 uses the actual completion result to verify model routing; it does not require
 the model to appear in Bifrost's management catalog first.
 
@@ -127,10 +129,12 @@ digest from a dedicated self-hosted runner. GitHub OIDC supplies short-lived
 access for the deployment. Detailed infrastructure identifiers and operator
 commands belong in an access-controlled runbook, not this public README.
 
-Version `inference-console-v0.1.25` is deployed. Its image build, deployment,
-public reachability checks, live bounded OpenAI completion, and temporary-key
-cleanup passed. The live smoke returned 28 total tokens in about 5.2 seconds.
-It only verifies the reserved first-party route; partner onboarding,
+Production app tag `inference-console-v0.1.25` is deployed. Its image build,
+deployment, public reachability checks, live bounded OpenAI completion, and
+temporary-key cleanup passed. The live smoke returned 28 total tokens in about
+5.2 seconds. The main branch at this PR's base still has app package version
+0.1.23, so this production result belongs to the separately deployed v0.1.25
+tag. The smoke verifies the reserved first-party route; partner onboarding,
 cross-project isolation, and signed-in admin/non-admin behavior remain
 unverified.
 
