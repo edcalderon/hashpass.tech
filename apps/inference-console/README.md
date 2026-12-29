@@ -42,33 +42,34 @@ once. Store it in that service's secret manager. HASHPASS stores only a
 domain-separated HMAC fingerprint, and Bifrost owns the virtual key. The
 `INFERENCE_SESSION_ENCRYPTION_KEY` must stay stable across app instances;
 rotating it invalidates project-key fingerprints and requires reissuing those
-keys. The previous Bifrost provider credential named `inference` is an upstream provider
-credential; it is not a client API key. Existing virtual keys created before
-the fingerprint migration must be revoked and reissued before they can call
-this API.
+keys. The previous Bifrost provider credential named `inference` is an upstream
+provider credential; it is not a client API key. Existing virtual keys created
+before the fingerprint migration must be revoked and reissued before they can
+call this API.
 
 ### Project accounts and MCP
 
-The source revision adds a global-admin project-account route at
+The current `develop` source adds a global-admin project-account route at
 `POST /api/admin/project-accounts` and a project-only key surface at
 `/api/project/keys`, backed by the project-scoped account guard. Project
 accounts are attached to one approved partner project, use scrypt password
-hashes, receive an eight-hour absolute / thirty-
-minute idle session, and must change the initial password before key or MCP
-access. The Console generates a high-entropy temporary password and shows it
-once after creation or reset; it is never written to `.env` or stored in
-plaintext. Password reset revokes browser sessions and MCP tokens. Login
-failures are throttled by keyed username/source-address pairs and by a
-source-address limit at the public edge. The global-admin Console can suspend
-an account; suspension revokes its browser sessions and blocks its MCP tokens.
-Project API keys are project credentials and stay active until explicitly
-revoked, including after an account reset or suspension.
+hashes, receive an eight-hour absolute and thirty-minute idle session, and must
+change the initial password before key or MCP access. The Console generates a
+high-entropy temporary password and shows it once after creation or reset; it
+is never written to `.env` or stored in plaintext. Password reset revokes
+browser sessions and MCP tokens. Login failures are throttled by keyed
+username/source-address pairs and by a source-address limit at the public edge.
+The global-admin Console can suspend an account; suspension revokes its browser
+sessions and blocks its MCP tokens. Project API keys are project credentials
+and stay active until explicitly revoked, including after an account reset or
+suspension.
 
 Partner account creation, sign-in, and MCP registration require
 `INFERENCE_PARTNER_ACCOUNTS_ENABLED=true`. Keep this setting false until the
-model-profile token-limit and key-revocation consistency findings are closed,
-partner isolation is verified, and an approved partner reference is recorded.
-The feature is not enabled in the currently deployed v0.1.25 application.
+request-control and revocation fixes are deployed, partner isolation is
+verified, approved partner models and the approval reference are recorded, and
+the remaining production checks are complete. The feature is not enabled in
+the deployed v0.1.25 application.
 
 The Streamable HTTP MCP endpoint is `/api/mcp`. Its OAuth authorization server
 uses dynamic public-client registration, exact HTTPS or loopback redirect URI
@@ -81,13 +82,13 @@ Project key management derives scope from the authenticated project session or
 OAuth token; a caller-supplied project ID cannot change the project boundary.
 Public client registration receives a dedicated 5-requests-per-minute source
 address limit at the public Nginx edge, in addition to the shared API limit.
-Project-manager key creation is capped at 60 requests/minute and 100,000
-tokens/minute per Bifrost key. The MCP source implementation is not available in
-production until a later inference-console tag is deployed and the feature
-flag is explicitly enabled.
+Project-manager key creation is capped at 60 requests per minute and 100,000
+tokens per minute per Bifrost key. These source changes are not available in
+production until a later inference-console tag is deployed and the feature flag
+is explicitly enabled.
 
-The production tag workflow also runs one live OpenAI smoke request after deploy.
-It uses a short-lived GitHub OIDC token restricted to this repository's
+The production tag workflow runs one live OpenAI smoke request after deploy. It
+uses a short-lived GitHub OIDC token restricted to this repository's
 `inference-production` deployment workflow. The Console verifies the token
 signature and exact repository, environment, workflow file and release tag,
 then creates a reserved first-party `inference-openai-smoke` scope and a
@@ -96,32 +97,33 @@ Console records the exact trusted workflow principal as the machine actor; it
 does not depend on a human Console session or create an administrator account.
 The workflow calls the public smoke endpoint; the Console exercises
 `/api/v1/models` and `/api/v1/chat/completions` through its local Next.js HTTP
-listener. The Console revokes the temporary key in a cleanup
-path and records safe audit metadata. The raw key and prompt are never returned
-or logged. Production tag `inference-console-v0.1.25` passed a live request
-through HASHPASS and Bifrost to OpenAI: 28 total tokens, about 5.2 seconds, and
-successful temporary-key revocation. The v0.1.24 attempt stopped before a
-completion because its Bifrost catalog preflight rejected the configured model;
-v0.1.25 now lets the actual completion verify routing. This route cannot create
-or administer arbitrary projects, profiles, provider keys or user sessions. The
-provider connection stores a durable
-terms-review reference; the workflow is recorded as the actor that creates the
-connection. Root release `v1.9.252` deployed V194 before this route. The
-successful v0.1.25 response required its audit write to complete; a direct
-audit-row readback was not performed. The default model is
-`gpt-6-luna`; set
-`INFERENCE_SMOKE_MODEL_ID` in the Console's protected Infisical runtime path to
-test another OpenAI model allowed by the Bifrost provider key. The smoke request
-uses the actual completion result to verify model routing; it does not require
-the model to appear in Bifrost's management catalog first.
+listener. The Console revokes the temporary key in a cleanup path and records
+safe audit metadata. The raw key and prompt are never returned or logged.
+
+Production tag `inference-console-v0.1.25` passed a live request through HASHPASS
+and Bifrost to OpenAI: 28 total tokens, about 5.2 seconds, and successful
+temporary-key revocation. This is historical evidence for that separately
+deployed tag. The v0.1.24 attempt stopped before a completion because its
+Bifrost catalog preflight rejected the configured model; v0.1.25 lets the actual
+completion verify routing. The smoke route cannot create or administer
+arbitrary projects, profiles, provider keys or user sessions. The provider
+connection stores a durable terms-review reference; the workflow is recorded as
+the actor that creates the connection. Root release `v1.9.252` deployed V194
+before this route. The successful response required its audit write to
+complete; a direct audit-row readback was not performed. The default model is
+`gpt-6-luna`; set `INFERENCE_SMOKE_MODEL_ID` in the Console's protected
+Infisical runtime path to test another OpenAI model allowed by the Bifrost
+provider key. The smoke request uses the actual completion result to verify
+model routing; it does not require the model to appear in Bifrost's management
+catalog first.
 
 This smoke is not a partner-readiness test. The v0.1.25 production deployment
-had two P2 API-control findings covering model-profile limits and key-revocation
-failure handling. The current feature branch adds request-time profile caps and
-fail-closed, retryable revocation. Local regression tests cover both controls;
-they are not in production until the change is merged and deployed. Keep
+had P2 API-control findings for model-profile limits and key-revocation
+failure handling. The current `develop` source adds request-time profile caps
+and fail-closed, retryable revocation, with local regression coverage. These
+fixes are not in production until the reviewed app release is deployed. Keep
 `INFERENCE_PARTNER_ACCOUNTS_ENABLED=false` until then and until the partner
-approval record and tenant-isolation checks are complete.
+approval, approved model aliases, and tenant-isolation checks are complete.
 
 Client smoke check (use a small prompt and an alias returned by `/models`):
 
@@ -171,16 +173,16 @@ digest from a dedicated self-hosted runner. GitHub OIDC supplies short-lived
 access for the deployment. Detailed infrastructure identifiers and operator
 commands belong in an access-controlled runbook, not this public README.
 
-Version `inference-console-v0.1.25` is deployed. Its image build, deployment,
-public reachability checks, live bounded OpenAI completion, and temporary-key
-cleanup passed. The live smoke returned 28 total tokens in about 5.2 seconds.
-It only verifies the reserved first-party route; partner onboarding,
-cross-project isolation, and signed-in admin/non-admin behavior remain
-unverified.
+Production app tag `inference-console-v0.1.25` is deployed. Its image build,
+deployment, public reachability checks, live bounded OpenAI completion, and
+temporary-key cleanup passed. The live smoke returned 28 total tokens in about
+5.2 seconds. It only verifies the reserved first-party route; partner
+onboarding, cross-project isolation, and signed-in admin/non-admin behavior
+remain unverified.
 
 The 2026-12-28 production settings readback found that the deployment
-environment allows app release tags matching `inference-console-v*`, but has
-no required reviewer. The active repository tag ruleset does not cover these
+environment allows app release tags matching `inference-console-v*`, but has no
+required reviewer. The active repository tag ruleset does not cover these
 app-specific tags. The workflow's version and ancestry checks remain active,
 but a deployment reviewer and matching tag protection are needed before
 calling production approval-gated.
@@ -194,17 +196,18 @@ is retained for 30 days.
 ### Security review status
 
 The v0.1.25 production source has P2 findings for model-profile limits and
-key-revocation failure handling. The current feature branch adds controls and
+key-revocation failure handling. The current `develop` source adds controls and
 regression coverage for both; they remain production findings until a reviewed
-release is deployed. A temporary smoke key also has no automatic expiry after
-an abrupt process stop. Partner account provisioning stays disabled until the
-release, approval record, and tenant-isolation checks are complete.
+app release is deployed. A temporary smoke key also has no automatic expiry
+after an abrupt process stop. Partner account provisioning stays disabled until
+the fixes are deployed, partner approval and model aliases are recorded, and
+tenant-isolation checks are complete.
 
 The infrastructure review found additional hardening work around explicit
 container restrictions, HSTS duration, and digest-pinning the Node base image.
-See the [public security status](docs/security-status.md) for the
-current findings and verification scope. The report excludes hostnames,
-project identifiers, secret paths, IP addresses, and private network layout.
+See the [public security status](docs/security-status.md) for the current
+findings and verification scope. The report excludes hostnames, project
+identifiers, secret paths, IP addresses, and private network layout.
 
 ### Release operator checks
 
