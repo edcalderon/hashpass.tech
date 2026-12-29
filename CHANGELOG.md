@@ -1,3 +1,18 @@
+## [1.9.256](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.255...v1.9.256) (2026-12-29)
+
+
+### Bug Fixes
+
+* **migrations:** apply inference account schema ([db5ff07](https://github.com/hashpass-tech/hashpass.tech/commit/db5ff07dc43c2441e48c13224fc7e2a56daaf594))
+### Release Highlights
+- apply inference account schema
+
+### Release scope
+- Compared with: `v1.9.255` (the previous global release tag)
+
+### Affected products & packages
+- Release tooling
+
 ## [1.9.255](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.254...v1.9.255) (2026-12-29)
 
 
