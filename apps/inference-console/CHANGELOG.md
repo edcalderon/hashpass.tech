@@ -33,6 +33,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.31
+
+- Explain project account creation readiness and blocking checks
+
 ## 0.1.30
 
 - Clarify partner account eligibility, record approval when converting first-party projects, and open account setup after partner registration
