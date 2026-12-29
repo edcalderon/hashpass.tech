@@ -55,21 +55,40 @@ test('modern MCP requests require a protocol version and client capabilities in 
   assert.equal(resolveMcpProtocol(missingCapabilities.request, missingCapabilities.method, missingCapabilities.params).kind, 'invalid_params');
 });
 
-test('legacy MCP handshake versions and pre-header 2025-03-26 clients remain supported', () => {
-  const legacy = resolveMcpProtocol(
+test('legacy initialize negotiates without a version header and requires it afterward', () => {
+  for (const protocolVersion of ['2025-11-25', '2025-06-18']) {
+    const initialize = resolveMcpProtocol(
+      new Request('https://hash.technology/api/mcp'),
+      'initialize',
+      { protocolVersion },
+    );
+    const subsequentRequest = resolveMcpProtocol(
+      new Request('https://hash.technology/api/mcp'),
+      'tools/list',
+      { _meta: { 'io.modelcontextprotocol/protocolVersion': protocolVersion } },
+    );
+    assert.deepEqual(initialize, { ok: true, protocolVersion });
+    assert.deepEqual(subsequentRequest, { ok: false, kind: 'header_mismatch', protocolVersion });
+  }
+
+  const oldestInitialize = resolveMcpProtocol(
+    new Request('https://hash.technology/api/mcp'),
+    'initialize',
+    { protocolVersion: '2025-03-26' },
+  );
+  const headerlessFollowUp = resolveMcpProtocol(
+    new Request('https://hash.technology/api/mcp'),
+    'ping',
+    {},
+  );
+  const legacyWithHeader = resolveMcpProtocol(
     new Request('https://hash.technology/api/mcp', { headers: { 'mcp-protocol-version': '2025-11-25' } }),
     'initialize',
     { protocolVersion: '2025-11-25' },
   );
-  const earliest = resolveMcpProtocol(new Request('https://hash.technology/api/mcp'), 'ping', {});
-  const missingLegacyVersionHeader = resolveMcpProtocol(
-    new Request('https://hash.technology/api/mcp'),
-    'initialize',
-    { protocolVersion: '2025-11-25' },
-  );
-  assert.deepEqual(legacy, { ok: true, protocolVersion: '2025-11-25' });
-  assert.deepEqual(earliest, { ok: true, protocolVersion: '2025-03-26' });
-  assert.deepEqual(missingLegacyVersionHeader, { ok: false, kind: 'header_mismatch', protocolVersion: '2025-11-25' });
+  assert.deepEqual(oldestInitialize, { ok: true, protocolVersion: '2025-03-26' });
+  assert.deepEqual(headerlessFollowUp, { ok: false, kind: 'header_mismatch', protocolVersion: '2025-03-26' });
+  assert.deepEqual(legacyWithHeader, { ok: true, protocolVersion: '2025-11-25' });
   assert.deepEqual(MCP_SUPPORTED_PROTOCOLS, ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26']);
 });
 

@@ -44,7 +44,9 @@ export function resolveMcpProtocol(request: Request, method: string, params: Rec
     };
   }
 
-  if (requestedVersion !== '2025-03-26' && !headerVersion) {
+  // Legacy initialize negotiates from params.protocolVersion; the transport
+  // header is required on every request after the version has been negotiated.
+  if (method !== 'initialize' && !headerVersion) {
     return { ok: false, kind: 'header_mismatch', protocolVersion: requestedVersion };
   }
 
