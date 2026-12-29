@@ -152,7 +152,7 @@ jobs:
           '
           allowed_status=""
           for attempt in {1..30}; do
-            allowed_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            allowed_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
               --max-time 3 --request POST \
               --header 'content-type: application/json' \
               --data '{}' \
@@ -166,13 +166,13 @@ jobs:
             echo "Subscription tunnel did not route the Anthropic messages request to Bifrost (HTTP ${allowed_status:-no response})." >&2
             exit 1
           fi
-          denied_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+          denied_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
             --max-time 3 http://127.0.0.1:18081/bifrost/api/providers || true)"
           if [[ "$denied_status" != "404" ]]; then
             echo "Subscription tunnel unexpectedly exposed a non-inference route (HTTP ${denied_status:-no response})." >&2
             exit 1
           fi
-          method_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+          method_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
             --max-time 3 http://127.0.0.1:18081/bifrost/anthropic/v1/messages || true)"
           if [[ "$method_status" != "403" ]]; then
             echo "Subscription tunnel unexpectedly accepted a non-POST inference method (HTTP ${method_status:-no response})." >&2
@@ -310,11 +310,12 @@ jobs:
             --file ops/self-hosted/inference-relay/compose.yaml \
             --file ops/self-hosted/inference-relay/compose.subscription-test.yaml \
             config --format json | python3 -c 'import json,sys; d=json.load(sys.stdin); g=d["services"]["gateway"]; print("resolved_gateway_ports=" + json.dumps(g.get("ports", []))); print("resolved_private_network=" + json.dumps(d["networks"]["private"]))'
-          for service in bifrost gateway; do
+          for service in bifrost gateway subscription-test-tunnel; do
             container_id="$(docker compose \
               --env-file /dev/null \
               --project-name hashpass-inference-relay-smoke \
               --file ops/self-hosted/inference-relay/compose.yaml \
+              --file ops/self-hosted/inference-relay/compose.subscription-test.yaml \
               ps --all --quiet "$service")"
             if [[ -z "$container_id" ]]; then
               echo "${service}_container=absent"
@@ -343,6 +344,7 @@ jobs:
             --env-file /dev/null \
             --project-name hashpass-inference-relay-smoke \
             --file ops/self-hosted/inference-relay/compose.yaml \
+            --file ops/self-hosted/inference-relay/compose.subscription-test.yaml \
             logs --no-color --tail=80 > "$RUNNER_TEMP/relay-startup.log" 2>&1 || true
           python3 - "$RUNNER_TEMP/relay-startup.log" "$RUNNER_TEMP/bifrost-smoke.env" <<'PY'
           from pathlib import Path
