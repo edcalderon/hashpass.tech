@@ -11,6 +11,7 @@ import type {
   BifrostProviderKeyOption,
   CreatedInternalVirtualKey,
   CreatedProjectAccountBootstrap,
+  InternalProject,
   ProjectAccount,
   ProjectAccountPasswordMode,
   ProjectAccountStatusFilter,
@@ -63,6 +64,8 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   const [description, setDescription] = useState('');
   const [projectKind, setProjectKind] = useState<ProjectKind>('first_party');
   const [partnerApprovalReference, setPartnerApprovalReference] = useState('');
+  const [partnerConversionProjectId, setPartnerConversionProjectId] = useState<string | null>(null);
+  const [partnerConversionReference, setPartnerConversionReference] = useState('');
   const [connectionName, setConnectionName] = useState('');
   const [providerCode, setProviderCode] = useState('');
   const [providerCredential, setProviderCredential] = useState('');
@@ -151,7 +154,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
           partnerApprovalReference: projectKind === 'partner' ? partnerApprovalReference : undefined,
         }),
       });
-      const result = await response.json() as { error?: string };
+      const result = await response.json() as { error?: string; project?: { id: string; displayName: string } };
       if (!response.ok) throw new Error(result.error ?? 'Project could not be saved');
       setSlug('');
       setDisplayName('');
@@ -160,12 +163,44 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
       setProjectKind('first_party');
       setPartnerApprovalReference('');
       await refresh();
-      setTab('scopes');
-      setMessage(projectKind === 'partner'
-        ? 'Approved partner project created and approval recorded in the audit log.'
-        : 'HASHPASS project created and recorded in the audit log.');
+      if (projectKind === 'partner' && result.project?.id) {
+        setTab('accounts');
+        await loadProjectAccounts(result.project.id);
+        setMessage(`${result.project.displayName} is registered as an approved partner. Continue with project-account setup below.`);
+      } else {
+        setTab('scopes');
+        setMessage('HASHPASS first-party project created and recorded in the audit log.');
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Project could not be saved');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function convertProjectToPartner(project: InternalProject) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch('/api/admin/projects/partner-approval', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
+        body: JSON.stringify({
+          projectId: project.id,
+          partnerApprovalReference: partnerConversionReference,
+        }),
+      });
+      const result = await response.json() as { error?: string; project?: { id: string; displayName: string } };
+      if (!response.ok) throw new Error(result.error ?? 'Project could not be converted to an approved partner');
+      setPartnerConversionProjectId(null);
+      setPartnerConversionReference('');
+      await refresh();
+      setTab('accounts');
+      await loadProjectAccounts(project.id);
+      setMessage(`${project.displayName} is now registered as an approved partner. Project accounts are available below.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Project could not be converted to an approved partner');
     } finally {
       setBusy(false);
     }
@@ -611,6 +646,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
     audit: 'Recent activity',
   }[tab];
   const partnerProjects = snapshot.projects.filter((project) => project.status === 'active' && project.projectKind === 'partner');
+  const activeFirstPartyProjects = snapshot.projects.filter((project) => project.status === 'active' && project.projectKind === 'first_party');
   const visibleProjectAccounts = projectAccounts.filter((account) => {
     const matchesStatus = accountStatusFilter === 'all' || account.status === accountStatusFilter;
     const query = accountSearch.trim().toLowerCase();
@@ -930,7 +966,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
           <View style={{ gap: uiTokens.space.md }}>
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Register a project</Text>
-              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Register a HASHPASS application or an individually approved partner. Project registration does not issue access; model grants and project API keys are controlled separately.</Text>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Register a HASHPASS application or an individually approved partner. External organizations must use Approved partner to appear in Project accounts. If one was registered as first-party, convert it below by recording its approval reference.</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.md }}>
                 <View style={{ minWidth: 220, flexGrow: 1 }}><FormField mode="light" label="Scope slug" value={slug} onChangeText={setSlug} autoCapitalize="none" placeholder="agent-core" maxLength={63} /></View>
                 <View style={{ minWidth: 220, flexGrow: 1 }}><FormField mode="light" label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Agent Core" maxLength={120} /></View>
@@ -953,13 +989,58 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Registered projects</Text>
               {snapshot.projects.length ? snapshot.projects.map((project) => (
-                <View key={project.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md, paddingVertical: uiTokens.space.md, borderBottomColor: palette.border, borderBottomWidth: 1 }}>
-                  <KeyValue label="Application" value={project.displayName} />
-                  <KeyValue label="Scope" value={project.slug} />
-                  <KeyValue label="App key" value={project.appKey} />
-                  <KeyValue label="Partner approval" value={project.partnerApprovalReference ?? 'Not required · first-party'} />
-                  <Badge mode="light" tone={project.projectKind === 'partner' ? 'accent' : 'neutral'}>{project.projectKind.replaceAll('_', ' ').toUpperCase()}</Badge>
-                  <Badge mode="light" tone={statusTone(project.status)}>{project.status.toUpperCase()}</Badge>
+                <View key={project.id} style={{ gap: uiTokens.space.sm, paddingVertical: uiTokens.space.md, borderBottomColor: palette.border, borderBottomWidth: 1 }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md }}>
+                    <KeyValue label="Application" value={project.displayName} />
+                    <KeyValue label="Scope" value={project.slug} />
+                    <KeyValue label="App key" value={project.appKey} />
+                    <KeyValue label="Partner approval" value={project.partnerApprovalReference ?? 'Not required · first-party'} />
+                    <Badge mode="light" tone={project.projectKind === 'partner' ? 'accent' : 'neutral'}>{project.projectKind.replaceAll('_', ' ').toUpperCase()}</Badge>
+                    <Badge mode="light" tone={statusTone(project.status)}>{project.status.toUpperCase()}</Badge>
+                    {project.status === 'active' && project.projectKind === 'first_party' ? (
+                      <ActionButton
+                        label="Convert to approved partner"
+                        variant="secondary"
+                        disabled={busy}
+                        onPress={() => {
+                          setPartnerConversionProjectId(project.id);
+                          setPartnerConversionReference('');
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                  {partnerConversionProjectId === project.id ? (
+                    <View style={{ gap: uiTokens.space.sm }}>
+                      <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>
+                        Record the approval reference for {project.displayName}. Its project ID and model grants stay attached.
+                      </Text>
+                      <FormField
+                        mode="light"
+                        label="Partner approval reference"
+                        value={partnerConversionReference}
+                        onChangeText={setPartnerConversionReference}
+                        placeholder="Agreement or approval ticket"
+                        maxLength={500}
+                      />
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                        <ActionButton
+                          label="Record approval and convert"
+                          loading={busy}
+                          disabled={!partnerConversionReference.trim()}
+                          onPress={() => void convertProjectToPartner(project)}
+                        />
+                        <ActionButton
+                          label="Cancel"
+                          variant="secondary"
+                          disabled={busy}
+                          onPress={() => {
+                            setPartnerConversionProjectId(null);
+                            setPartnerConversionReference('');
+                          }}
+                        />
+                      </View>
+                    </View>
+                  ) : null}
                 </View>
               )) : <EmptyState title="No projects registered" body="Use this form to add a first-party HASHPASS service or an approved partner project." />}
             </Surface>
@@ -1021,8 +1102,30 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                 </>
               ) : (
                 <>
-                  <EmptyState title="No active approved partner projects" body="Register and approve a partner project before creating project manager accounts." />
-                  <ActionButton label="Open project setup" variant="secondary" onPress={() => setTab('scopes')} />
+                  <EmptyState
+                    title={activeFirstPartyProjects.length ? 'Your projects are registered as first-party' : 'No active approved partner projects'}
+                    body={activeFirstPartyProjects.length
+                      ? 'Project accounts are only available for approved partner projects. Select a project below to record its partner approval in Projects.'
+                      : 'Register an external organization as an approved partner before creating project manager accounts.'}
+                  />
+                  {activeFirstPartyProjects.map((project) => (
+                    <View key={project.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md }}>
+                      <KeyValue label="First-party project" value={`${project.displayName} · ${project.slug}`} />
+                      <ActionButton
+                        label="Convert to approved partner"
+                        variant="secondary"
+                        disabled={busy}
+                        onPress={() => {
+                          setPartnerConversionProjectId(project.id);
+                          setPartnerConversionReference('');
+                          setTab('scopes');
+                        }}
+                      />
+                    </View>
+                  ))}
+                  {!activeFirstPartyProjects.length ? (
+                    <ActionButton label="Open project setup" variant="secondary" onPress={() => setTab('scopes')} />
+                  ) : null}
                 </>
               )}
               {accountProjectId && accountProvisioningEnabled === false ? (

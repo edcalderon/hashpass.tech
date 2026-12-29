@@ -7,6 +7,11 @@ export type ProjectInput = {
   partnerApprovalReference?: unknown;
 };
 
+export type ProjectPartnerApprovalInput = {
+  projectId?: unknown;
+  partnerApprovalReference?: unknown;
+};
+
 export type ProviderKeyLinkInput = {
   connectionName?: unknown;
   providerCode?: unknown;

@@ -8,6 +8,7 @@ import { pkceChallenge, pkceMatches, safeRedirectUri } from '../lib/server/proje
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 const loginRoute = readFileSync(`${appRoot}/app/api/auth/password/login/route.ts`, 'utf8');
 const accountRoute = readFileSync(`${appRoot}/app/api/admin/project-accounts/route.ts`, 'utf8');
+const partnerApprovalRoute = readFileSync(`${appRoot}/app/api/admin/projects/partner-approval/route.ts`, 'utf8');
 const reactivateAccountRoute = readFileSync(`${appRoot}/app/api/admin/project-accounts/[accountId]/reactivate/route.ts`, 'utf8');
 const adminConsole = readFileSync(`${appRoot}/components/AdminConsole.tsx`, 'utf8');
 const passwordResetService = readFileSync(`${appRoot}/lib/server/project-password-reset.ts`, 'utf8');
@@ -80,6 +81,20 @@ test('global admin has a dedicated project-account workspace and explicit passwo
   assert.match(adminConsole, /Account inventory/);
   assert.match(adminConsole, /Last activity/);
   assert.match(adminConsole, /Send reset link/);
+});
+
+test('first-party project accounts explain the partner requirement and can record an audited conversion', () => {
+  assert.match(adminConsole, /External organizations must use Approved partner/);
+  assert.match(adminConsole, /Your projects are registered as first-party/);
+  assert.match(adminConsole, /Convert to approved partner/);
+  assert.match(adminConsole, /Record approval and convert/);
+  assert.match(adminConsole, /Continue with project-account setup below/);
+  assert.match(partnerApprovalRoute, /requireAdminRequest\(request, true\)/);
+  assert.match(partnerApprovalRoute, /partnerApprovalReference/);
+  assert.match(partnerApprovalRoute, /p\.project_kind = 'first_party'/);
+  assert.match(partnerApprovalRoute, /p\.status = 'active'/);
+  assert.match(partnerApprovalRoute, /partner_approved_by_user_id = u\.user_id/);
+  assert.match(partnerApprovalRoute, /'partner_project\.approved'/);
 });
 
 test('reactivating a suspended project account issues a new temporary password under admin and gate checks', () => {
