@@ -38,6 +38,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.36
+
+- Internal inference console release.
+
 ## 0.1.35
 
 - fix Bifrost model key mapping; support multi-model project grants; link inference documentation
