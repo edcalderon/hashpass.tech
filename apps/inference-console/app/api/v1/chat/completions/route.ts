@@ -128,7 +128,7 @@ export async function POST(request: Request) {
     const contentType = upstream.headers.get('content-type')?.toLowerCase() ?? '';
     if (!contentType.includes('application/json') && !contentType.includes('text/event-stream') && !contentType.includes('+json')) {
       await upstream.body?.cancel().catch(() => undefined);
-      await finishInferenceApiRequest(inferenceDb(), reservation.reservation.requestId, null, false);
+      await finishInferenceApiRequest(inferenceDb(), reservation.reservation.requestId, null, upstream.ok);
       return errorResponse('Bifrost returned an unsupported response format', 502);
     }
 
@@ -147,13 +147,15 @@ export async function POST(request: Request) {
         (usage) => finishInferenceApiRequest(inferenceDb(), reservation.reservation.requestId, usage, upstream.ok),
       );
     } catch {
-      await finishInferenceApiRequest(inferenceDb(), reservation.reservation.requestId, null, false);
+      await finishInferenceApiRequest(inferenceDb(), reservation.reservation.requestId, null, upstream.ok);
       return errorResponse('Bifrost returned an invalid response body', 502);
     }
 
     return new Response(responseBody, { status: upstream.status, headers });
   } catch (error) {
-    await finishInferenceApiRequest(inferenceDb(), reservation.reservation.requestId, null, false).catch(() => undefined);
+    // A network error or timeout does not prove that the provider rejected the request.
+    // Leave its reservation in flight so stale-reservation cleanup can release
+    // concurrency while retaining a conservative token charge.
     if (error instanceof Error && error.name === 'TimeoutError') return errorResponse('Inference request timed out', 504);
     return errorResponse('Inference gateway is unavailable', 503);
   }

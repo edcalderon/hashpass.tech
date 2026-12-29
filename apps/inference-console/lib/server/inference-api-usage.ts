@@ -48,7 +48,7 @@ export async function reserveInferenceApiRequest(
     const limits = policy.rows[0] ?? null;
     await client.query(
       `UPDATE inference_relay.inference_api_request_usage
-          SET request_status = 'failed', completed_at = now(), total_tokens = 0
+          SET request_status = 'unknown', completed_at = now(), total_tokens = reserved_tokens
         WHERE project_id = $1 AND profile_id = $2
           AND request_status = 'in_flight' AND started_at < now() - interval '5 minutes'`,
       [input.projectId, input.profileId],
@@ -64,10 +64,10 @@ export async function reserveInferenceApiRequest(
          count(*) FILTER (WHERE started_at >= now() - interval '1 minute')::integer AS requests_minute,
          min(started_at) FILTER (WHERE started_at >= now() - interval '1 minute') AS oldest_minute_started_at,
          count(*) FILTER (WHERE started_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::integer AS requests_day,
-         COALESCE(sum(CASE WHEN request_status = 'in_flight' THEN reserved_tokens
+         COALESCE(sum(CASE WHEN request_status IN ('in_flight', 'unknown') THEN reserved_tokens
                            WHEN request_status = 'completed' THEN total_tokens ELSE 0 END)
            FILTER (WHERE started_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'), 0)::bigint AS tokens_day,
-         COALESCE(sum(CASE WHEN request_status = 'in_flight' THEN reserved_tokens
+         COALESCE(sum(CASE WHEN request_status IN ('in_flight', 'unknown') THEN reserved_tokens
                            WHEN request_status = 'completed' THEN total_tokens ELSE 0 END)
            FILTER (WHERE started_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'), 0)::bigint AS tokens_month,
          count(*) FILTER (WHERE request_status = 'in_flight')::integer AS concurrent
@@ -157,7 +157,7 @@ export async function finishInferenceApiRequest(
             total_tokens = CASE WHEN $2 = 'failed' THEN 0
                                 WHEN $5::bigint IS NULL THEN reserved_tokens
                                 ELSE $5::bigint END
-      WHERE request_id = $1 AND request_status = 'in_flight'`,
+      WHERE request_id = $1 AND request_status IN ('in_flight', 'unknown')`,
     [requestId, succeeded ? 'completed' : 'failed', promptTokens, completionTokens, totalTokens],
   );
 }

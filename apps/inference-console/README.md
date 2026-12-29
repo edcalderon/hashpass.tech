@@ -38,6 +38,9 @@ policies. The route reserves a conservative input estimate plus the requested
 completion cap before forwarding and replaces the reservation with reported
 usage when the completion finishes. Streaming requests ask Bifrost to include
 its final usage record.
+If a forwarded request's outcome cannot be confirmed, a reservation older than
+five minutes is marked unknown: it releases the concurrency slot but retains
+the conservative token charge. Confirmed upstream failures clear that charge.
 
 `GET /api/v1/usage` returns per-alias request and token totals for the current
 UTC day and month, plus estimated upstream cost when a reference price is

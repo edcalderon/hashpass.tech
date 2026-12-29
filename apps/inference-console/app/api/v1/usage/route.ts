@@ -30,10 +30,10 @@ export async function GET(request: Request) {
                 WHERE u.started_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
               )::integer AS requests_today,
               count(u.request_id)::integer AS requests_month,
-              COALESCE(sum(CASE WHEN u.request_status = 'in_flight' THEN u.reserved_tokens
+              COALESCE(sum(CASE WHEN u.request_status IN ('in_flight', 'unknown') THEN u.reserved_tokens
                                 WHEN u.request_status = 'completed' THEN u.total_tokens ELSE 0 END)
                 FILTER (WHERE u.started_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'), 0)::bigint AS tokens_today,
-              COALESCE(sum(CASE WHEN u.request_status = 'in_flight' THEN u.reserved_tokens
+              COALESCE(sum(CASE WHEN u.request_status IN ('in_flight', 'unknown') THEN u.reserved_tokens
                                 WHEN u.request_status = 'completed' THEN u.total_tokens ELSE 0 END), 0)::bigint AS tokens_month,
               COALESCE(sum(u.prompt_tokens) FILTER (
                 WHERE u.request_status = 'completed'
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
               COALESCE(sum(u.prompt_tokens) FILTER (WHERE u.request_status = 'completed'), 0)::bigint AS input_tokens_month,
               COALESCE(sum(u.completion_tokens) FILTER (WHERE u.request_status = 'completed'), 0)::bigint AS output_tokens_month,
               count(u.request_id) FILTER (
-                WHERE u.request_status = 'completed'
+                WHERE u.request_status IN ('completed', 'unknown')
                   AND (u.prompt_tokens IS NULL OR u.completion_tokens IS NULL)
               )::integer AS unpriced_usage_records,
               l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
