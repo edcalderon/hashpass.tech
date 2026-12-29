@@ -10,6 +10,7 @@ slug: /developers/
 ## Pick a path
 
 - [SDK quickstart](sdk-quickstart.md) — install the client, choose an environment, and create a support ticket.
+- [Inference API and MCP](inference-api.md) — connect an approved project, issue project API keys, and configure scoped MCP access.
 - [QR sign-in](qr-sign-in.md) — start and complete a PKCE-bound passwordless login challenge.
 - [Support](support.md) — create, update, and watch customer tickets with a visitor-specific credential.
 - [QR links](qr-links.md) — create, manage, and measure authenticated campaign links.

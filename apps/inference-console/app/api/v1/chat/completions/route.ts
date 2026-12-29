@@ -4,6 +4,7 @@ import { forwardBifrostChatCompletion } from '@/lib/server/bifrost-admin';
 import { authenticateInferenceApiKey } from '@/lib/server/inference-api';
 import {
   InferenceApiBodyTooLargeError,
+  applyProfileTokenLimits,
   parseChatCompletionInput,
   providerQualifiedModel,
   readBoundedInferenceJson,
@@ -51,7 +52,8 @@ export async function POST(request: Request) {
   let model: InferenceApiResolvedModel | undefined;
   try {
     const selected = await inferenceDb().query<InferenceApiResolvedModel>(
-      `SELECT m.public_alias, c.provider_code, m.provider_model_id
+      `SELECT m.public_alias, c.provider_code, m.provider_model_id,
+              m.max_context_tokens, m.max_output_tokens
        FROM inference_relay.internal_virtual_keys k
        JOIN inference_relay.projects p ON p.project_id = k.project_id AND p.status = 'active'
        JOIN inference_relay.model_profiles m ON m.public_alias = $2 AND m.status = 'active'
@@ -69,7 +71,17 @@ export async function POST(request: Request) {
   }
   if (!model) return errorResponse('The requested model is not available to this API key', 403);
 
-  const body = { ...parsed.body, model: providerQualifiedModel(model.provider_code, model.provider_model_id) };
+  const limited = applyProfileTokenLimits(parsed.body, model.max_context_tokens, model.max_output_tokens);
+  if (!limited.ok) {
+    if (limited.reason === 'invalid_profile_limits') return errorResponse('The selected model profile has invalid token limits', 503);
+    if (limited.reason === 'unsupported_media_input') return errorResponse('This model profile cannot safely count image, audio, video, or file inputs', 400);
+    if (limited.reason === 'unsupported_choice_count') return errorResponse('Set n and best_of to 1 or omit them so the profile output cap applies to one completion', 400);
+    if (limited.reason === 'invalid_output_limit') return errorResponse('Set one positive integer output limit using max_tokens or max_completion_tokens', 400);
+    if (limited.reason === 'output_limit_exceeded') return errorResponse('The requested output limit exceeds the selected model profile maximum', 400);
+    return errorResponse('The request exceeds the selected model profile context limit', 400);
+  }
+
+  const body = { ...limited.body, model: providerQualifiedModel(model.provider_code, model.provider_model_id) };
   try {
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]);
     const upstream = await forwardBifrostChatCompletion(auth.token, JSON.stringify(body), signal);

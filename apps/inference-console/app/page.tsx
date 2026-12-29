@@ -4,7 +4,10 @@ import { SignInPanel } from '@/components/SignInPanel';
 import { uiPalette, uiTokens } from '@hashpass/ui/tokens';
 import { Text, View } from 'react-native';
 import { resolveInferenceSession } from '@/lib/server/auth';
+import { resolveProjectAccountSession } from '@/lib/server/project-auth';
 import { loadAdminConsoleSnapshot } from '@/lib/server/admin-console';
+import { ProjectConsole } from '@/components/ProjectConsole';
+import type { HomePageProps } from './types/HomePage.types';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,26 +23,42 @@ function Unavailable({ title, message }: { title: string; message: string }) {
   );
 }
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const params = await searchParams;
+  const projectLoginOnly = params?.project_login === '1';
+  const continueParam = typeof params?.continue === 'string' ? params.continue : undefined;
+  if (projectLoginOnly) return <SignInPanel projectLoginOnly continueTo={continueParam} />;
+
   let session: Awaited<ReturnType<typeof resolveInferenceSession>>;
   try {
     const requestHeaders = await headers();
     session = await resolveInferenceSession(new Request('http://localhost/', { headers: new Headers(requestHeaders) }));
-  } catch {
-    return <Unavailable title="Console temporarily unavailable" message="HASHPASS identity or workspace storage could not be checked. Try again shortly." />;
+  } catch { session = null; }
+
+  if (session) {
+    if (continueParam) {
+      try {
+        const requestHeaders = await headers();
+        const projectSession = await resolveProjectAccountSession(new Request('http://localhost/', { headers: new Headers(requestHeaders) }));
+        if (projectSession) return <ProjectConsole csrfToken={projectSession.csrfToken} project={{ id: projectSession.projectId, slug: projectSession.projectSlug, name: projectSession.projectName }} username={projectSession.username} mustChangePassword={projectSession.mustChangePassword} continueTo={continueParam} />;
+      } catch {
+        return <Unavailable title="Console temporarily unavailable" message="Project account or workspace storage could not be checked. Try again shortly." />;
+      }
+    }
+    try {
+      const snapshot = await loadAdminConsoleSnapshot();
+      return <AdminConsole initialSnapshot={snapshot} user={{ email: session.email, globalAdmin: session.globalAdmin }} csrfToken={session.csrfToken} />;
+    } catch {
+      return <Unavailable title="Workspace temporarily unavailable" message="Your HASHPASS session is active, but workspace data could not be read. Try again shortly." />;
+    }
   }
 
-  if (!session) return <SignInPanel />;
   try {
-    const snapshot = await loadAdminConsoleSnapshot();
-    return (
-      <AdminConsole
-        initialSnapshot={snapshot}
-        user={{ email: session.email, globalAdmin: session.globalAdmin }}
-        csrfToken={session.csrfToken}
-      />
-    );
+    const requestHeaders = await headers();
+    const projectSession = await resolveProjectAccountSession(new Request('http://localhost/', { headers: new Headers(requestHeaders) }));
+    if (projectSession) return <ProjectConsole csrfToken={projectSession.csrfToken} project={{ id: projectSession.projectId, slug: projectSession.projectSlug, name: projectSession.projectName }} username={projectSession.username} mustChangePassword={projectSession.mustChangePassword} continueTo={continueParam} />;
   } catch {
-    return <Unavailable title="Workspace temporarily unavailable" message="Your HASHPASS session is active, but workspace data could not be read. Try again shortly." />;
+    return <Unavailable title="Console temporarily unavailable" message="Project account or workspace storage could not be checked. Try again shortly." />;
   }
+  return <SignInPanel />;
 }

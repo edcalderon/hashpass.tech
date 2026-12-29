@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { hashProjectPassword, verifyProjectPassword } from '../lib/server/project-password.ts';
+import { pkceChallenge, pkceMatches, safeRedirectUri } from '../lib/server/project-oauth-crypto.ts';
+
+const appRoot = fileURLToPath(new URL('../', import.meta.url));
+const loginRoute = readFileSync(`${appRoot}/app/api/auth/password/login/route.ts`, 'utf8');
+const accountRoute = readFileSync(`${appRoot}/app/api/admin/project-accounts/route.ts`, 'utf8');
+const oauthAuthorize = readFileSync(`${appRoot}/app/api/oauth/authorize/route.ts`, 'utf8');
+const oauthToken = readFileSync(`${appRoot}/app/api/oauth/token/route.ts`, 'utf8');
+const mcpRoute = readFileSync(`${appRoot}/app/api/mcp/route.ts`, 'utf8');
+const projectAuth = readFileSync(`${appRoot}/lib/server/project-auth.ts`, 'utf8');
+const internalKeys = readFileSync(`${appRoot}/app/api/admin/internal-keys/route.ts`, 'utf8');
+const oauthRegister = readFileSync(`${appRoot}/app/api/oauth/register/route.ts`, 'utf8');
+const publicEdgeTemplate = readFileSync(fileURLToPath(new URL('../../../packages/infra/vm-baseline/ansible/templates/inference-dashboard-public.nginx.conf.j2', import.meta.url)), 'utf8');
+const publicEdgeLimits = readFileSync(fileURLToPath(new URL('../../../packages/infra/vm-baseline/ansible/inference-dashboard-public.yml', import.meta.url)), 'utf8');
+const projectMigration = readFileSync(fileURLToPath(new URL('../../../db/migrations/V195__inference_project_accounts.sql', import.meta.url)), 'utf8');
+const sessionCreation = projectAuth.slice(
+  projectAuth.indexOf('export async function createProjectAccountSession'),
+  projectAuth.indexOf('export function requestHasProjectCsrf'),
+);
+
+test('project account password hashes use scrypt and verify without storing the original password', async () => {
+  const password = 'sample-project-password-2026';
+  const encoded = await hashProjectPassword(password);
+  assert.match(encoded, /^scrypt\$16384\$8\$1\$/);
+  assert.notEqual(encoded.includes(password), true);
+  assert.equal(await verifyProjectPassword(password, encoded), true);
+  assert.equal(await verifyProjectPassword(`${password}-wrong`, encoded), false);
+  assert.equal(await verifyProjectPassword(password, 'invalid'), false);
+});
+
+test('MCP OAuth callbacks allow only HTTPS or loopback redirects and PKCE S256', () => {
+  assert.equal(safeRedirectUri('https://client.example/callback?client=demo'), 'https://client.example/callback?client=demo');
+  assert.equal(safeRedirectUri('http://127.0.0.1:4321/oauth/callback'), 'http://127.0.0.1:4321/oauth/callback');
+  assert.equal(safeRedirectUri('http://example.com/callback'), null);
+  assert.equal(safeRedirectUri('javascript:alert(1)'), null);
+  assert.equal(safeRedirectUri('https://user:pass@client.example/callback'), null);
+  const verifier = 'a'.repeat(43);
+  assert.equal(pkceMatches(verifier, pkceChallenge(verifier)), true);
+  assert.equal(pkceMatches(`${verifier}b`, pkceChallenge(verifier)), false);
+});
+
+test('project sign-in is partner-only, throttled, and gated by the deployment flag', () => {
+  assert.match(loginRoute, /projectLoginLocked/);
+  assert.match(loginRoute, /projectLoginSourceHash/);
+  assert.match(loginRoute, /recordProjectLoginFailure/);
+  assert.match(loginRoute, /verifyProjectPassword/);
+  assert.match(loginRoute, /project_kind = 'partner'/);
+  assert.match(loginRoute, /partnerAccountProvisioningEnabled/);
+  assert.doesNotMatch(loginRoute, /console\.log|console\.error/);
+  assert.match(accountRoute, /partnerAccountProvisioningEnabled/);
+  assert.match(accountRoute, /randomBytes\(32\)\.toString\('base64url'\)/);
+  assert.match(accountRoute, /bootstrapPassword/);
+  assert.doesNotMatch(accountRoute, /input\.password/);
+  assert.match(accountRoute, /export async function PATCH/);
+  assert.match(accountRoute, /project_account\.password_reset/);
+  assert.match(accountRoute, /project_mcp_access_tokens SET revoked_at/);
+  assert.match(accountRoute, /'project_account\.created'/);
+});
+
+test('public MCP client registration is feature-gated and receives a dedicated edge limit', () => {
+  assert.match(oauthRegister, /partnerAccountProvisioningEnabled/);
+  assert.match(publicEdgeLimits, /zone=inference_console_oauth_register:10m rate=5r\/m/);
+  assert.match(publicEdgeTemplate, /location = \/api\/oauth\/register \{[\s\S]*?limit_req zone=inference_console_oauth_register burst=2 nodelay;/);
+  assert.match(publicEdgeLimits, /zone=inference_console_project_login:10m rate=10r\/m/);
+  assert.match(publicEdgeTemplate, /location = \/api\/auth\/password\/login \{[\s\S]*?limit_req zone=inference_console_project_login burst=2 nodelay;/);
+  assert.match(projectMigration, /PRIMARY KEY \(username_hash, source_hash\)/);
+  assert.match(projectAuth, /WHERE username_hash = \$1 AND source_hash = \$2/);
+});
+
+test('OAuth codes are one use and MCP keys remain limited to scoped project tools', () => {
+  assert.match(oauthAuthorize, /hashOpaqueId\(code\)/);
+  assert.match(oauthAuthorize, /project_mcp_authorization_codes/);
+  assert.match(oauthToken, /consumed_at IS NULL/);
+  assert.match(oauthToken, /c\.expires_at > now\(\)/);
+  assert.match(oauthToken, /partnerAccountProvisioningEnabled/);
+  assert.doesNotMatch(oauthToken, /Date\.now\(\)/);
+  assert.match(oauthToken, /pkceMatches/);
+  assert.match(oauthToken, /hashOpaqueId\(token\)/);
+  assert.match(mcpRoute, /inference\.keys\.create/);
+  assert.match(mcpRoute, /inference\.keys\.revoke/);
+  assert.match(mcpRoute, /inference\.models\.list/);
+  assert.match(mcpRoute, /resolveProjectMcpIdentity/);
+  assert.match(mcpRoute, /return response\.ok \? \{ keys: Array\.isArray\(inventory\?\.keys\)/);
+  assert.match(mcpRoute, /Unsupported key revocation field/);
+});
+
+test('MCP sessions use valid SQL and enforce Streamable HTTP origin, media, and version rules', () => {
+  assert.match(sessionCreation, /WITH eligible AS MATERIALIZED[\s\S]*JOIN inserted USING \(account_id\)/);
+  assert.doesNotMatch(sessionCreation, /RETURNING a\.account_id/);
+  assert.match(mcpRoute, /requestOrigin && !requestHasProjectOrigin\(request\)/);
+  assert.match(mcpRoute, /acceptsMcpResponses\(request\.headers\.get\('accept'\)\)/);
+  assert.match(mcpRoute, /'2025-11-25', '2025-06-18', '2025-03-26'/);
+  assert.doesNotMatch(mcpRoute, /'2024-11-05'/);
+});
+
+test('project API key audit records have one actor and a valid six-column value list', () => {
+  const start = internalKeys.indexOf("'internal_virtual_key.created', 'internal_virtual_key', $1");
+  assert.notEqual(start, -1);
+  const end = internalKeys.indexOf('jsonb_build_object(', start);
+  assert.notEqual(end, -1);
+  const auditValues = internalKeys.slice(start, end);
+  assert.equal((auditValues.match(/'internal_virtual_key\.created'/g) ?? []).length, 1);
+});

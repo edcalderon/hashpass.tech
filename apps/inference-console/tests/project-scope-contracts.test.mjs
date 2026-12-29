@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 const routeRoot = fileURLToPath(new URL('../app/api/admin/', import.meta.url));
 const internalKeys = readFileSync(`${routeRoot}/internal-keys/route.ts`, 'utf8');
 const projectGrants = readFileSync(`${routeRoot}/project-grants/route.ts`, 'utf8');
+const projectKeyGuard = readFileSync(new URL('../lib/server/project-key-http.ts', import.meta.url), 'utf8');
+const projectAuth = readFileSync(new URL('../lib/server/project-auth.ts', import.meta.url), 'utf8');
+const projectAccountsMigration = readFileSync(new URL('../../../db/migrations/V195__inference_project_accounts.sql', import.meta.url), 'utf8');
 
 function queryBlock(source, start, end) {
   const startIndex = source.indexOf(start);
@@ -35,8 +38,30 @@ test('Bifrost keys deny provider-wide access and receive only the selected proje
   assert.match(internalKeys, /provider_configs:\s*providerConfigs/);
   assert.match(internalKeys, /current\.allowedModels\.add\(row\.provider_model_id\)/);
   assert.match(internalKeys, /current\.keyIds\.add\(row\.bifrost_provider_key_id\)/);
-  assert.match(internalKeys, /allowed_model_aliases, status, created_by_user_id/);
+  assert.match(internalKeys, /allowed_model_aliases, status,[\s\S]*created_by_user_id, created_by_project_account_id/);
   assert.match(internalKeys, /selected\.rows\.map\(\(row\) => row\.public_alias\)/);
+});
+
+test('project key requests take the project from a session or scoped OAuth token', () => {
+  assert.match(internalKeys, /access\.kind !== 'admin' && requestedProjectId && requestedProjectId !== access\.projectId/);
+  assert.match(internalKeys, /const projectId = access\.kind === 'admin' \? requestedProjectId : access\.projectId/);
+  assert.match(internalKeys, /WHERE binding_id = \$1 AND \(\$2::uuid IS NULL OR project_id = \$2\)/);
+  assert.match(projectKeyGuard, /resolveProjectMcpIdentity/);
+  assert.match(projectKeyGuard, /inference:keys:manage/);
+  assert.match(projectKeyGuard, /requestHasProjectCsrf/);
+});
+
+test('partner account auth and MCP OAuth data stay project-scoped and hash one-time secrets', () => {
+  assert.match(projectAccountsMigration, /password_hash text NOT NULL/);
+  assert.match(projectAccountsMigration, /must_change_password boolean NOT NULL DEFAULT true/);
+  assert.match(projectAccountsMigration, /project_id uuid NOT NULL REFERENCES inference_relay\.projects/);
+  assert.match(projectAccountsMigration, /code_hash text PRIMARY KEY/);
+  assert.match(projectAccountsMigration, /token_hash text PRIMARY KEY/);
+  assert.match(projectAccountsMigration, /consumed_at timestamptz/);
+  assert.match(projectAccountsMigration, /expires_at timestamptz NOT NULL/);
+  assert.match(projectAccountsMigration, /actor_project_account_id uuid/);
+  assert.match(projectAccountsMigration, /GRANT DELETE ON inference_relay\.project_login_attempts TO inference_relay_console/);
+  assert.match(projectAuth, /t\.project_id = a\.project_id AND a\.project_id = p\.project_id/);
 });
 
 test('key creation rechecks and locks project grants before persisting the binding', () => {
@@ -67,6 +92,7 @@ test('a model grant cannot be revoked while an active project key still includes
 
 test('key creation, key revocation, and grant changes persist audit records', () => {
   assert.match(internalKeys, /'internal_virtual_key\.created'/);
+  assert.match(internalKeys, /'internal_virtual_key\.revocation_requested'/);
   assert.match(internalKeys, /'internal_virtual_key\.revoked'/);
   assert.match(projectGrants, /'model_profile\.granted'/);
   assert.match(projectGrants, /'model_profile\.revoked'/);

@@ -1,11 +1,13 @@
 # HASHPASS Inference Console
 
 **ADMIN CONSOLE · RESTRICTED SERVICE API.** The console is for HASHPASS
-administrators. Its inference API serves HASHPASS first-party applications and
-individually approved partner projects with issued private credentials. There
-is no customer signup or self-service access. This app has an independent
-semantic version and release stream; its releases do not change the root
-platform or mobile version.
+administrators and, after explicit enablement, approved project managers. Its
+inference API serves HASHPASS first-party applications and individually
+approved partner projects with issued private credentials. There is no public
+self-signup. Partner accounts are provisioned by a global administrator and
+stay disabled until the production security gates are cleared. This app has an
+independent semantic version and release stream; its releases do not change the
+root platform or mobile version.
 
 The dashboard is available at <https://hash.technology/>. The landing page
 uses HASHPASS sign-in; workspace access still requires a valid, verified
@@ -45,6 +47,44 @@ credential; it is not a client API key. Existing virtual keys created before
 the fingerprint migration must be revoked and reissued before they can call
 this API.
 
+### Project accounts and MCP
+
+The source revision adds a global-admin project-account route at
+`POST /api/admin/project-accounts` and a project-only key surface at
+`/api/project/keys`. Project accounts are attached to one approved partner
+project, use scrypt password hashes, receive an eight-hour absolute / thirty-
+minute idle session, and must change the initial password before key or MCP
+access. The Console generates a high-entropy temporary password and shows it
+once after creation or reset; it is never written to `.env` or stored in
+plaintext. Password reset revokes browser sessions and MCP tokens. Login
+failures are throttled by keyed username/source-address pairs and by a
+source-address limit at the public edge. The global-admin Console can suspend
+an account; suspension revokes its browser sessions and blocks its MCP tokens.
+Project API keys are project credentials and stay active until explicitly
+revoked, including after an account reset or suspension.
+
+Partner account creation, sign-in, and MCP registration require
+`INFERENCE_PARTNER_ACCOUNTS_ENABLED=true`. Keep this setting false until the
+model-profile token-limit and key-revocation consistency findings are closed,
+partner isolation is verified, and an approved partner reference is recorded.
+The feature is not enabled in the currently deployed v0.1.25 application.
+
+The Streamable HTTP MCP endpoint is `/api/mcp`. Its OAuth authorization server
+uses dynamic public-client registration, exact HTTPS or loopback redirect URI
+matching, authorization code with S256 PKCE, one-use five-minute codes, and
+one-hour opaque access tokens stored only as hashes. It supports project-scoped
+`inference.models.list`, `inference.keys.list`, `inference.keys.create`, and
+`inference.keys.revoke` tools. The protected-resource and authorization-server
+metadata endpoints are under `/.well-known/`. It issues no refresh tokens.
+Project key management derives scope from the authenticated project session or
+OAuth token; a caller-supplied project ID cannot change the project boundary.
+Public client registration receives a dedicated 5-requests-per-minute source
+address limit at the public Nginx edge, in addition to the shared API limit.
+Project-manager key creation is capped at 60 requests/minute and 100,000
+tokens/minute per Bifrost key. The MCP source implementation is not available in
+production until a later inference-console tag is deployed and the feature
+flag is explicitly enabled.
+
 The production tag workflow also runs one live OpenAI smoke request after deploy.
 It uses a short-lived GitHub OIDC token restricted to this repository's
 `inference-production` deployment workflow. The Console verifies the token
@@ -74,10 +114,13 @@ test another OpenAI model allowed by the Bifrost provider key. The smoke request
 uses the actual completion result to verify model routing; it does not require
 the model to appear in Bifrost's management catalog first.
 
-This smoke is not a partner-readiness test. As of v0.1.25, source review found
-two P2 API-control gaps covering model-profile limits and key-revocation
-failure handling. Keep partner key issuance gated until both controls are
-fixed and tested.
+This smoke is not a partner-readiness test. The v0.1.25 production deployment
+had two P2 API-control findings covering model-profile limits and key-revocation
+failure handling. The current feature branch adds request-time profile caps and
+fail-closed, retryable revocation. Local regression tests cover both controls;
+they are not in production until the change is merged and deployed. Keep
+`INFERENCE_PARTNER_ACCOUNTS_ENABLED=false` until then and until the partner
+approval record and tenant-isolation checks are complete.
 
 Client smoke check (use a small prompt and an alias returned by `/models`):
 
@@ -149,10 +192,12 @@ is retained for 30 days.
 
 ### Security review status
 
-Source review found two P2 API-control gaps covering model-profile limits and
-key-revocation failure handling. Keep partner key issuance gated until both
-controls are fixed and tested. A temporary smoke key also has no automatic
-expiry after an abrupt process stop.
+The v0.1.25 production source has P2 findings for model-profile limits and
+key-revocation failure handling. The current feature branch adds controls and
+regression coverage for both; they remain production findings until a reviewed
+release is deployed. A temporary smoke key also has no automatic expiry after
+an abrupt process stop. Partner account provisioning stays disabled until the
+release, approval record, and tenant-isolation checks are complete.
 
 The infrastructure review found additional hardening work around explicit
 container restrictions, HSTS duration, and digest-pinning the Node base image.

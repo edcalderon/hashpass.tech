@@ -7,6 +7,7 @@ const sidebars = {
       items: [
         'developers/README',
         'developers/sdk-quickstart',
+        'developers/inference-api',
         'developers/qr-sign-in',
         'developers/support',
         'developers/qr-links',

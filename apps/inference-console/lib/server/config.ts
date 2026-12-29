@@ -69,3 +69,31 @@ export function sessionEncryptionKey(): Buffer {
 export function isProduction(): boolean {
   return process.env.NODE_ENV === 'production';
 }
+
+export function partnerAccountProvisioningEnabled(): boolean {
+  return process.env.INFERENCE_PARTNER_ACCOUNTS_ENABLED === 'true';
+}
+
+export function inferenceMcpResourceUrl(): string {
+  const value = process.env.INFERENCE_MCP_RESOURCE_URL?.trim() || `${consoleOrigin()}/api/mcp`;
+  const url = new URL(value);
+  if (url.protocol !== 'https:' && !(process.env.NODE_ENV !== 'production' && url.hostname === 'localhost')) {
+    throw new Error('INFERENCE_MCP_RESOURCE_URL must use HTTPS outside local development');
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    throw new Error('INFERENCE_MCP_RESOURCE_URL must not contain credentials or query data');
+  }
+  return url.toString().replace(/\/$/, '');
+}
+
+export function inferenceMcpIssuerUrl(): string {
+  const value = process.env.INFERENCE_MCP_ISSUER_URL?.trim() || `${consoleOrigin()}/api/oauth`;
+  const url = new URL(value);
+  if (url.protocol !== 'https:' && !(process.env.NODE_ENV !== 'production' && url.hostname === 'localhost')) {
+    throw new Error('INFERENCE_MCP_ISSUER_URL must use HTTPS outside local development');
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    throw new Error('INFERENCE_MCP_ISSUER_URL must not contain credentials or query data');
+  }
+  return url.toString().replace(/\/$/, '');
+}
