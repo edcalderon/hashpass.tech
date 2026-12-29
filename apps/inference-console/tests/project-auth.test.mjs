@@ -73,7 +73,7 @@ test('public MCP client registration is feature-gated and receives a dedicated e
   assert.match(publicEdgeTemplate, /location = \/api\/auth\/password\/login \{[\s\S]*?limit_req zone=inference_console_project_login burst=2 nodelay;/);
   assert.match(projectMigration, /PRIMARY KEY \(username_hash, source_hash\)/);
   assert.match(projectAuth, /WHERE username_hash = \$1 AND source_hash = \$2/);
-  assert.match(resourceMetadata, /hashpass\.club\/documentation\/developers\/inference-api/);
+  assert.match(resourceMetadata, /hashpass\.club\/developers\/inference-api/);
   assert.match(oauthMetadata, /authorization_response_iss_parameter_supported: true/);
   assert.match(oauthAuthorizeRoute, /searchParams\.set\('iss', inferenceMcpIssuerUrl\(\)\)/);
 });
