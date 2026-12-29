@@ -121,4 +121,6 @@ test('project API key audit records have one actor and a valid six-column value 
   assert.notEqual(end, -1);
   const auditValues = internalKeys.slice(start, end);
   assert.equal((auditValues.match(/'internal_virtual_key\.created'/g) ?? []).length, 1);
+  assert.ok(internalKeys.includes("if (selected.rows[0]?.project_kind === 'partner' && !partnerAccountProvisioningEnabled())"));
+  assert.doesNotMatch(internalKeys.slice(internalKeys.indexOf('export async function DELETE')), /partnerAccountProvisioningEnabled/);
 });

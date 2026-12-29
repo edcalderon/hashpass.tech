@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { PoolClient } from 'pg';
 import { inferenceApiKeyFingerprint, parseInferenceBearer } from '@/lib/server/inference-api-utils';
-import { sessionEncryptionKey } from '@/lib/server/config';
+import { partnerAccountProvisioningEnabled, sessionEncryptionKey } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
 import { readBoundedJson } from '@/lib/server/admin-http';
 import { requireProjectKeyRequest } from '@/lib/server/project-key-http';
@@ -117,6 +117,7 @@ export async function POST(request: Request) {
 
   const db = inferenceDb();
   const selected = await db.query<{
+    project_kind: string;
     project_slug: string;
     profile_id: string;
     public_alias: string;
@@ -124,7 +125,7 @@ export async function POST(request: Request) {
     provider_model_id: string;
     bifrost_provider_key_id: string;
   }>(
-    `SELECT p.slug AS project_slug, m.profile_id, m.public_alias, c.provider_code,
+    `SELECT p.project_kind, p.slug AS project_slug, m.profile_id, m.public_alias, c.provider_code,
             m.provider_model_id, c.bifrost_provider_key_id
      FROM inference_relay.projects p
      JOIN inference_relay.project_model_grants g ON g.project_id = p.project_id AND g.status = 'active'
@@ -137,6 +138,9 @@ export async function POST(request: Request) {
   );
   if (selected.rowCount !== profileIds.length) {
     return NextResponse.json({ error: 'Every selected profile must be active, granted to this project, and connected to an approved provider key' }, { status: 400 });
+  }
+  if (selected.rows[0]?.project_kind === 'partner' && !partnerAccountProvisioningEnabled()) {
+    return NextResponse.json({ error: 'Partner API-key issuance is disabled until the security gates are cleared' }, { status: 503 });
   }
 
   const gateway = await getBifrostAdminSnapshot().catch(() => null);
