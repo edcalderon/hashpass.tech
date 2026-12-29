@@ -26,11 +26,11 @@ const TERMS_REVIEW_REFERENCE =
   'https://github.com/hashpass-tech/hashpass.tech/issues/667#issuecomment-8075002365';
 const MAX_REQUEST_BYTES = 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
-const SMOKE_PROJECT_SLUG = 'inference-openai-smoke';
-const SMOKE_PROJECT_APP_KEY = 'inference-openai-smoke';
-const SMOKE_PROJECT_NAME = 'OpenAI inference smoke test';
-const SMOKE_PROFILE_ALIAS = 'openai-smoke';
-const SMOKE_PROFILE_NAME = 'OpenAI smoke test model';
+const SMOKE_PROJECT_SLUG = 'hashpass-inference-ci-smoke';
+const SMOKE_PROJECT_APP_KEY = 'hashpass-inference-ci-smoke';
+const SMOKE_PROJECT_NAME = 'HASHPASS inference deployment smoke test';
+const SMOKE_PROFILE_ALIAS = 'hashpass-inference-ci-smoke';
+const SMOKE_PROFILE_NAME = 'HASHPASS inference deployment smoke test model';
 const AUTOMATION_ACTOR = 'github-actions:hashpass-tech/hashpass.tech:.github/workflows/deploy-inference-console.yml:inference-production';
 
 class SmokeError extends Error {

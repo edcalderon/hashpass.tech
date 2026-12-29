@@ -103,8 +103,9 @@ The production tag workflow runs one live OpenAI smoke request after deploy. It
 uses a short-lived GitHub OIDC token restricted to this repository's
 `inference-production` deployment workflow. The Console verifies the token
 signature and exact repository, environment, workflow file and release tag,
-then creates a reserved first-party `inference-openai-smoke` scope and a
-single-request Bifrost virtual key limited to the configured OpenAI model. The
+then creates its reserved first-party `hashpass-inference-ci-smoke` project,
+separate from user-managed projects, and a single-request Bifrost virtual key
+limited to the configured OpenAI model. The
 Console records the exact trusted workflow principal as the machine actor; it
 does not depend on a human Console session or create an administrator account.
 The workflow calls the public smoke endpoint; the Console exercises

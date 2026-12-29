@@ -40,6 +40,13 @@ test('the smoke key is one request, one model, one provider key, and cleaned up 
   assert.doesNotMatch(route, /apiKey:\s*created\.value|apiKey:\s*temporaryKey\.value/);
 });
 
+test('the smoke scope has a reserved identity separate from user-managed inference projects', () => {
+  assert.match(route, /const SMOKE_PROJECT_SLUG = 'hashpass-inference-ci-smoke'/);
+  assert.match(route, /const SMOKE_PROJECT_APP_KEY = 'hashpass-inference-ci-smoke'/);
+  assert.match(route, /const SMOKE_PROFILE_ALIAS = 'hashpass-inference-ci-smoke'/);
+  assert.doesNotMatch(route, /inference-openai-smoke|openai-smoke/);
+});
+
 test('the live completion, not the Bifrost admin model catalog, decides whether the configured model routes', () => {
   const inventory = route.slice(route.indexOf('async function resolveProviderInventory'), route.indexOf('async function ensureSmokeScope'));
   assert.doesNotMatch(inventory, /gateway\.models|model_unavailable/);
