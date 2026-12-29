@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { PoolClient } from 'pg';
-import { inferenceApiKeyFingerprint, parseInferenceBearer, providerQualifiedModel } from '@/lib/server/inference-api-utils';
+import { inferenceApiKeyFingerprint, parseInferenceBearer, providerQualifiedModel, providerScopedModel } from '@/lib/server/inference-api-utils';
 import { consoleOrigin, sessionEncryptionKey } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
 import {
@@ -246,7 +246,8 @@ async function ensureSmokeScope(
     if (
       !profileRow ||
       profileRow.connection_id !== connectionRow.connection_id ||
-      profileRow.provider_model_id !== inventory.providerModelId ||
+      providerScopedModel(inventory.providerCode, profileRow.provider_model_id)
+        !== providerScopedModel(inventory.providerCode, inventory.providerModelId) ||
       profileRow.status !== 'active'
     ) {
       throw new SmokeError('smoke_scope_conflict', 409);

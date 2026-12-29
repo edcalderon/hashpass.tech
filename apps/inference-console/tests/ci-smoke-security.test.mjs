@@ -46,6 +46,7 @@ test('the live completion, not the Bifrost admin model catalog, decides whether 
   assert.match(inventory, /providerModelId = process\.env\.INFERENCE_SMOKE_MODEL_ID[\s\S]*?gpt-6-luna/);
   assert.match(inventory, /key\.models\.length > 0[\s\S]*?provider_key_unavailable/);
   assert.match(route, /providerModelId: scope\.providerModelId/);
+  assert.match(route, /providerScopedModel\(inventory\.providerCode, profileRow\.provider_model_id\)[\s\S]*?providerScopedModel\(inventory\.providerCode, inventory\.providerModelId\)/);
   assert.match(smokeScript, /model=\$\{model\}/);
 });
 
