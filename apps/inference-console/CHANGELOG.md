@@ -32,6 +32,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.30
+
+- Clarify partner account eligibility, record approval when converting first-party projects, and open account setup after partner registration
+
 ## 0.1.29
 
 - Add visible project account management with temporary or permanent password setup, status inventory, reset links, and reactivation
