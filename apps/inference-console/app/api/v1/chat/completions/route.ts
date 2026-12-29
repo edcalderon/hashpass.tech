@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { inferenceDb } from '@/lib/server/database';
 import { forwardBifrostChatCompletion } from '@/lib/server/bifrost-admin';
 import { authenticateInferenceApiKey } from '@/lib/server/inference-api';
+import { finishInferenceApiRequest, reserveInferenceApiRequest } from '@/lib/server/inference-api-usage';
+import { redactInferenceResponseBody } from '@/lib/server/inference-api-response';
 import {
   InferenceApiBodyTooLargeError,
   applyProfileTokenLimits,
@@ -22,6 +24,13 @@ function unauthorized() {
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: { message, type: 'invalid_request_error' } }, { status, headers: { 'cache-control': 'no-store' } });
+}
+
+function quotaResponse(code: string, retryAfterSeconds: number) {
+  return NextResponse.json(
+    { error: { message: `The model alias quota for ${code} has been reached`, type: 'rate_limit_error', code } },
+    { status: 429, headers: { 'cache-control': 'no-store', 'retry-after': String(retryAfterSeconds) } },
+  );
 }
 
 export async function POST(request: Request) {
@@ -52,8 +61,11 @@ export async function POST(request: Request) {
   let model: InferenceApiResolvedModel | undefined;
   try {
     const selected = await inferenceDb().query<InferenceApiResolvedModel>(
-      `SELECT m.public_alias, c.provider_code, m.provider_model_id,
-              m.max_context_tokens, m.max_output_tokens
+      `SELECT m.public_alias, m.profile_id, p.project_id, c.provider_code, m.provider_model_id,
+              m.max_context_tokens, m.max_output_tokens,
+              l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
+              l.tokens_per_day, l.tokens_per_month,
+              l.input_usd_per_million, l.output_usd_per_million
        FROM inference_relay.internal_virtual_keys k
        JOIN inference_relay.projects p ON p.project_id = k.project_id AND p.status = 'active'
        JOIN inference_relay.model_profiles m ON m.public_alias = $2 AND m.status = 'active'
@@ -61,6 +73,8 @@ export async function POST(request: Request) {
          AND g.profile_id = m.profile_id AND g.status = 'active'
        JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
          AND c.status = 'active' AND c.terms_review_status = 'approved'
+       LEFT JOIN inference_relay.project_model_api_limits l
+         ON l.project_id = k.project_id AND l.profile_id = m.profile_id
        WHERE k.binding_id = $1 AND k.status = 'active' AND $2 = ANY(k.allowed_model_aliases)
        LIMIT 1`,
       [auth.key.binding_id, parsed.alias],
@@ -81,24 +95,63 @@ export async function POST(request: Request) {
     return errorResponse('The request exceeds the selected model profile context limit', 400);
   }
 
-  const body = { ...limited.body, model: providerQualifiedModel(model.provider_code, model.provider_model_id) };
+  const body: Record<string, unknown> = {
+    ...limited.body,
+    model: providerQualifiedModel(model.provider_code, model.provider_model_id),
+  };
+  if (body.stream === true) {
+    const streamOptions = body.stream_options && typeof body.stream_options === 'object' && !Array.isArray(body.stream_options)
+      ? body.stream_options as Record<string, unknown>
+      : {};
+    body.stream_options = { ...streamOptions, include_usage: true };
+  }
+
+  let reservation: Awaited<ReturnType<typeof reserveInferenceApiRequest>>;
+  try {
+    reservation = await reserveInferenceApiRequest(inferenceDb(), {
+      projectId: model.project_id,
+      profileId: model.profile_id,
+      bindingId: auth.key.binding_id,
+      publicAlias: model.public_alias,
+      reservedTokens: limited.conservativeInputTokens + limited.outputTokens,
+    });
+  } catch {
+    return errorResponse('Inference quota accounting is unavailable', 503);
+  }
+  if (!reservation.ok) return quotaResponse(reservation.rejection.code, reservation.rejection.retryAfterSeconds);
+
   try {
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]);
     const upstream = await forwardBifrostChatCompletion(auth.token, JSON.stringify(body), signal);
     const contentType = upstream.headers.get('content-type')?.toLowerCase() ?? '';
     if (!contentType.includes('application/json') && !contentType.includes('text/event-stream') && !contentType.includes('+json')) {
       await upstream.body?.cancel().catch(() => undefined);
+      await finishInferenceApiRequest(inferenceDb(), reservation.reservation.requestId, null, false);
       return errorResponse('Bifrost returned an unsupported response format', 502);
     }
 
     const headers = new Headers({ 'cache-control': 'no-store', 'content-type': contentType, 'x-accel-buffering': 'no' });
+    for (const [name, value] of Object.entries(reservation.reservation.headers)) headers.set(name, value);
     const requestId = upstream.headers.get('x-request-id');
     if (requestId && /^[A-Za-z0-9._:-]{1,128}$/.test(requestId)) headers.set('x-request-id', requestId);
     const retryAfter = upstream.headers.get('retry-after');
     if (retryAfter && (/^\d{1,5}$/.test(retryAfter) || Number.isFinite(Date.parse(retryAfter)))) headers.set('retry-after', retryAfter);
 
-    return new Response(upstream.body, { status: upstream.status, headers });
+    let responseBody: ReadableStream<Uint8Array> | null;
+    try {
+      responseBody = await redactInferenceResponseBody(
+        upstream.body,
+        contentType,
+        (usage) => finishInferenceApiRequest(inferenceDb(), reservation.reservation.requestId, usage, upstream.ok),
+      );
+    } catch {
+      await finishInferenceApiRequest(inferenceDb(), reservation.reservation.requestId, null, false);
+      return errorResponse('Bifrost returned an invalid response body', 502);
+    }
+
+    return new Response(responseBody, { status: upstream.status, headers });
   } catch (error) {
+    await finishInferenceApiRequest(inferenceDb(), reservation.reservation.requestId, null, false).catch(() => undefined);
     if (error instanceof Error && error.name === 'TimeoutError') return errorResponse('Inference request timed out', 504);
     return errorResponse('Inference gateway is unavailable', 503);
   }
