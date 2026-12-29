@@ -61,7 +61,7 @@ Mcp-Method: tools/list
 
 Modern successful responses identify their result as `complete`. Project-specific tool lists and discovery results use private, immediately stale cache hints so one project's grants or instructions are not shared with another project.
 
-Configure a current MCP client with the endpoint URL. It discovers supported protocol versions, registers its callback URI, opens the project sign-in page, and asks the project manager to approve the requested scopes. The authorization response includes the issuer for mix-up protection. After the partner feature and edge policy are deployed, public client registration is limited to 5 requests per minute per source address and project sign-in is limited to 10 requests per minute per source address. Access tokens expire after one hour; the client can run the authorization flow again when it needs a new token. The server does not issue refresh tokens.
+Configure a current MCP client with the endpoint URL. It discovers supported protocol versions, registers its callback URI, opens the project sign-in page, and asks the project manager to approve the requested scopes. The authorization response includes the issuer for mix-up protection. After the partner feature and edge policy are deployed, public client registration is limited to 5 requests per minute per source address and 500 registrations per rolling 24 hours across the service. Unused client records with no active authorization code or access token are pruned after 180 days. A `429` registration response includes `Retry-After`. Project sign-in is limited to 10 requests per minute per source address. Access tokens expire after one hour; the client can run the authorization flow again when it needs a new token. The server does not issue refresh tokens.
 
 Available tools:
 
@@ -79,6 +79,8 @@ The MCP access token is separate from an inference API key. MCP calls cannot ins
 Project managers sign in at `https://hash.technology/` with the username and temporary password supplied by a HASHPASS administrator. At first sign-in they must replace the temporary password. The Console then lists the project’s granted model aliases and existing API keys. Managers can create or revoke project keys, and authorize MCP clients for the scopes they need.
 
 Key creation returns the raw API bearer value once. Copy it directly into a secret manager. The Console stores a one-way fingerprint and does not display the value again.
+
+MCP key creation also returns the raw value in the tool result. Use a trusted MCP client that does not persist secret-bearing tool output to conversation transcripts or logs, and move the value directly to your project secret manager.
 
 Project API keys belong to the project and remain active when a manager account is suspended or its password is reset. Revoke affected keys separately from the Project Console if the credentials should stop working.
 

@@ -21,6 +21,7 @@ const mcpProtocol = readFileSync(`${appRoot}/lib/server/mcp-protocol.ts`, 'utf8'
 const publicEdgeTemplate = readFileSync(fileURLToPath(new URL('../../../packages/infra/vm-baseline/ansible/templates/inference-dashboard-public.nginx.conf.j2', import.meta.url)), 'utf8');
 const publicEdgeLimits = readFileSync(fileURLToPath(new URL('../../../packages/infra/vm-baseline/ansible/inference-dashboard-public.yml', import.meta.url)), 'utf8');
 const projectMigration = readFileSync(fileURLToPath(new URL('../../../db/migrations/V195__inference_project_accounts.sql', import.meta.url)), 'utf8');
+const registrationMigration = readFileSync(fileURLToPath(new URL('../../../db/migrations/V196__inference_mcp_client_registration_limits.sql', import.meta.url)), 'utf8');
 const sessionCreation = projectAuth.slice(
   projectAuth.indexOf('export async function createProjectAccountSession'),
   projectAuth.indexOf('export function requestHasProjectCsrf'),
@@ -67,6 +68,22 @@ test('project sign-in is partner-only, throttled, and gated by the deployment fl
 
 test('public MCP client registration is feature-gated and receives a dedicated edge limit', () => {
   assert.match(oauthRegister, /partnerAccountProvisioningEnabled/);
+  assert.match(oauthRegister, /MAX_MCP_CLIENT_REGISTRATIONS_PER_24_HOURS = 500/);
+  assert.match(oauthRegister, /pg_advisory_xact_lock/);
+  assert.match(oauthRegister, /registration_limit_exceeded/);
+  assert.match(oauthRegister, /retry-after/);
+  assert.match(oauthRegister, /interval '180 days'/);
+  assert.match(oauthRegister, /code\.consumed_at IS NULL AND code\.expires_at > now\(\)/);
+  assert.match(oauthRegister, /token\.revoked_at IS NULL AND token\.expires_at > now\(\)/);
+  assert.match(oauthRegister, /project_mcp_access_tokens/);
+  assert.match(registrationMigration, /ADD COLUMN IF NOT EXISTS last_used_at timestamptz/);
+  assert.match(registrationMigration, /inference_project_mcp_clients_created_idx/);
+  assert.match(registrationMigration, /inference_project_mcp_clients_activity_idx/);
+  assert.match(registrationMigration, /GRANT DELETE ON inference_relay\.project_mcp_clients TO inference_relay_console/);
+  assert.match(projectAuth, /UPDATE inference_relay\.project_mcp_access_tokens t SET last_used_at = now\(\)/);
+  assert.match(projectAuth, /UPDATE inference_relay\.project_mcp_clients c SET last_used_at = now\(\)/);
+  assert.match(oauthAuthorize, /UPDATE inference_relay\.project_mcp_clients SET last_used_at = now\(\)/);
+  assert.match(oauthToken, /UPDATE inference_relay\.project_mcp_clients SET last_used_at = now\(\)/);
   assert.match(publicEdgeLimits, /zone=inference_console_oauth_register:10m rate=5r\/m/);
   assert.match(publicEdgeTemplate, /location = \/api\/oauth\/register \{[\s\S]*?limit_req zone=inference_console_oauth_register burst=2 nodelay;/);
   assert.match(publicEdgeLimits, /zone=inference_console_project_login:10m rate=10r\/m/);
@@ -99,6 +116,7 @@ test('OAuth codes are one use and MCP keys remain limited to scoped project tool
   assert.match(mcpRoute, /MCP_SUPPORTED_PROTOCOLS/);
   assert.match(mcpRoute, /inference\.keys\.create/);
   assert.match(mcpRoute, /inference\.keys\.revoke/);
+  assert.match(mcpRoute, /trusted MCP client that keeps tool output out of model transcripts and logs/);
   assert.match(mcpRoute, /inference\.models\.list/);
   assert.match(mcpRoute, /resolveProjectMcpIdentity/);
   assert.match(mcpRoute, /return response\.ok \? \{ keys: Array\.isArray\(inventory\?\.keys\)/);

@@ -142,6 +142,11 @@ export async function POST(request: Request) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
+    const touchedClient = await client.query(
+      `UPDATE inference_relay.project_mcp_clients SET last_used_at = now() WHERE client_id = $1`,
+      [authorization.clientId],
+    );
+    if (touchedClient.rowCount !== 1) throw new Error('MCP client is not registered');
     const inserted = await client.query(
       `INSERT INTO inference_relay.project_mcp_authorization_codes
          (code_hash, client_id, account_id, redirect_uri, resource, code_challenge, scopes, state, expires_at)

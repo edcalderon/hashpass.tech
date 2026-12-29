@@ -56,7 +56,7 @@ function toolsFor(scopes: string[]) {
   if (hasScope(scopes, 'inference:keys:manage')) {
     tools.push({
       name: 'inference.keys.create',
-      description: 'Create a project API key limited to selected granted model profiles. The raw key is returned once in the tool result.',
+      description: 'Create a project API key limited to selected granted model profiles. The raw key is returned once in the tool result; use only a trusted MCP client that keeps tool output out of model transcripts and logs.',
       inputSchema: {
         type: 'object',
         properties: {

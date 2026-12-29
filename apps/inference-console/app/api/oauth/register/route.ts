@@ -6,6 +6,7 @@ import { inferenceDb } from '@/lib/server/database';
 import { safeRedirectUri } from '@/lib/server/project-oauth';
 
 export const runtime = 'nodejs';
+const MAX_MCP_CLIENT_REGISTRATIONS_PER_24_HOURS = 500;
 
 function cleanText(value: unknown, maximum: number): string | null {
   if (typeof value !== 'string') return null;
@@ -47,14 +48,56 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'invalid_redirect_uri' }, { status: 400, headers: { 'cache-control': 'no-store' } });
   }
   const clientId = `mcp_${randomBytes(24).toString('base64url')}`;
+  const db = inferenceDb();
+  let client;
   try {
-    await inferenceDb().query(
+    client = await db.connect();
+  } catch {
+    return NextResponse.json({ error: 'server_error' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  }
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('hashpass.inference.mcp-client-registration')::bigint)");
+    await client.query(
+      `DELETE FROM inference_relay.project_mcp_clients c
+       WHERE COALESCE(c.last_used_at, c.created_at) < now() - interval '180 days'
+         AND NOT EXISTS (
+           SELECT 1 FROM inference_relay.project_mcp_authorization_codes code
+           WHERE code.client_id = c.client_id AND code.consumed_at IS NULL AND code.expires_at > now()
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM inference_relay.project_mcp_access_tokens token
+           WHERE token.client_id = c.client_id AND token.revoked_at IS NULL AND token.expires_at > now()
+         )`,
+    );
+    const quota = await client.query<{ registration_count: number; retry_after_seconds: number | null }>(
+      `SELECT count(*)::integer AS registration_count,
+              GREATEST(1, CEIL(EXTRACT(EPOCH FROM (min(created_at) + interval '24 hours' - now()))))::integer AS retry_after_seconds
+       FROM inference_relay.project_mcp_clients
+       WHERE created_at >= now() - interval '24 hours'`,
+    );
+    const quotaRow = quota.rows[0];
+    if ((quotaRow?.registration_count ?? 0) >= MAX_MCP_CLIENT_REGISTRATIONS_PER_24_HOURS) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'registration_limit_exceeded' }, {
+        status: 429,
+        headers: {
+          'cache-control': 'no-store',
+          'retry-after': String(Math.max(1, quotaRow?.retry_after_seconds ?? 60)),
+        },
+      });
+    }
+    await client.query(
       `INSERT INTO inference_relay.project_mcp_clients (client_id, client_name, redirect_uris)
        VALUES ($1, $2, $3)`,
       [clientId, clientName, redirectUris],
     );
+    await client.query('COMMIT');
   } catch {
+    await client.query('ROLLBACK').catch(() => undefined);
     return NextResponse.json({ error: 'server_error' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  } finally {
+    client.release();
   }
   return NextResponse.json({
     client_id: clientId,

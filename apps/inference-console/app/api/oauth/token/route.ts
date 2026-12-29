@@ -79,6 +79,11 @@ export async function POST(request: Request) {
       [hashOpaqueId(token), authorization.client_id, authorization.resource, authorization.scopes, authorization.account_id],
     );
     if (inserted.rowCount !== 1) throw new Error('Project account is not active');
+    const touchedClient = await client.query(
+      `UPDATE inference_relay.project_mcp_clients SET last_used_at = now() WHERE client_id = $1`,
+      [authorization.client_id],
+    );
+    if (touchedClient.rowCount !== 1) throw new Error('MCP client is not registered');
     const consumed = await client.query(
       `UPDATE inference_relay.project_mcp_authorization_codes
        SET consumed_at = now() WHERE code_hash = $1 AND consumed_at IS NULL`,

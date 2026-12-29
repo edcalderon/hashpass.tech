@@ -209,14 +209,22 @@ export async function resolveProjectMcpIdentity(request: Request): Promise<{
     project_slug: string;
     scopes: string[];
   }>(
-    `UPDATE inference_relay.project_mcp_access_tokens t SET last_used_at = now()
-     FROM inference_relay.project_accounts a, inference_relay.projects p
-     WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()
-       AND t.resource = $2
-       AND t.account_id = a.account_id AND a.status = 'active' AND a.must_change_password = false
-       AND t.project_id = a.project_id AND a.project_id = p.project_id
-       AND p.status = 'active' AND p.project_kind = 'partner'
-     RETURNING t.client_id, a.account_id, a.username, p.project_id, p.slug AS project_slug, t.scopes`,
+    `WITH used_token AS (
+       UPDATE inference_relay.project_mcp_access_tokens t SET last_used_at = now()
+       FROM inference_relay.project_accounts a, inference_relay.projects p
+       WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()
+         AND t.resource = $2
+         AND t.account_id = a.account_id AND a.status = 'active' AND a.must_change_password = false
+         AND t.project_id = a.project_id AND a.project_id = p.project_id
+         AND p.status = 'active' AND p.project_kind = 'partner'
+       RETURNING t.client_id, a.account_id, a.username, p.project_id, p.slug AS project_slug, t.scopes
+     ), client_activity AS (
+       UPDATE inference_relay.project_mcp_clients c SET last_used_at = now()
+       FROM used_token u WHERE c.client_id = u.client_id
+       RETURNING c.client_id
+     )
+     SELECT u.client_id, u.account_id, u.username, u.project_id, u.project_slug, u.scopes
+     FROM used_token u JOIN client_activity activity USING (client_id)`,
     [hashOpaqueId(token), inferenceMcpResourceUrl()],
   );
   const row = result.rows[0];
