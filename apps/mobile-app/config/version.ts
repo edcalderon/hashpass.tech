@@ -22,22 +22,47 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612292002, // Updated to current timestamp
+  buildNumber: 202612292315, // Updated to current timestamp
   releaseDate: '2026-12-29',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   features: [
-    // No new features
+    'show model limits in project console',
+    'add project alias quotas and usage reporting'
   ],
   bugfixes: [
-    'apply inference account schema'
+    'prevent client-controlled fallback routing',
+    'grant quota cleanup and align rate reset headers',
+    'isolate deployment smoke scope',
+    'normalize smoke model IDs',
+    'repair model grants and key issuance'
   ],
   breakingChanges: [],
-  notes: 'apply inference account schema'
+  notes: 'show model limits in project console; add project alias quotas and usage reporting; prevent client-controlled fallback routing; grant quota cleanup and align rate reset headers; isolate deployment smoke scope; normalize smoke model IDs; repair model grants and key issuance'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.257': {
+    version: '1.9.257',
+    buildNumber: 202612292315,
+    releaseDate: '2026-12-29',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      'show model limits in project console',
+      'add project alias quotas and usage reporting'
+    ],
+    bugfixes: [
+      'prevent client-controlled fallback routing',
+      'grant quota cleanup and align rate reset headers',
+      'isolate deployment smoke scope',
+      'normalize smoke model IDs',
+      'repair model grants and key issuance'
+    ],
+    breakingChanges: [],
+    notes: 'show model limits in project console; add project alias quotas and usage reporting; prevent client-controlled fallback routing; grant quota cleanup and align rate reset headers; isolate deployment smoke scope; normalize smoke model IDs; repair model grants and key issuance'
+  },
   '1.9.256': {
     version: '1.9.256',
     buildNumber: 202612292002,
