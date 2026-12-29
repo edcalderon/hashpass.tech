@@ -169,6 +169,8 @@
         content: |
           limit_req_zone $binary_remote_addr zone=inference_console_api:10m rate=120r/m;
           limit_req_zone $binary_remote_addr zone=inference_console_qr_start:10m rate=5r/m;
+          limit_req_zone $binary_remote_addr zone=inference_console_project_login:10m rate=10r/m;
+          limit_req_zone $binary_remote_addr zone=inference_console_oauth_register:10m rate=5r/m;
           limit_req_zone $binary_remote_addr zone=inference_console_bifrost:10m rate=600r/m;
           limit_conn_zone $binary_remote_addr zone=inference_console_connections:10m;
           log_format hashpass_console_public '$remote_addr $status $request_method $uri $body_bytes_sent $request_time';

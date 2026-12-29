@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
-import { ActionButton, Surface } from '@hashpass/ui/primitives';
+import { ActionButton, FormField, Surface } from '@hashpass/ui/primitives';
 import { uiPalette, uiTokens } from '@hashpass/ui/tokens';
 import { Text, View } from 'react-native';
 import { buildHashpassWebConnectUrl } from '@/lib/hashpass-web-login';
@@ -14,7 +14,7 @@ import type {
   SignInStatusResponse,
 } from './types/SignInPanel.types';
 
-export function SignInPanel() {
+export function SignInPanel({ projectLoginOnly = false, continueTo }: { projectLoginOnly?: boolean; continueTo?: string }) {
   const palette = uiPalette('light');
   const [panelState, setPanelState] = useState<PanelState>('checking');
   const [user, setUser] = useState<ConsoleUser | undefined>();
@@ -22,6 +22,26 @@ export function SignInPanel() {
   const [pending, setPending] = useState<PendingSignIn | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [projectUsername, setProjectUsername] = useState('');
+  const [projectPassword, setProjectPassword] = useState('');
+  const [projectBusy, setProjectBusy] = useState(false);
+
+  function safeContinueTo(): string | null {
+    const requested = continueTo ?? new URLSearchParams(window.location.search).get('continue');
+    if (!requested) return null;
+    try {
+      const target = new URL(requested, window.location.origin);
+      if (target.origin !== window.location.origin || target.pathname !== '/api/oauth/authorize') return null;
+      return `${target.pathname}${target.search}`;
+    } catch {
+      return null;
+    }
+  }
+
+  function finishProjectSignIn() {
+    const target = safeContinueTo();
+    window.location.assign(target ?? '/');
+  }
 
   useEffect(() => {
     let active = true;
@@ -33,6 +53,20 @@ export function SignInPanel() {
       .then((result) => {
         if (!active) return;
         if (result.authenticated) {
+          if (result.user.authMethod === 'project') {
+            if (safeContinueTo()) {
+              finishProjectSignIn();
+              return;
+            }
+            setUser(result.user);
+            setCsrfToken(result.csrfToken);
+            setPanelState('signed-in');
+            return;
+          }
+          if (projectLoginOnly) {
+            setPanelState('signed-out');
+            return;
+          }
           setUser(result.user);
           setCsrfToken(result.csrfToken);
           setPanelState('signed-in');
@@ -170,6 +204,29 @@ export function SignInPanel() {
     }
   }
 
+  async function signInWithProjectAccount() {
+    setProjectBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch('/api/auth/password/login', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: projectUsername, password: projectPassword }),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(result.error ?? 'Project sign-in failed');
+      }
+      setProjectPassword('');
+      finishProjectSignIn();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Project sign-in failed');
+    } finally {
+      setProjectBusy(false);
+    }
+  }
+
   return (
     <View style={{ flex: 1, minHeight: '100%', justifyContent: 'center', alignItems: 'center', padding: uiTokens.space.lg, backgroundColor: palette.canvas }}>
       <View style={{ width: '100%', maxWidth: 480, alignSelf: 'center', gap: uiTokens.space.lg }}>
@@ -188,7 +245,7 @@ export function SignInPanel() {
               Sign in
             </Text>
             <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>
-              Continue with your HASHPASS account.
+              {projectLoginOnly ? 'Sign in with your project account to authorize this MCP client.' : 'Continue with your HASHPASS account or use a project account.'}
             </Text>
           </View>
 
@@ -196,7 +253,7 @@ export function SignInPanel() {
             <Text style={{ color: palette.muted, fontSize: uiTokens.type.body }}>Checking your HASHPASS session…</Text>
           ) : null}
 
-          {panelState === 'signed-in' && user ? (
+          {panelState === 'signed-in' && user && !projectLoginOnly ? (
             <View style={{ gap: uiTokens.space.md }}>
               <View style={{ gap: uiTokens.space.xs }}>
                 <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>SIGNED IN</Text>
@@ -207,7 +264,7 @@ export function SignInPanel() {
             </View>
           ) : null}
 
-          {panelState === 'signed-out' ? (
+          {panelState === 'signed-out' && !projectLoginOnly ? (
             <View style={{ gap: uiTokens.space.md }}>
               {pending ? (
                 <View style={{ gap: uiTokens.space.md }}>
@@ -230,6 +287,16 @@ export function SignInPanel() {
                   <ActionButton label="Continue in browser" variant="secondary" loading={busy} onPress={continueInBrowser} />
                 </View>
               )}
+            </View>
+          ) : null}
+
+          {panelState === 'signed-out' || panelState === 'signed-in' ? (
+            <View style={{ gap: uiTokens.space.md, borderTopColor: palette.border, borderTopWidth: 1, paddingTop: uiTokens.space.lg }}>
+              <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Project account</Text>
+              <FormField mode="light" label="Username" value={projectUsername} onChangeText={setProjectUsername} autoCapitalize="none" autoCorrect={false} placeholder="project-manager" maxLength={64} />
+              <FormField mode="light" label="Password" value={projectPassword} onChangeText={setProjectPassword} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Project account password" maxLength={256} />
+              <ActionButton label="Sign in with project account" loading={projectBusy} disabled={!projectUsername.trim() || !projectPassword} onPress={() => void signInWithProjectAccount()} />
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20 }}>Project accounts can manage keys only inside their assigned inference project.</Text>
             </View>
           ) : null}
 

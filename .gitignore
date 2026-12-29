@@ -79,6 +79,8 @@ packages/infra/terraform/gcp/gcp-credentials.json
 packages/infra/terraform/stacks/gcp/directus.*.env
 !packages/infra/terraform/stacks/gcp/directus.*.env.example
 keys/
+!apps/inference-console/app/api/project/keys/
+!apps/inference-console/app/api/project/keys/route.ts
 *.pem
 *.p8
 *.p12

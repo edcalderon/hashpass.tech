@@ -69,6 +69,20 @@ export type CreatedInternalVirtualKey = {
   apiKey: string;
 };
 
+export type ProjectAccount = {
+  id: string;
+  username: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreatedProjectAccountBootstrap = {
+  projectId: string;
+  username: string;
+  password: string;
+};
+
 export type AuditEvent = {
   id: string;
   actorEmail: string | null;

@@ -10,6 +10,8 @@ import type {
   AdminTab,
   BifrostProviderKeyOption,
   CreatedInternalVirtualKey,
+  CreatedProjectAccountBootstrap,
+  ProjectAccount,
   ProjectKind,
 } from './types/AdminConsole.types';
 
@@ -84,6 +86,10 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   const [keyRequestsPerMinute, setKeyRequestsPerMinute] = useState('60');
   const [keyTokensPerMinute, setKeyTokensPerMinute] = useState('100000');
   const [oneTimeKey, setOneTimeKey] = useState<CreatedInternalVirtualKey | null>(null);
+  const [accountProjectId, setAccountProjectId] = useState('');
+  const [accountUsername, setAccountUsername] = useState('');
+  const [oneTimeProjectAccount, setOneTimeProjectAccount] = useState<CreatedProjectAccountBootstrap | null>(null);
+  const [projectAccounts, setProjectAccounts] = useState<ProjectAccount[]>([]);
 
   async function refresh() {
     setBusy(true);
@@ -148,6 +154,102 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
         : 'HASHPASS project created and recorded in the audit log.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Project could not be saved');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadProjectAccounts(projectId: string) {
+    setAccountProjectId(projectId);
+    setOneTimeProjectAccount(null);
+    setProjectAccounts([]);
+    if (!projectId) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/admin/project-accounts?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' });
+      const result = await response.json() as { error?: string; accounts?: ProjectAccount[] };
+      if (!response.ok) throw new Error(result.error ?? 'Project accounts could not be loaded');
+      setProjectAccounts(result.accounts ?? []);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Project accounts could not be loaded');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createProjectAccount() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch('/api/admin/project-accounts', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
+        body: JSON.stringify({ projectId: accountProjectId, username: accountUsername }),
+      });
+      const result = await response.json() as { error?: string; account?: { username: string }; bootstrapPassword?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Project account could not be created');
+      if (!result.account?.username || !result.bootstrapPassword) throw new Error('Project account was created, but the one-time credential could not be displayed. Reset the account before sharing access.');
+      setAccountUsername('');
+      await loadProjectAccounts(accountProjectId);
+      setOneTimeProjectAccount({ projectId: accountProjectId, username: result.account.username, password: result.bootstrapPassword });
+      setMessage(`Project account ${result.account.username} created. Its temporary password must be shared through an approved private channel.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Project account could not be created');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resetProjectAccountPassword(account: ProjectAccount) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch('/api/admin/project-accounts', {
+        method: 'PATCH',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
+        body: JSON.stringify({ accountId: account.id }),
+      });
+      const result = await response.json() as { error?: string; account?: { username: string }; bootstrapPassword?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Project account password could not be reset');
+      if (!result.account?.username || !result.bootstrapPassword) throw new Error('Password reset completed, but the one-time credential could not be displayed. Reset it again before sharing access.');
+      await loadProjectAccounts(accountProjectId);
+      setOneTimeProjectAccount({ projectId: accountProjectId, username: result.account.username, password: result.bootstrapPassword });
+      setMessage(`A new temporary password was created for ${result.account.username}. Its earlier sessions and MCP tokens were revoked.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Project account password could not be reset');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyProjectAccountCredentials() {
+    if (!oneTimeProjectAccount) return;
+    try {
+      await navigator.clipboard.writeText(`Username: ${oneTimeProjectAccount.username}\nTemporary password: ${oneTimeProjectAccount.password}`);
+      setMessage('One-time project credentials copied. Deliver them through your approved private channel, then ask the user to change the password.');
+    } catch {
+      setMessage('Clipboard access is unavailable. Select and copy the one-time credentials directly.');
+    }
+  }
+
+  async function suspendProjectAccount(account: ProjectAccount) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch('/api/admin/project-accounts', {
+        method: 'DELETE',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
+        body: JSON.stringify({ accountId: account.id }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Project account could not be suspended');
+      await loadProjectAccounts(accountProjectId);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Project account could not be suspended');
     } finally {
       setBusy(false);
     }
@@ -361,10 +463,10 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
         headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
         body: JSON.stringify({ id }),
       });
-      const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Project API key could not be revoked');
+      const result = await response.json() as { error?: string; status?: string; cleanup?: string };
+      if (!response.ok && result.status !== 'disabled') throw new Error(result.error ?? 'Project API key could not be revoked');
       await refresh();
-      setMessage('Project API key revoked and recorded in the audit log.');
+      setMessage(result.status === 'disabled' ? result.error ?? 'Project API key is disabled; retry revocation to finish cleanup.' : 'Project API key revoked and recorded in the audit log.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Project API key could not be revoked');
     } finally {
@@ -667,7 +769,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                   <KeyValue label="Bifrost key ID" value={key.bifrostKeyId} />
                   <KeyValue label="Allowed aliases" value={key.allowedModelAliases.join(', ')} />
                   <Badge mode="light" tone={statusTone(key.status)}>{key.status.toUpperCase()}</Badge>
-                  {key.status === 'active' ? <ActionButton label="Revoke project API key" variant="secondary" disabled={busy} onPress={() => revokeInternalKey(key.id)} /> : null}
+                  {key.status === 'active' || key.status === 'disabled' ? <ActionButton label={key.status === 'disabled' ? 'Retry revocation' : 'Revoke project API key'} variant="secondary" disabled={busy} onPress={() => revokeInternalKey(key.id)} /> : null}
                 </View>
               )) : <EmptyState title="No project API keys" body="Create a key after registering a project and granting one or more model profiles." />}
             </Surface>
@@ -710,6 +812,40 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                   <Badge mode="light" tone={statusTone(project.status)}>{project.status.toUpperCase()}</Badge>
                 </View>
               )) : <EmptyState title="No projects registered" body="Use this form to add a first-party HASHPASS service or an approved partner project." />}
+            </Surface>
+            <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
+              <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Project manager accounts</Text>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Project accounts can sign in with a username and password, then manage API keys only inside their approved partner project. Suspending an account blocks its dashboard and MCP access but leaves project API keys active; revoke those keys separately when needed. Account provisioning stays disabled until the production security gates are cleared.</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                {snapshot.projects.filter((project) => project.status === 'active' && project.projectKind === 'partner').map((project) => (
+                  <FilterChip key={project.id} mode="light" label={project.displayName} selected={accountProjectId === project.id} onPress={() => void loadProjectAccounts(project.id)} />
+                ))}
+              </View>
+              {accountProjectId ? (
+                <>
+                  <FormField mode="light" label="Username" value={accountUsername} onChangeText={setAccountUsername} autoCapitalize="none" autoCorrect={false} placeholder="project-manager" maxLength={64} />
+                  <ActionButton label="Create project manager account" loading={busy} disabled={!accountUsername.trim()} onPress={() => void createProjectAccount()} />
+                  {oneTimeProjectAccount?.projectId === accountProjectId ? (
+                    <Surface mode="light" style={{ padding: uiTokens.space.md, gap: uiTokens.space.sm }}>
+                      <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>Temporary credentials · shown once</Text>
+                      <Text selectable style={{ color: palette.text, fontSize: uiTokens.type.body, lineHeight: 24 }}>Username: {oneTimeProjectAccount.username}{'\n'}Temporary password: {oneTimeProjectAccount.password}</Text>
+                      <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20 }}>The password is not stored in the Console or repository. Share it through your approved private channel. The user must change it before creating keys or authorizing MCP.</Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                        <ActionButton label="Copy credentials" variant="secondary" onPress={() => void copyProjectAccountCredentials()} />
+                        <ActionButton label="Clear credentials" variant="secondary" onPress={() => setOneTimeProjectAccount(null)} />
+                      </View>
+                    </Surface>
+                  ) : null}
+                  {projectAccounts.length ? projectAccounts.map((account) => (
+                    <View key={account.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md, paddingVertical: uiTokens.space.sm, borderBottomColor: palette.border, borderBottomWidth: 1 }}>
+                      <KeyValue label="Username" value={account.username} />
+                      <Badge mode="light" tone={statusTone(account.status)}>{account.status.toUpperCase()}</Badge>
+                      {account.status === 'active' ? <ActionButton label="Reset password" variant="secondary" disabled={busy} onPress={() => void resetProjectAccountPassword(account)} /> : null}
+                      {account.status === 'active' ? <ActionButton label="Suspend account" variant="secondary" disabled={busy} onPress={() => void suspendProjectAccount(account)} /> : null}
+                    </View>
+                  )) : null}
+                </>
+              ) : <EmptyState title="Choose an approved partner project" body="Project manager accounts are scoped to one partner project and cannot access global provider or model controls." />}
             </Surface>
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Project model access</Text>

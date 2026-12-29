@@ -43,3 +43,12 @@ export type InternalKeyInput = {
   requestsPerMinute?: unknown;
   tokensPerMinute?: unknown;
 };
+
+export type ProjectAccountInput = {
+  projectId?: unknown;
+  username?: unknown;
+};
+
+export type ProjectAccountResetInput = {
+  accountId?: unknown;
+};

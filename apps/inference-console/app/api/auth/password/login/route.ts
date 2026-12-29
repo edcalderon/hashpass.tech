@@ -1,0 +1,90 @@
+import { NextResponse } from 'next/server';
+import { readBoundedJson } from '@/lib/server/admin-http';
+import { partnerAccountProvisioningEnabled } from '@/lib/server/config';
+import { inferenceDb } from '@/lib/server/database';
+import {
+  clearProjectLoginFailures,
+  checkUnknownProjectPassword,
+  createProjectAccountSession,
+  projectAccountSessionCookieOptions,
+  projectLoginLocked,
+  projectLoginSourceHash,
+  projectSessionCookieName,
+  recordProjectLoginFailure,
+  requestHasProjectOrigin,
+  verifyProjectPassword,
+} from '@/lib/server/project-auth';
+
+export const runtime = 'nodejs';
+
+function cleanUsername(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const username = value.trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9._-]{2,63}$/.test(username) ? username : null;
+}
+
+export async function POST(request: Request) {
+  if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+    return NextResponse.json({ error: 'JSON content type is required' }, { status: 415, headers: { 'cache-control': 'no-store' } });
+  }
+  if (!requestHasProjectOrigin(request)) {
+    return NextResponse.json({ error: 'Origin is not allowed' }, { status: 403, headers: { 'cache-control': 'no-store' } });
+  }
+  if (!partnerAccountProvisioningEnabled()) {
+    return NextResponse.json({ error: 'Project account sign-in is not enabled' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  }
+
+  let input: { username?: unknown; password?: unknown };
+  try {
+    input = await readBoundedJson(request, 4_096) as { username?: unknown; password?: unknown };
+  } catch {
+    return NextResponse.json({ error: 'A valid, bounded JSON object is required' }, { status: 400, headers: { 'cache-control': 'no-store' } });
+  }
+  const username = cleanUsername(input.username);
+  const password = typeof input.password === 'string' && input.password.length <= 256 ? input.password : '';
+  if (!username || !password) {
+    return NextResponse.json({ error: 'Username or password is incorrect' }, { status: 401, headers: { 'cache-control': 'no-store' } });
+  }
+
+  try {
+    const sourceHash = projectLoginSourceHash(request);
+    if (await projectLoginLocked(username, sourceHash)) {
+      return NextResponse.json({ error: 'Too many sign-in attempts. Try again later.' }, { status: 429, headers: { 'cache-control': 'no-store', 'retry-after': '900' } });
+    }
+    const result = await inferenceDb().query<{ account_id: string; password_hash: string }>(
+      `SELECT a.account_id, a.password_hash
+       FROM inference_relay.project_accounts a
+       JOIN inference_relay.projects p ON p.project_id = a.project_id
+       WHERE a.username = $1 AND a.status = 'active' AND p.status = 'active'
+         AND p.project_kind = 'partner' AND p.partner_approval_reference IS NOT NULL
+       LIMIT 1`,
+      [username],
+    );
+    const account = result.rows[0];
+    const valid = account ? await verifyProjectPassword(password, account.password_hash) : await checkUnknownProjectPassword(password).then(() => false);
+    if (!valid || !account) {
+      await recordProjectLoginFailure(username, sourceHash);
+      return NextResponse.json({ error: 'Username or password is incorrect' }, { status: 401, headers: { 'cache-control': 'no-store' } });
+    }
+    await clearProjectLoginFailures(username, sourceHash);
+    const session = await createProjectAccountSession(account.account_id);
+    if (!session) return NextResponse.json({ error: 'Project account is not active' }, { status: 403, headers: { 'cache-control': 'no-store' } });
+
+    const response = NextResponse.json({
+      authenticated: true,
+      user: {
+        id: session.accountId,
+        username: session.username,
+        project: { id: session.projectId, slug: session.projectSlug, name: session.projectName },
+        globalAdmin: false,
+        authMethod: 'project',
+        mustChangePassword: session.mustChangePassword,
+      },
+      csrfToken: session.csrfToken,
+    }, { headers: { 'cache-control': 'no-store' } });
+    response.cookies.set(projectSessionCookieName(), session.sessionId, projectAccountSessionCookieOptions(8 * 60 * 60));
+    return response;
+  } catch {
+    return NextResponse.json({ error: 'Project sign-in is temporarily unavailable' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  }
+}

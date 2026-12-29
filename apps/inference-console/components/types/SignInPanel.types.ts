@@ -3,6 +3,9 @@ export type ConsoleUser = {
   email: string | null;
   emailVerified: boolean;
   globalAdmin: boolean;
+  authMethod?: 'hashpass' | 'project';
+  username?: string;
+  project?: { id: string; slug: string; name: string };
 };
 
 export type PanelState = 'checking' | 'signed-out' | 'signed-in' | 'error';

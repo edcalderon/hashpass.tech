@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   InferenceApiBodyTooLargeError,
+  applyProfileTokenLimits,
   inferenceApiKeyFingerprint,
   isInferenceModelAlias,
   parseChatCompletionInput,
@@ -58,6 +59,22 @@ test('client model selection is restricted to stable aliases and maps to the con
   assert.equal(parseChatCompletionInput({ model: 'hashpass-small', messages: Array(101).fill({ role: 'user' }) }), null);
 });
 
+test('completion requests enforce model-profile output and conservative context limits', () => {
+  const base = { model: 'hashpass-small', messages: [{ role: 'user', content: 'hello' }] };
+  const defaults = applyProfileTokenLimits(base, 4096, 1024);
+  assert.equal(defaults.ok, true);
+  if (defaults.ok) assert.equal(defaults.body.max_tokens, 1024);
+  assert.equal(applyProfileTokenLimits({ ...base, max_tokens: 1025 }, 4096, 1024).reason, 'output_limit_exceeded');
+  assert.equal(applyProfileTokenLimits({ ...base, max_completion_tokens: 128 }, 4096, 1024).ok, true);
+  assert.equal(applyProfileTokenLimits({ ...base, n: 2 }, 4096, 1024).reason, 'unsupported_choice_count');
+  assert.equal(applyProfileTokenLimits({ ...base, best_of: 2 }, 4096, 1024).reason, 'unsupported_choice_count');
+  assert.equal(applyProfileTokenLimits({ ...base, max_tokens: 128, max_completion_tokens: 128 }, 4096, 1024).reason, 'invalid_output_limit');
+  assert.equal(applyProfileTokenLimits({ ...base, messages: [{ role: 'user', content: 'x'.repeat(2000) }] }, 1024, 128).reason, 'context_limit_exceeded');
+  assert.equal(applyProfileTokenLimits({ ...base, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'https://example.invalid/image' } }] }] }, 4096, 1024).reason, 'unsupported_media_input');
+  assert.equal(applyProfileTokenLimits({ ...base, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', data: 'AA==' } }] }] }, 4096, 1024).reason, 'unsupported_media_input');
+  assert.equal(applyProfileTokenLimits(base, 1024, 1024).reason, 'invalid_profile_limits');
+});
+
 test('service API request JSON is bounded and must be a JSON object', async () => {
   const valid = new Request('https://hash.technology/api/v1/chat/completions', {
     method: 'POST',
@@ -82,6 +99,8 @@ test('service API request JSON is bounded and must be a JSON object', async () =
 test('inference requests authenticate active keys, resolve a project alias, and forward only to Bifrost chat completions', () => {
   assert.match(chatRoute, /authenticateInferenceApiKey\(request\.headers\.get\('authorization'\)\)/);
   assert.match(chatRoute, /\$2 = ANY\(k\.allowed_model_aliases\)/);
+  assert.match(chatRoute, /m\.max_context_tokens, m\.max_output_tokens/);
+  assert.match(chatRoute, /applyProfileTokenLimits\(parsed\.body, model\.max_context_tokens, model\.max_output_tokens\)/);
   assert.match(chatRoute, /g\.status = 'active'/);
   assert.match(chatRoute, /c\.status = 'active' AND c\.terms_review_status = 'approved'/);
   assert.match(chatRoute, /providerQualifiedModel\(model\.provider_code, model\.provider_model_id\)/);
@@ -102,6 +121,20 @@ test('provider linking accepts an existing enabled Bifrost key ID without accept
 test('admin key creation rejects a Bifrost secret the public API cannot authenticate', () => {
   assert.match(internalKeyRoute, /parseInferenceBearer\(`Bearer \$\{created\.value\}`\)/);
   assert.match(internalKeyRoute, /deleteBifrostVirtualKey\(created\.id\)/);
+});
+
+test('key revocation disables local access before Bifrost cleanup and allows safe retry', () => {
+  const disableIndex = internalKeyRoute.indexOf("SET status = 'disabled'");
+  const cleanupIndex = internalKeyRoute.indexOf('await deleteBifrostVirtualKey(bifrostKeyId)');
+  const finalizeIndex = internalKeyRoute.indexOf("SET status = 'revoked', revoked_at = COALESCE(revoked_at, now())");
+  assert.ok(disableIndex >= 0 && cleanupIndex > disableIndex && finalizeIndex > cleanupIndex);
+  assert.match(internalKeyRoute, /key\.status !== 'active' && key\.status !== 'disabled'/);
+  assert.match(internalKeyRoute, /status: 'disabled', cleanup: 'pending'/);
+  assert.match(internalKeyRoute, /status: 'disabled', cleanup: 'complete'/);
+  assert.match(internalKeyRoute, /internal_virtual_key\.revocation_requested/);
+  assert.match(internalKeyRoute, /internal_virtual_key\.revoked/);
+  assert.match(internalKeyRoute, /if \(key\.status === 'revoked'\)/);
+  assert.match(internalKeyRoute, /if \(current\.status === 'revoked'\)/);
 });
 
 test('partner project registration requires and audits an admin approval reference', () => {
