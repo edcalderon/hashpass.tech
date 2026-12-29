@@ -23,7 +23,10 @@ export async function GET(request: Request) {
 
   try {
     const result = await inferenceDb().query<InferenceApiModelRecord>(
-      `SELECT DISTINCT m.public_alias
+      `SELECT DISTINCT m.public_alias, m.max_context_tokens, m.max_output_tokens,
+              l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
+              l.tokens_per_day, l.tokens_per_month,
+              l.input_usd_per_million, l.output_usd_per_million
        FROM inference_relay.internal_virtual_keys k
        JOIN inference_relay.projects p ON p.project_id = k.project_id AND p.status = 'active'
        JOIN LATERAL unnest(k.allowed_model_aliases) AS aliases(public_alias) ON true
@@ -32,13 +35,35 @@ export async function GET(request: Request) {
          AND g.profile_id = m.profile_id AND g.status = 'active'
        JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
          AND c.status = 'active' AND c.terms_review_status = 'approved'
+       LEFT JOIN inference_relay.project_model_api_limits l
+         ON l.project_id = k.project_id AND l.profile_id = m.profile_id
        WHERE k.binding_id = $1 AND k.status = 'active'
        ORDER BY m.public_alias`,
       [auth.key.binding_id],
     );
     return NextResponse.json({
       object: 'list',
-      data: result.rows.map((row) => ({ id: row.public_alias, object: 'model', created: 0, owned_by: 'hashpass' })),
+      data: result.rows.map((row) => ({
+        id: row.public_alias,
+        object: 'model',
+        created: 0,
+        owned_by: 'hashpass',
+        context_window: row.max_context_tokens,
+        max_completion_tokens: row.max_output_tokens,
+        limits: row.requests_per_minute === null ? null : {
+          requests_per_minute: row.requests_per_minute,
+          concurrent_requests: row.concurrent_requests,
+          requests_per_day: row.requests_per_day,
+          tokens_per_day: Number(row.tokens_per_day),
+          tokens_per_month: Number(row.tokens_per_month),
+        },
+        pricing_usd_per_million_tokens: row.input_usd_per_million === null ? null : {
+          input: Number(row.input_usd_per_million),
+          output: Number(row.output_usd_per_million),
+          currency: 'USD',
+          source: 'upstream_reference',
+        },
+      })),
     }, { headers: { 'cache-control': 'no-store' } });
   } catch {
     return NextResponse.json({ error: 'Inference model access could not be loaded' }, { status: 503, headers: { 'cache-control': 'no-store' } });

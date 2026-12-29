@@ -68,7 +68,7 @@ test('completion requests enforce model-profile output and conservative context 
   const base = { model: 'hashpass-small', messages: [{ role: 'user', content: 'hello' }] };
   const defaults = applyProfileTokenLimits(base, 4096, 1024);
   assert.equal(defaults.ok, true);
-  if (defaults.ok) assert.equal(defaults.body.max_tokens, 1024);
+  if (defaults.ok) assert.equal(defaults.body.max_completion_tokens, 1024);
   assert.equal(applyProfileTokenLimits({ ...base, max_tokens: 1025 }, 4096, 1024).reason, 'output_limit_exceeded');
   assert.equal(applyProfileTokenLimits({ ...base, max_completion_tokens: 128 }, 4096, 1024).ok, true);
   assert.equal(applyProfileTokenLimits({ ...base, n: 2 }, 4096, 1024).reason, 'unsupported_choice_count');
