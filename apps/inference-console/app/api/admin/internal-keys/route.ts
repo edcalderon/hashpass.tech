@@ -59,13 +59,36 @@ export async function GET(request: Request) {
      WHERE ($1::uuid IS NULL OR k.project_id = $1)
      ORDER BY k.created_at DESC LIMIT 100`,
     [projectId],
-  ), db.query<{ project_id: string; profile_id: string; alias: string; provider: string }>(
-    `SELECT g.project_id, m.profile_id, m.public_alias AS alias, c.provider_code AS provider
+  ), db.query<{
+    project_id: string;
+    profile_id: string;
+    alias: string;
+    display_name: string;
+    provider: string;
+    provider_model_id: string;
+    max_context_tokens: number;
+    max_output_tokens: number;
+    requests_per_minute: number | null;
+    concurrent_requests: number | null;
+    requests_per_day: number | null;
+    tokens_per_day: string | number | null;
+    tokens_per_month: string | number | null;
+    input_usd_per_million: string | number | null;
+    output_usd_per_million: string | number | null;
+  }>(
+    `SELECT g.project_id, m.profile_id, m.public_alias AS alias, m.display_name,
+            c.provider_code AS provider, m.provider_model_id,
+            m.max_context_tokens, m.max_output_tokens,
+            l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
+            l.tokens_per_day, l.tokens_per_month,
+            l.input_usd_per_million, l.output_usd_per_million
      FROM inference_relay.project_model_grants g
      JOIN inference_relay.projects p ON p.project_id = g.project_id AND p.status = 'active'
      JOIN inference_relay.model_profiles m ON m.profile_id = g.profile_id AND m.status = 'active'
      JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
        AND c.status = 'active' AND c.terms_review_status = 'approved'
+     LEFT JOIN inference_relay.project_model_api_limits l
+       ON l.project_id = g.project_id AND l.profile_id = m.profile_id
      WHERE g.status = 'active' AND ($1::uuid IS NULL OR g.project_id = $1)
      ORDER BY p.slug, m.public_alias`,
     [projectId],
@@ -79,7 +102,29 @@ export async function GET(request: Request) {
     status: row.status,
     createdAt: row.created_at.toISOString(),
     revokedAt: row.revoked_at?.toISOString() ?? null,
-  })), models: models.rows.map((row) => ({ projectId: row.project_id, profileId: row.profile_id, alias: row.alias, provider: row.provider })) }, { headers: { 'cache-control': 'no-store' } });
+  })), models: models.rows.map((row) => ({
+    projectId: row.project_id,
+    profileId: row.profile_id,
+    alias: row.alias,
+    displayName: row.display_name,
+    provider: row.provider,
+    providerModelId: row.provider_model_id,
+    maxContextTokens: row.max_context_tokens,
+    maxOutputTokens: row.max_output_tokens,
+    limits: row.requests_per_minute === null ? null : {
+      requestsPerMinute: row.requests_per_minute,
+      concurrentRequests: row.concurrent_requests ?? 0,
+      requestsPerDay: row.requests_per_day ?? 0,
+      tokensPerDay: Number(row.tokens_per_day ?? 0),
+      tokensPerMonth: Number(row.tokens_per_month ?? 0),
+    },
+    pricing: row.input_usd_per_million === null || row.output_usd_per_million === null ? null : {
+      inputUsdPerMillion: Number(row.input_usd_per_million),
+      outputUsdPerMillion: Number(row.output_usd_per_million),
+      currency: 'USD' as const,
+      source: 'upstream_reference' as const,
+    },
+  })) }, { headers: { 'cache-control': 'no-store' } });
 }
 
 export async function POST(request: Request) {

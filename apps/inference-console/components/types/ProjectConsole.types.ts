@@ -10,7 +10,29 @@ export interface ProjectConsoleModel {
   projectId: string;
   profileId: string;
   alias: string;
+  displayName: string;
   provider: string;
+  providerModelId: string;
+  maxContextTokens: number;
+  maxOutputTokens: number;
+  limits: {
+    requestsPerMinute: number;
+    concurrentRequests: number;
+    requestsPerDay: number;
+    tokensPerDay: number;
+    tokensPerMonth: number;
+  } | null;
+  pricing: {
+    inputUsdPerMillion: number;
+    outputUsdPerMillion: number;
+    currency: 'USD';
+    source: 'upstream_reference';
+  } | null;
+}
+
+export interface ProjectConsoleModelDetailProps {
+  label: string;
+  value: string;
 }
 
 export interface ProjectConsoleKey {
