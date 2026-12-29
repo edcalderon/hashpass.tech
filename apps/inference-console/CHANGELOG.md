@@ -30,6 +30,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.28
+
+- Internal inference console release.
+
 ## 0.1.27
 
 - Internal inference console release.
