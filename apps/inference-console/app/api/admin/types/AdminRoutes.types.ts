@@ -48,9 +48,15 @@ export type ProjectAccountInput = {
   projectId?: unknown;
   username?: unknown;
   recoveryEmail?: unknown;
+  passwordMode?: unknown;
+  password?: unknown;
 };
 
 export type ProjectAccountResetInput = {
+  accountId?: unknown;
+};
+
+export type ProjectAccountReactivateInput = {
   accountId?: unknown;
 };
 

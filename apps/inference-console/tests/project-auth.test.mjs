@@ -8,6 +8,8 @@ import { pkceChallenge, pkceMatches, safeRedirectUri } from '../lib/server/proje
 const appRoot = fileURLToPath(new URL('../', import.meta.url));
 const loginRoute = readFileSync(`${appRoot}/app/api/auth/password/login/route.ts`, 'utf8');
 const accountRoute = readFileSync(`${appRoot}/app/api/admin/project-accounts/route.ts`, 'utf8');
+const reactivateAccountRoute = readFileSync(`${appRoot}/app/api/admin/project-accounts/[accountId]/reactivate/route.ts`, 'utf8');
+const adminConsole = readFileSync(`${appRoot}/components/AdminConsole.tsx`, 'utf8');
 const passwordResetService = readFileSync(`${appRoot}/lib/server/project-password-reset.ts`, 'utf8');
 const resetPasswordPanel = readFileSync(`${appRoot}/components/ResetPasswordPanel.tsx`, 'utf8');
 const oauthAuthorize = readFileSync(`${appRoot}/app/api/oauth/authorize/route.ts`, 'utf8');
@@ -61,11 +63,31 @@ test('project sign-in is partner-only, throttled, and gated by the deployment fl
   assert.match(accountRoute, /partnerAccountProvisioningEnabled/);
   assert.match(accountRoute, /randomBytes\(32\)\.toString\('base64url'\)/);
   assert.match(accountRoute, /bootstrapPassword/);
-  assert.doesNotMatch(accountRoute, /input\.password/);
+  assert.match(accountRoute, /passwordMode === 'permanent'/);
+  assert.match(accountRoute, /permanentPassword\.length < 12/);
+  assert.match(accountRoute, /must_change_password/);
   assert.match(accountRoute, /export async function PATCH/);
   assert.match(accountRoute, /project_account\.password_reset/);
   assert.match(accountRoute, /project_mcp_access_tokens SET revoked_at/);
   assert.match(accountRoute, /'project_account\.created'/);
+});
+
+test('global admin has a dedicated project-account workspace and explicit password modes', () => {
+  assert.match(adminConsole, /id: 'accounts', label: 'Project accounts'/);
+  assert.match(adminConsole, /tab === 'accounts'/);
+  assert.match(adminConsole, /Temporary · change at first sign-in/);
+  assert.match(adminConsole, /Set a permanent password/);
+  assert.match(adminConsole, /Account inventory/);
+  assert.match(adminConsole, /Last activity/);
+  assert.match(adminConsole, /Send reset link/);
+});
+
+test('reactivating a suspended project account issues a new temporary password under admin and gate checks', () => {
+  assert.match(reactivateAccountRoute, /requireAdminRequest\(request, true\)/);
+  assert.match(reactivateAccountRoute, /partnerAccountProvisioningEnabled/);
+  assert.match(reactivateAccountRoute, /status = 'active', password_hash = \$2, must_change_password = true/);
+  assert.match(reactivateAccountRoute, /project_account\.reactivated/);
+  assert.match(reactivateAccountRoute, /bootstrapPassword/);
 });
 
 test('administrator password reset records the inference relay user as token requester and audit actor', () => {

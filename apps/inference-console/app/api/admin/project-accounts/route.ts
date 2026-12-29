@@ -37,10 +37,16 @@ export async function GET(request: Request) {
     username: string;
     recovery_email: string | null;
     status: string;
+    must_change_password: boolean;
+    last_seen_at: Date | null;
     created_at: Date;
     updated_at: Date;
   }>(
-    `SELECT a.account_id, a.username, a.recovery_email, a.status, a.created_at, a.updated_at
+    `SELECT a.account_id, a.username, a.recovery_email, a.status, a.must_change_password,
+            (SELECT max(s.last_seen_at)
+             FROM inference_relay.project_account_sessions s
+             WHERE s.account_id = a.account_id) AS last_seen_at,
+            a.created_at, a.updated_at
      FROM inference_relay.project_accounts a
      JOIN inference_relay.projects p ON p.project_id = a.project_id
      WHERE a.project_id = $1 AND p.project_kind = 'partner'
@@ -52,9 +58,11 @@ export async function GET(request: Request) {
     username: row.username,
     recoveryEmail: row.recovery_email,
     status: row.status,
+    mustChangePassword: row.must_change_password,
+    lastSeenAt: row.last_seen_at?.toISOString() ?? null,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
-  })) }, { headers: { 'cache-control': 'no-store' } });
+  })), provisioningEnabled: partnerAccountProvisioningEnabled() }, { headers: { 'cache-control': 'no-store' } });
 }
 
 export async function POST(request: Request) {
@@ -75,8 +83,16 @@ export async function POST(request: Request) {
   const projectId = typeof input.projectId === 'string' ? input.projectId.trim() : '';
   const accountUsername = cleanUsername(input.username);
   const recoveryEmail = cleanRecoveryEmail(input.recoveryEmail);
+  const passwordMode = input.passwordMode ?? 'temporary';
+  const permanentPassword = typeof input.password === 'string' ? input.password : '';
   if (!uuidPattern.test(projectId) || !accountUsername || !recoveryEmail) {
     return NextResponse.json({ error: 'Choose an active approved partner project and enter a valid username and email' }, { status: 400 });
+  }
+  if (passwordMode !== 'temporary' && passwordMode !== 'permanent') {
+    return NextResponse.json({ error: 'Choose a supported account password setup' }, { status: 400 });
+  }
+  if (passwordMode === 'permanent' && (permanentPassword.length < 12 || permanentPassword.length > 256)) {
+    return NextResponse.json({ error: 'A permanent password must be between 12 and 256 characters' }, { status: 400 });
   }
 
   const project = await inferenceDb().query<{ project_id: string; slug: string }>(
@@ -91,18 +107,19 @@ export async function POST(request: Request) {
   if (!projectRow) return NextResponse.json({ error: 'Approved partner project was not found' }, { status: 404 });
 
   try {
-    const bootstrapPassword = randomBytes(32).toString('base64url');
-    const passwordHash = await hashProjectPassword(bootstrapPassword);
+    const bootstrapPassword = passwordMode === 'temporary' ? randomBytes(32).toString('base64url') : null;
+    const passwordHash = await hashProjectPassword(bootstrapPassword ?? permanentPassword);
     const client = await inferenceDb().connect();
     try {
       await client.query('BEGIN');
       const inserted = await client.query<{ account_id: string }>(
-        `INSERT INTO inference_relay.project_accounts (project_id, username, recovery_email, password_hash, created_by_user_id)
-         SELECT $1, $2, $3, $4, u.user_id
+        `INSERT INTO inference_relay.project_accounts
+           (project_id, username, recovery_email, password_hash, must_change_password, created_by_user_id)
+         SELECT $1, $2, $3, $4, $5, u.user_id
          FROM inference_relay.users u
-         WHERE u.hashpass_user_id = $5 AND u.status = 'active'
+         WHERE u.hashpass_user_id = $6 AND u.status = 'active'
          RETURNING account_id`,
-        [projectRow.project_id, accountUsername, recoveryEmail, passwordHash, access.session.userId],
+        [projectRow.project_id, accountUsername, recoveryEmail, passwordHash, passwordMode === 'temporary', access.session.userId],
       );
       if (inserted.rowCount !== 1) throw new Error('Admin identity is not active');
       const audit = await client.query(
@@ -115,8 +132,15 @@ export async function POST(request: Request) {
       if (audit.rowCount !== 1) throw new Error('Audit record could not be written');
       await client.query('COMMIT');
       return NextResponse.json({
-        account: { id: inserted.rows[0]!.account_id, username: accountUsername, recoveryEmail, projectSlug: projectRow.slug, status: 'active' },
-        bootstrapPassword,
+        account: {
+          id: inserted.rows[0]!.account_id,
+          username: accountUsername,
+          recoveryEmail,
+          projectSlug: projectRow.slug,
+          status: 'active',
+          mustChangePassword: passwordMode === 'temporary',
+        },
+        ...(bootstrapPassword ? { bootstrapPassword } : {}),
       }, { status: 201, headers: { 'cache-control': 'no-store', pragma: 'no-cache' } });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
