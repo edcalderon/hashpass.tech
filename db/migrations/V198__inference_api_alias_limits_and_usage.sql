@@ -205,8 +205,8 @@ ON CONFLICT (project_id, profile_id) DO NOTHING;
 
 REVOKE ALL ON inference_relay.project_model_api_limits,
   inference_relay.inference_api_request_usage FROM PUBLIC;
-GRANT SELECT, INSERT, UPDATE ON inference_relay.project_model_api_limits TO inference_relay_console;
-GRANT SELECT, INSERT, UPDATE ON inference_relay.inference_api_request_usage TO inference_relay_console;
+GRANT SELECT, INSERT, UPDATE, DELETE ON inference_relay.project_model_api_limits TO inference_relay_console;
+GRANT SELECT, INSERT, UPDATE, DELETE ON inference_relay.inference_api_request_usage TO inference_relay_console;
 GRANT USAGE ON SCHEMA inference_relay TO inference_relay_console;
 
 COMMENT ON TABLE inference_relay.project_model_api_limits IS

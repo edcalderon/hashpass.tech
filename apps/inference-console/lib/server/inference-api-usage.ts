@@ -25,6 +25,12 @@ function secondsUntilUtcMonthReset(): number {
   return Math.max(1, Math.ceil((reset - now.getTime()) / 1000));
 }
 
+function secondsUntilMinuteReset(oldestStart: Date | string | null): number {
+  if (!oldestStart) return 60;
+  const resetAt = new Date(oldestStart).getTime() + 60_000;
+  return Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+}
+
 export async function reserveInferenceApiRequest(
   pool: Pool,
   input: InferenceApiReservationInput,
@@ -56,6 +62,7 @@ export async function reserveInferenceApiRequest(
     const totalsResult = await client.query<InferenceApiUsageTotalsRecord>(
       `SELECT
          count(*) FILTER (WHERE started_at >= now() - interval '1 minute')::integer AS requests_minute,
+         min(started_at) FILTER (WHERE started_at >= now() - interval '1 minute') AS oldest_minute_started_at,
          count(*) FILTER (WHERE started_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::integer AS requests_day,
          COALESCE(sum(CASE WHEN request_status = 'in_flight' THEN reserved_tokens
                            WHEN request_status = 'completed' THEN total_tokens ELSE 0 END)
@@ -76,7 +83,7 @@ export async function reserveInferenceApiRequest(
     if (limits) {
       let rejection: InferenceApiQuotaRejection | null = null;
       if (totals.requests_minute >= limits.requests_per_minute) {
-        rejection = { code: 'requests_per_minute', retryAfterSeconds: 60 };
+        rejection = { code: 'requests_per_minute', retryAfterSeconds: secondsUntilMinuteReset(totals.oldest_minute_started_at) };
       } else if (totals.concurrent >= limits.concurrent_requests) {
         rejection = { code: 'concurrent_requests', retryAfterSeconds: 1 };
       } else if (totals.requests_day >= limits.requests_per_day) {
@@ -105,7 +112,7 @@ export async function reserveInferenceApiRequest(
     if (limits) {
       headers['x-ratelimit-limit-requests'] = String(limits.requests_per_minute);
       headers['x-ratelimit-remaining-requests'] = String(Math.max(0, limits.requests_per_minute - totals.requests_minute - 1));
-      headers['x-ratelimit-reset-requests'] = '60';
+      headers['x-ratelimit-reset-requests'] = String(secondsUntilMinuteReset(totals.oldest_minute_started_at));
       headers['x-hashpass-limit-concurrent-requests'] = String(limits.concurrent_requests);
       headers['x-hashpass-remaining-concurrent-requests'] = String(Math.max(0, limits.concurrent_requests - totals.concurrent - 1));
       headers['x-hashpass-limit-requests-per-day'] = String(limits.requests_per_day);

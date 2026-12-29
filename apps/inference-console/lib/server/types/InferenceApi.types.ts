@@ -74,6 +74,7 @@ export type InferenceApiLimitRecord = {
 
 export type InferenceApiUsageTotalsRecord = {
   requests_minute: number;
+  oldest_minute_started_at: Date | string | null;
   requests_day: number;
   tokens_day: string | number;
   tokens_month: string | number;
