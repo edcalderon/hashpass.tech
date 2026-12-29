@@ -1170,3 +1170,21 @@ describe('restricted inference service API migration', () => {
     expect(migration).toMatch(/CREATE UNIQUE INDEX inference_internal_virtual_keys_api_fingerprint_idx/i);
   });
 });
+
+describe('inference CI smoke workflow identity migration', () => {
+  it('registers the workflow actor schema after V193 for both core environments', () => {
+    const config = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
+    const group = config.groups['inference-relay-domain'];
+    const migration = fs.readFileSync(path.join(root, 'db/migrations/V194__inference_ci_smoke_identity.sql'), 'utf8');
+
+    expect(config.profileGroups['core-development']).toContain('inference-relay-domain');
+    expect(config.profileGroups['core-production']).toContain('inference-relay-domain');
+    expect(group.indexOf('db/migrations/V194__inference_ci_smoke_identity.sql'))
+      .toBeGreaterThan(group.indexOf('db/migrations/V193__inference_service_api.sql'));
+    expect(migration).toMatch(/ADD COLUMN actor_workflow text/i);
+    expect(migration).toMatch(/ADD COLUMN terms_review_recorded_by_workflow text/i);
+    expect(migration).toMatch(/actor_user_id IS NULL[\s\S]*?actor_workflow = 'github-actions:hashpass-tech\/hashpass\.tech:/i);
+    expect(migration).toMatch(/terms_reviewed_by_user_id IS NULL[\s\S]*?terms_review_recorded_by_workflow = 'github-actions:hashpass-tech\/hashpass\.tech:/i);
+    expect(migration).toMatch(/GRANT SELECT, INSERT ON inference_relay\.audit_events TO inference_relay_console/i);
+  });
+});

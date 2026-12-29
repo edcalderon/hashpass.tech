@@ -106,6 +106,11 @@ jobs:
         with:
           ref: ${{ github.ref }}
 
+      - name: Set up Node for the OIDC smoke request
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
       - name: Validate protected deployment settings
         shell: bash
         run: |
@@ -371,6 +376,10 @@ jobs:
             sleep 2
           done
           exit 1
+
+      - name: Verify OpenAI routing through the HASHPASS API
+        shell: bash
+        run: node apps/inference-console/scripts/ci-openai-smoke.mjs
 
       - name: Remove temporary secret files and disconnect the ephemeral tailnet identity
         if: always()
