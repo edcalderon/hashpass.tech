@@ -22,22 +22,37 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612282151, // Updated to current timestamp
-  releaseDate: '2026-12-28',
+  buildNumber: 202612290236, // Updated to current timestamp
+  releaseDate: '2026-12-29',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   features: [
-    'automate OpenAI routing smoke test (#667)'
+    // No new features
   ],
   bugfixes: [
     // No bugfixes
   ],
   breakingChanges: [],
-  notes: 'automate OpenAI routing smoke test (#667)'
+  notes: 'Version 1.9.253 release'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.253': {
+    version: '1.9.253',
+    buildNumber: 202612290236,
+    releaseDate: '2026-12-29',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      // No new features
+    ],
+    bugfixes: [
+      // No bugfixes
+    ],
+    breakingChanges: [],
+    notes: 'Version 1.9.253 release'
+  },
   '1.9.252': {
     version: '1.9.252',
     buildNumber: 202612282151,

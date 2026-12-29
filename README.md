@@ -20,20 +20,23 @@
   HASHPASS is the active monorepo for the mobile product, the new <code>hashpass.club</code> web app, shared UI, docs, and deployment tooling.
 </p>
 
-## 📋 Latest Changes (v1.9.252)
+## 📋 Latest Changes (v1.9.253)
 
-### Features
+### Bug Fixes
 
-* **inference:** automate OpenAI routing smoke test ([#667](https://github.com/hashpass-tech/hashpass.tech/issues/667)) ([41f116d](https://github.com/hashpass-tech/hashpass.tech/commit/41f116df7892ce999e0a7aa7474dd191ed6570a8))
-### Release Highlights
-- automate OpenAI routing smoke test (#667)
+* **docs:** link MCP metadata to published guide ([845a92d](https://github.com/hashpass-tech/hashpass.tech/commit/845a92dfb2f998e1d86ed05111604cb14663072c))
+* **inference:** bound MCP client registration storage ([8f1f1a8](https://github.com/hashpass-tech/hashpass.tech/commit/8f1f1a89103f483c849a7d1ca5b8b4b9f0238c82))
+* **inference:** expose guarded project key route ([ad267e2](https://github.com/hashpass-tech/hashpass.tech/commit/ad267e207440807c56b8cbde61dcb2ef4b92d50d))
+* **inference:** gate partner key issuance ([677857a](https://github.com/hashpass-tech/hashpass.tech/commit/677857a39650452981aaa509c8f5f3907b7cf095))
+* **inference:** verify live OpenAI route ([120de09](https://github.com/hashpass-tech/hashpass.tech/commit/120de09ff554e8feda2a946b263b2984b26bbf34)), closes [#667](https://github.com/hashpass-tech/hashpass.tech/issues/667)
 
 ### Release scope
-- Compared with: `v1.9.251` (the previous global release tag)
+- Compared with: `v1.9.252` (the previous global release tag)
 
 ### Affected products & packages
 - Database migrations
-- Release tooling
+- Infrastructure
+- Documentation
 
 For full version history, see [CHANGELOG.md](./CHANGELOG.md)
 
