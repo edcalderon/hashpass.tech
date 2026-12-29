@@ -22,3 +22,10 @@ services:
       - /tmp:mode=1777,size=16m,noexec,nosuid,nodev
     networks:
       backend: {}
+      subscription-test-ingress: {}
+
+networks:
+  subscription-test-ingress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"

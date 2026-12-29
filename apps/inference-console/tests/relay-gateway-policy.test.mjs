@@ -25,6 +25,10 @@ test('private relay gateway keeps its aggregate eight-connection ceiling and ret
 test('Claude Code subscription test tunnel is loopback-only and allows only Anthropic messages routes', () => {
   assert.match(subscriptionTunnelComposeSource, /127\.0\.0\.1:\$\{BIFROST_SUBSCRIPTION_TEST_PORT:-18081\}:8081/);
   assert.match(subscriptionTunnelComposeSource, /networks:\s*\n\s+backend:\s*\{\}/);
+  assert.match(subscriptionTunnelComposeSource, /subscription-test-ingress:\s*\n\s+driver: bridge\s*\n\s+driver_opts:\s*\n\s+com\.docker\.network\.bridge\.enable_ip_masquerade: "false"/);
+  assert.match(subscriptionTunnelSource, /fastcgi_temp_path \/tmp\/fastcgi_temp;/);
+  assert.match(subscriptionTunnelSource, /uwsgi_temp_path \/tmp\/uwsgi_temp;/);
+  assert.match(subscriptionTunnelSource, /scgi_temp_path \/tmp\/scgi_temp;/);
   assert.match(subscriptionTunnelSource, /location\s*=\s*\/bifrost\/anthropic\/v1\/messages\s*\{/);
   assert.match(subscriptionTunnelSource, /location\s*=\s*\/bifrost\/anthropic\/v1\/messages\/count_tokens\s*\{/);
   assert.equal((subscriptionTunnelSource.match(/limit_except POST/g) ?? []).length, 2);

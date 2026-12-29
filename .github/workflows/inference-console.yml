@@ -147,8 +147,12 @@ jobs:
           bindings = container["HostConfig"].get("PortBindings") or {}
           expected = [{"HostIp": "127.0.0.1", "HostPort": "18081"}]
           assert bindings == {"8081/tcp": expected}, f"subscription tunnel is not loopback-only: {bindings}"
-          assert "hashpass-inference-relay-backend" in container["NetworkSettings"]["Networks"]
-          print("subscription test tunnel is loopback-only and attached to the private backend network")
+          published = (container["NetworkSettings"].get("Ports") or {}).get("8081/tcp")
+          assert published == expected, f"subscription tunnel port was not published: {published}"
+          networks = container["NetworkSettings"]["Networks"]
+          assert "hashpass-inference-relay-backend" in networks
+          assert any(name.endswith("subscription-test-ingress") for name in networks)
+          print("subscription test tunnel is published on loopback and attached to its backend and ingress networks")
           '
           allowed_status=""
           for attempt in {1..30}; do
