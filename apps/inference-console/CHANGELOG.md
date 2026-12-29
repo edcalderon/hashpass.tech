@@ -31,6 +31,11 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+## 0.1.29
+
+- Add visible project account management with temporary or permanent password setup, status inventory, reset links, and reactivation
+
 ## 0.1.28
 
 - Internal inference console release.
