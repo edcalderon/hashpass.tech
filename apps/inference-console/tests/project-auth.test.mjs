@@ -135,8 +135,21 @@ test('reactivating a suspended project account issues a new temporary password u
   assert.match(reactivateAccountRoute, /status = 'active', password_hash = \$2, must_change_password = true/);
   assert.match(reactivateAccountRoute, /project_account\.reactivated/);
   assert.match(reactivateAccountRoute, /bootstrapPassword/);
-  assert.match(deleteAccountRoute, /partnerAccountProvisioningEnabled\(account\.project_slug\)/);
+  assert.match(deleteAccountRoute, /requireAdminRequest\(request, true\)/);
+  assert.doesNotMatch(deleteAccountRoute, /partnerAccountProvisioningEnabled/);
   assert.match(deleteAccountRoute, /project_account\.deleted/);
+});
+
+test('admins can suspend or delete project accounts and revoke access while provisioning is disabled', () => {
+  const suspendAccountHandler = accountRoute.slice(accountRoute.indexOf('export async function DELETE'));
+  assert.match(suspendAccountHandler, /requireAdminRequest\(request, true\)/);
+  assert.doesNotMatch(suspendAccountHandler, /partnerAccountProvisioningEnabled/);
+  assert.match(suspendAccountHandler, /project_account\.suspended/);
+  assert.match(suspendAccountHandler, /project_account_sessions SET revoked_at/);
+  assert.match(suspendAccountHandler, /project_mcp_access_tokens SET revoked_at/);
+  assert.match(deleteAccountRoute, /project_account_sessions SET revoked_at/);
+  assert.match(deleteAccountRoute, /project_mcp_access_tokens SET revoked_at/);
+  assert.match(deleteAccountRoute, /project_mcp_authorization_codes SET consumed_at/);
 });
 
 test('production partner account access can be enabled for a named project without opening every partner', () => {

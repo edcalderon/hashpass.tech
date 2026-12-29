@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { readBoundedJson, requireAdminRequest } from '@/lib/server/admin-http';
-import { partnerAccountProvisioningEnabled } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
 import type { ProjectAccountRouteContext } from '@/app/types/ProjectAccountRoute.types';
 
@@ -42,10 +41,6 @@ export async function DELETE(request: Request, { params }: ProjectAccountRouteCo
     if (!account) {
       await client.query('ROLLBACK');
       return NextResponse.json({ error: 'Project account was not found' }, { status: 404 });
-    }
-    if (!partnerAccountProvisioningEnabled(account.project_slug)) {
-      await client.query('ROLLBACK');
-      return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
     }
     await client.query(
       `UPDATE inference_relay.project_account_sessions SET revoked_at = now()

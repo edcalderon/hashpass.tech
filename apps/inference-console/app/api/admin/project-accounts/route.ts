@@ -352,10 +352,6 @@ export async function DELETE(request: Request) {
       await client.query('ROLLBACK');
       return NextResponse.json({ error: 'Active project account was not found' }, { status: 404 });
     }
-    if (!partnerAccountProvisioningEnabled(result.rows[0]!.project_slug)) {
-      await client.query('ROLLBACK');
-      return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
-    }
     await client.query(
       `UPDATE inference_relay.project_account_sessions SET revoked_at = now()
        WHERE account_id = $1 AND revoked_at IS NULL`,
