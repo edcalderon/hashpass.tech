@@ -98,6 +98,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   const [accountPasswordMode, setAccountPasswordMode] = useState<ProjectAccountPasswordMode>('temporary');
   const [accountPassword, setAccountPassword] = useState('');
   const [accountPasswordConfirmation, setAccountPasswordConfirmation] = useState('');
+  const [accountFormError, setAccountFormError] = useState<string | null>(null);
   const [accountProvisioningEnabled, setAccountProvisioningEnabled] = useState<boolean | null>(null);
   const [accountStatusFilter, setAccountStatusFilter] = useState<ProjectAccountStatusFilter>('all');
   const [accountSearch, setAccountSearch] = useState('');
@@ -208,6 +209,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
 
   async function loadProjectAccounts(projectId: string) {
     setAccountProjectId(projectId);
+    setAccountFormError(null);
     setAccountProvisioningEnabled(null);
     setOneTimeProjectAccount(null);
     setProjectAccounts([]);
@@ -230,6 +232,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   async function createProjectAccount() {
     setBusy(true);
     setMessage(null);
+    setAccountFormError(null);
     const passwordMode = accountPasswordMode;
     const chosenPassword = accountPassword;
     try {
@@ -261,7 +264,8 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
         ? `Project account ${result.account.username} created. Share its temporary password through an approved private channel.`
         : `Project account ${result.account.username} created with the assigned password. Share it through an approved private channel.`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Project account could not be created');
+      const errorMessage = error instanceof Error ? error.message : 'Project account could not be created';
+      setAccountFormError(errorMessage);
     } finally {
       setBusy(false);
     }
@@ -659,10 +663,87 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
     suspended: projectAccounts.filter((account) => account.status === 'suspended').length,
     deleted: projectAccounts.filter((account) => account.status === 'deleted').length,
   };
-  const canCreateProjectAccount = !busy && accountProvisioningEnabled === true &&
-    Boolean(accountProjectId && accountUsername.trim() && accountRecoveryEmail.trim()) &&
-    (accountPasswordMode === 'temporary' ||
-      (accountPassword.length >= 12 && accountPassword.length <= 256 && accountPassword === accountPasswordConfirmation));
+  const selectedAccountProject = partnerProjects.find((project) => project.id === accountProjectId);
+  const normalizedAccountUsername = accountUsername.trim().toLowerCase();
+  const validAccountUsername = /^[a-z0-9][a-z0-9._-]{2,63}$/.test(normalizedAccountUsername);
+  const normalizedRecoveryEmail = accountRecoveryEmail.trim().toLowerCase();
+  const validRecoveryEmail = normalizedRecoveryEmail.length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedRecoveryEmail);
+  const permanentPasswordLengthValid = accountPassword.length >= 12 && accountPassword.length <= 256;
+  const permanentPasswordConfirmationValid = accountPassword === accountPasswordConfirmation && accountPasswordConfirmation.length > 0;
+  const accountCreationChecks = [
+    {
+      id: 'project',
+      label: 'Approved partner project',
+      ready: Boolean(selectedAccountProject),
+      detail: selectedAccountProject
+        ? `${selectedAccountProject.displayName} is active and approved.`
+        : 'Select an active approved partner project.',
+    },
+    {
+      id: 'username',
+      label: 'Username',
+      ready: validAccountUsername,
+      detail: !normalizedAccountUsername
+        ? 'Enter a username.'
+        : validAccountUsername
+          ? 'Username format is valid.'
+          : 'Use 3–64 letters, numbers, dots, underscores, or hyphens; start with a letter or number.',
+    },
+    {
+      id: 'email',
+      label: 'Recovery email',
+      ready: validRecoveryEmail,
+      detail: !normalizedRecoveryEmail
+        ? 'Enter a recovery email.'
+        : validRecoveryEmail
+          ? 'Email format is valid.'
+          : 'Enter a valid email address up to 254 characters.',
+    },
+    {
+      id: 'password',
+      label: accountPasswordMode === 'temporary' ? 'Temporary password' : 'Permanent password',
+      ready: accountPasswordMode === 'temporary' || permanentPasswordLengthValid,
+      detail: accountPasswordMode === 'temporary'
+        ? 'The Console will generate a one-time password.'
+        : accountPassword.length < 12
+          ? 'Use at least 12 characters.'
+          : accountPassword.length > 256
+            ? 'Use no more than 256 characters.'
+            : 'Password length is valid.',
+    },
+    {
+      id: 'confirmation',
+      label: 'Password confirmation',
+      ready: accountPasswordMode === 'temporary' || permanentPasswordConfirmationValid,
+      detail: accountPasswordMode === 'temporary'
+        ? 'Not needed for a temporary password.'
+        : !accountPasswordConfirmation
+          ? 'Re-enter the permanent password.'
+          : permanentPasswordConfirmationValid
+            ? 'Passwords match.'
+            : 'Passwords do not match.',
+    },
+    {
+      id: 'gate',
+      label: 'Production account controls',
+      ready: accountProvisioningEnabled === true,
+      detail: accountProvisioningEnabled === true
+        ? 'Enabled.'
+        : accountProvisioningEnabled === false
+          ? 'Blocked by the production security gate. See issue #683.'
+          : busy
+            ? 'Checking server controls…'
+            : 'Could not verify the server controls. Reload accounts and try again.',
+    },
+    {
+      id: 'busy',
+      label: 'Form status',
+      ready: !busy,
+      detail: busy ? 'Another account action is in progress.' : 'Ready for validation.',
+    },
+  ];
+  const canCreateProjectAccount = accountCreationChecks.every((check) => check.ready);
 
   return (
     <ScrollView contentContainerStyle={{ flexGrow: 1, backgroundColor: palette.canvas, padding: uiTokens.space.lg }}>
@@ -1141,10 +1222,10 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                   <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Create a project manager</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.md }}>
                     <View style={{ minWidth: 220, flexGrow: 1 }}>
-                      <FormField mode="light" label="Username" value={accountUsername} onChangeText={setAccountUsername} autoCapitalize="none" autoCorrect={false} placeholder="project-manager" maxLength={64} />
+                      <FormField mode="light" label="Username" value={accountUsername} onChangeText={(value) => { setAccountUsername(value); setAccountFormError(null); }} autoCapitalize="none" autoCorrect={false} placeholder="project-manager" maxLength={64} />
                     </View>
                     <View style={{ minWidth: 220, flexGrow: 1 }}>
-                      <FormField mode="light" label="Recovery email" value={accountRecoveryEmail} onChangeText={setAccountRecoveryEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="manager@example.com" maxLength={254} />
+                      <FormField mode="light" label="Recovery email" value={accountRecoveryEmail} onChangeText={(value) => { setAccountRecoveryEmail(value); setAccountFormError(null); }} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="manager@example.com" maxLength={254} />
                     </View>
                   </View>
                   <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Password setup</Text>
@@ -1153,11 +1234,13 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                       setAccountPasswordMode('temporary');
                       setAccountPassword('');
                       setAccountPasswordConfirmation('');
+                      setAccountFormError(null);
                     }} />
                     <FilterChip mode="light" label="Set a permanent password" selected={accountPasswordMode === 'permanent'} onPress={() => {
                       setAccountPasswordMode('permanent');
                       setAccountPassword('');
                       setAccountPasswordConfirmation('');
+                      setAccountFormError(null);
                     }} />
                   </View>
                   {accountPasswordMode === 'temporary' ? (
@@ -1167,18 +1250,46 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                       <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Enter a unique password of 12 to 256 characters. It is hashed on the server and shown here once after creation.</Text>
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.md }}>
                         <View style={{ minWidth: 220, flexGrow: 1 }}>
-                          <FormField mode="light" label="Permanent password" value={accountPassword} onChangeText={setAccountPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" maxLength={256} />
+                          <FormField mode="light" label="Permanent password" value={accountPassword} onChangeText={(value) => { setAccountPassword(value); setAccountFormError(null); }} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" maxLength={256} />
                         </View>
                         <View style={{ minWidth: 220, flexGrow: 1 }}>
-                          <FormField mode="light" label="Confirm password" value={accountPasswordConfirmation} onChangeText={setAccountPasswordConfirmation} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" maxLength={256} />
+                          <FormField mode="light" label="Confirm password" value={accountPasswordConfirmation} onChangeText={(value) => { setAccountPasswordConfirmation(value); setAccountFormError(null); }} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" maxLength={256} />
                         </View>
                       </View>
-                      {accountPasswordConfirmation && accountPassword !== accountPasswordConfirmation ? (
-                        <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: uiTokens.type.caption }}>Passwords do not match.</Text>
-                      ) : null}
                     </>
                   )}
-                  <ActionButton label="Create project manager account" loading={busy} disabled={!canCreateProjectAccount} onPress={() => void createProjectAccount()} />
+                  <View style={{ gap: uiTokens.space.sm }}>
+                    <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Creation checks</Text>
+                    {accountCreationChecks.map((check) => {
+                      const checkStatus = check.ready
+                        ? 'READY'
+                        : check.id === 'gate' && accountProvisioningEnabled === false
+                          ? 'GATED'
+                          : 'NEEDS INPUT';
+                      return (
+                        <View key={check.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.xs }}>
+                          <Badge mode="light" tone={check.ready ? 'accent' : 'neutral'}>{checkStatus}</Badge>
+                          <Text style={{ color: check.ready ? palette.text : palette.muted, fontSize: uiTokens.type.caption }}>
+                            {check.label}: {check.detail}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                  {accountFormError ? (
+                    <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: uiTokens.type.caption, lineHeight: 20 }}>
+                      {accountFormError}
+                    </Text>
+                  ) : null}
+                  <Text accessibilityLiveRegion="polite" style={{ color: canCreateProjectAccount ? palette.accent : palette.muted, fontSize: uiTokens.type.caption }}>
+                    {canCreateProjectAccount ? 'All checks passed. The account is ready to create.' : 'Complete the checks above to enable account creation.'}
+                  </Text>
+                  <ActionButton
+                    label={accountProvisioningEnabled === false ? 'Account creation is gated' : 'Create project manager account'}
+                    loading={busy}
+                    disabled={!canCreateProjectAccount}
+                    onPress={() => void createProjectAccount()}
+                  />
                 </Surface>
 
                 {oneTimeProjectAccount?.projectId === accountProjectId ? (

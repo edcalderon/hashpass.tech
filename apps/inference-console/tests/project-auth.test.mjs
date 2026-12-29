@@ -83,6 +83,20 @@ test('global admin has a dedicated project-account workspace and explicit passwo
   assert.match(adminConsole, /Send reset link/);
 });
 
+test('project-account creation explains each readiness check and reports server failures inline', () => {
+  assert.match(adminConsole, /Creation checks/);
+  assert.match(adminConsole, /Approved partner project/);
+  assert.match(adminConsole, /Use 3–64 letters, numbers, dots, underscores, or hyphens/);
+  assert.match(adminConsole, /Enter a valid email address up to 254 characters/);
+  assert.match(adminConsole, /Use at least 12 characters/);
+  assert.match(adminConsole, /Passwords do not match/);
+  assert.match(adminConsole, /Production account controls/);
+  assert.match(adminConsole, /Blocked by the production security gate\. See issue #683\./);
+  assert.match(adminConsole, /All checks passed\. The account is ready to create\./);
+  assert.match(adminConsole, /accountFormError/);
+  assert.match(adminConsole, /Account creation is gated/);
+});
+
 test('first-party project accounts explain the partner requirement and can record an audited conversion', () => {
   assert.match(adminConsole, /External organizations must use Approved partner/);
   assert.match(adminConsole, /Your projects are registered as first-party/);
