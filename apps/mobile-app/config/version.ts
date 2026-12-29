@@ -22,25 +22,37 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612291932, // Updated to current timestamp
+  buildNumber: 202612292002, // Updated to current timestamp
   releaseDate: '2026-12-29',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   features: [
-    'add project account management'
+    // No new features
   ],
   bugfixes: [
-    'scope partner account provisioning',
-    'clarify account control readiness',
-    'explain account creation readiness',
-    'correct partner account onboarding'
+    'apply inference account schema'
   ],
   breakingChanges: [],
-  notes: 'add project account management; scope partner account provisioning; clarify account control readiness; explain account creation readiness; correct partner account onboarding'
+  notes: 'apply inference account schema'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.256': {
+    version: '1.9.256',
+    buildNumber: 202612292002,
+    releaseDate: '2026-12-29',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      // No new features
+    ],
+    bugfixes: [
+      'apply inference account schema'
+    ],
+    breakingChanges: [],
+    notes: 'apply inference account schema'
+  },
   '1.9.255': {
     version: '1.9.255',
     buildNumber: 202612291932,

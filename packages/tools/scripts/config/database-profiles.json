@@ -390,7 +390,10 @@
     "inference-relay-domain": [
       "db/migrations/V192__inference_relay_domain.sql",
       "db/migrations/V193__inference_service_api.sql",
-      "db/migrations/V194__inference_ci_smoke_identity.sql"
+      "db/migrations/V194__inference_ci_smoke_identity.sql",
+      "db/migrations/V195__inference_project_accounts.sql",
+      "db/migrations/V196__inference_mcp_client_registration_limits.sql",
+      "db/migrations/V197__inference_project_account_recovery.sql"
     ]
   }
 }

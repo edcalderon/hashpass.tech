@@ -1188,3 +1188,30 @@ describe('inference CI smoke workflow identity migration', () => {
     expect(migration).toMatch(/GRANT SELECT, INSERT ON inference_relay\.audit_events TO inference_relay_console/i);
   });
 });
+
+describe('inference project account migrations', () => {
+  it('applies project-account, MCP registration, and recovery schema to both core environments in order', () => {
+    const config = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
+    const group = config.groups['inference-relay-domain'];
+    const migrations = [
+      'db/migrations/V195__inference_project_accounts.sql',
+      'db/migrations/V196__inference_mcp_client_registration_limits.sql',
+      'db/migrations/V197__inference_project_account_recovery.sql',
+    ];
+
+    expect(config.profileGroups['core-development']).toContain('inference-relay-domain');
+    expect(config.profileGroups['core-production']).toContain('inference-relay-domain');
+    const positions = migrations.map((migration) => group.indexOf(migration));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((left, right) => left - right));
+
+    const projectAccounts = fs.readFileSync(path.join(root, migrations[0]), 'utf8');
+    const registration = fs.readFileSync(path.join(root, migrations[1]), 'utf8');
+    const recovery = fs.readFileSync(path.join(root, migrations[2]), 'utf8');
+    expect(projectAccounts).toMatch(/CREATE TABLE IF NOT EXISTS inference_relay\.project_accounts/i);
+    expect(projectAccounts).toMatch(/CREATE TABLE IF NOT EXISTS inference_relay\.project_account_sessions/i);
+    expect(registration).toMatch(/ADD COLUMN IF NOT EXISTS last_used_at timestamptz/i);
+    expect(recovery).toMatch(/ADD COLUMN IF NOT EXISTS recovery_email text/i);
+    expect(recovery).toMatch(/CREATE TABLE IF NOT EXISTS inference_relay\.project_password_reset_tokens/i);
+  });
+});
