@@ -26,8 +26,69 @@ their project. HASHPASS resolves that alias to its configured provider model,
 checks that the project, grant, provider connection and key are still active,
 then forwards the request to Bifrost over the private Docker network. The
 client never receives the provider's OpenAI key, Bifrost's admin credential,
-or access to arbitrary Bifrost paths. Bifrost enforces the per-key request and
+or access to arbitrary Bifrost paths. Bifrost enforces its per-key request and
 token limits; its virtual key is configured with content logging disabled.
+
+`GET /api/v1/models` includes each granted alias's configured context window
+and completion cap. A-quant's two pinned aliases receive project-specific
+request, concurrency, daily-token, and monthly-token limits when the admin
+profile uses the exact pinned model and the alias is granted to A-quant.
+`POST /api/v1/chat/completions` returns remaining quota headers for those
+policies. The route reserves a conservative input estimate plus the requested
+completion cap before forwarding and replaces the reservation with reported
+usage when the completion finishes. Streaming requests ask Bifrost to include
+its final usage record.
+If a forwarded request's outcome cannot be confirmed, a reservation older than
+five minutes is marked unknown: it releases the concurrency slot but retains
+the conservative token charge. Confirmed upstream failures clear that charge.
+
+`GET /api/v1/usage` returns per-alias request and token totals for the current
+UTC day and month, plus estimated upstream cost when a reference price is
+configured. It records counts and token totals only. It does not store prompts,
+completion text, API keys, or provider headers.
+
+The A-quant policy for each alias is 20 requests per minute, 8 concurrent
+requests, 500 requests per day, 3,000,000 tokens per day, and 50,000,000 tokens
+per month. Its profile caps are expected to be 32K context, with up to 8,192
+completion tokens for decisions and 4,096 for monitoring. The profile itself
+must be configured with those context and output caps in the admin Models view.
+`max_completion_tokens` counts visible output and hidden reasoning tokens, so
+`finish_reason: "length"` can occur after little visible text. Check
+`usage.completion_tokens` and
+`usage.completion_tokens_details.reasoning_tokens` when diagnosing a short
+answer.
+
+The following are OpenAI standard short-context list rates checked on
+2026-12-29. They are upstream reference rates, not HASHPASS customer prices or
+quotes. Cached input and service tiers have separate rates, and provider prices
+can change while a model ID remains pinned.
+
+| Pinned provider model | Input per 1M tokens | Output per 1M tokens |
+| --- | ---: | ---: |
+| `gpt-6.3-astra` | $8.00 | $40.00 |
+| `gpt-6-luna` | $0.10 | $0.50 |
+
+See the [GPT-6.3 Astra model page](https://developers.openai.com/api/docs/models/gpt-6.3-astra),
+[GPT-6 Luna model page](https://developers.openai.com/api/docs/models/gpt-6-luna),
+and [OpenAI API pricing](https://developers.openai.com/api/docs/pricing) for
+current rates and processing tiers. Confirm both IDs in the live Bifrost
+inventory before creating or granting the profiles.
+
+OpenAI states API data is not used for model training by default unless the
+account opts in. Default abuse-monitoring logs may retain prompts and responses
+for up to 30 days. Chat Completions has no application-state retention by
+default; Zero Data Retention and Modified Abuse Monitoring require OpenAI
+approval and have eligibility limits. Review the actual provider account
+controls and agreement before sending trading positions or strategies. See
+[OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data).
+This Console does not make an upstream uptime commitment; confirm the provider
+account's service agreement for contractual availability terms.
+
+Provider response headers are removed from JSON and streaming response
+`extra_fields`, including upstream OpenAI organization and project identifiers.
+Profiles currently support one primary provider/model. A second-provider
+fallback is not configured; add it only after an approved provider connection
+and live model inventory are available.
 
 Operators can link the provider key already configured in Bifrost without
 copying its secret into HASHPASS again. The global-admin route
@@ -103,8 +164,9 @@ The production tag workflow runs one live OpenAI smoke request after deploy. It
 uses a short-lived GitHub OIDC token restricted to this repository's
 `inference-production` deployment workflow. The Console verifies the token
 signature and exact repository, environment, workflow file and release tag,
-then creates a reserved first-party `inference-openai-smoke` scope and a
-single-request Bifrost virtual key limited to the configured OpenAI model. The
+then creates its reserved first-party `hashpass-inference-ci-smoke` project,
+separate from user-managed projects, and a single-request Bifrost virtual key
+limited to the configured OpenAI model. The
 Console records the exact trusted workflow principal as the machine actor; it
 does not depend on a human Console session or create an administrator account.
 The workflow calls the public smoke endpoint; the Console exercises
@@ -147,7 +209,7 @@ curl --fail-with-body --max-time 125 \
   https://hash.technology/api/v1/chat/completions \
   -H "Authorization: Bearer $HASHPASS_INFERENCE_API_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"model":"approved-model-alias","messages":[{"role":"user","content":"Reply with OK."}],"max_tokens":8}'
+  -d '{"model":"approved-model-alias","messages":[{"role":"user","content":"Reply with OK."}],"max_completion_tokens":8}'
 ```
 
 The chat request may use JSON or `"stream": true`. API key creation and

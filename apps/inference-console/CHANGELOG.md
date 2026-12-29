@@ -37,6 +37,26 @@ The version stream is independent from the HASHPASS platform and mobile release.
 
 
 
+
+
+
+
+## 0.1.38
+
+- Show per-model limits and reference pricing in the project dashboard
+
+## 0.1.37
+
+- Internal inference console release.
+
+## 0.1.36
+
+- Internal inference console release.
+
+## 0.1.35
+
+- fix Bifrost model key mapping; support multi-model project grants; link inference documentation
+
 ## 0.1.34
 
 - Internal inference console release.

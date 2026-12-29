@@ -28,8 +28,17 @@ export function isInferenceModelAlias(value: unknown): value is string {
 }
 
 export function providerQualifiedModel(providerCode: string, providerModelId: string): string {
-  const prefix = `${providerCode}/`;
-  return providerModelId.startsWith(prefix) ? providerModelId : `${prefix}${providerModelId}`;
+  const prefix = `${providerCode.toLowerCase()}/`;
+  return providerModelId.toLowerCase().startsWith(prefix)
+    ? `${prefix}${providerModelId.slice(prefix.length)}`
+    : `${prefix}${providerModelId}`;
+}
+
+export function providerScopedModel(providerCode: string, providerModelId: string): string {
+  const prefix = `${providerCode.toLowerCase()}/`;
+  return providerModelId.toLowerCase().startsWith(prefix)
+    ? providerModelId.slice(prefix.length)
+    : providerModelId;
 }
 
 export function parseChatCompletionInput(value: unknown): { body: Record<string, unknown>; alias: string } | null {
@@ -78,7 +87,6 @@ export function applyProfileTokenLimits(
   const hasMaxTokens = Object.hasOwn(input, 'max_tokens');
   const hasMaxCompletionTokens = Object.hasOwn(input, 'max_completion_tokens');
   if (hasMaxTokens && hasMaxCompletionTokens) return { ok: false, reason: 'invalid_output_limit' };
-  const outputField = hasMaxCompletionTokens ? 'max_completion_tokens' : 'max_tokens';
   const requestedOutput = hasMaxCompletionTokens
     ? input.max_completion_tokens
     : hasMaxTokens
@@ -90,7 +98,8 @@ export function applyProfileTokenLimits(
   const outputTokens = requestedOutput as number;
   if (outputTokens > maxOutputTokens) return { ok: false, reason: 'output_limit_exceeded' };
 
-  const body = { ...input, [outputField]: outputTokens };
+  const body: Record<string, unknown> = { ...input, max_completion_tokens: outputTokens };
+  delete body.max_tokens;
   const messageCount = Array.isArray(input.messages) ? input.messages.length : 0;
   // UTF-8 bytes bound text token count conservatively; the margin covers chat
   // framing and provider-added message overhead. Media payload tokenization is

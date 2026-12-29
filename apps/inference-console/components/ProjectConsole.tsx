@@ -6,6 +6,7 @@ import { uiPalette, uiTokens } from '@hashpass/ui/tokens';
 import { ScrollView, Text, View } from 'react-native';
 import type {
   ProjectConsoleKey,
+  ProjectConsoleModelDetailProps,
   ProjectConsoleModel,
   ProjectConsoleProps,
   ProjectConsoleSnapshot,
@@ -17,10 +18,34 @@ function EmptyState({ text }: { text: string }) {
   return <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>{text}</Text>;
 }
 
+function ModelDetail({ label, value }: ProjectConsoleModelDetailProps) {
+  const palette = uiPalette('light');
+  return (
+    <View style={{ flexGrow: 1, flexBasis: 132, minWidth: 132, gap: uiTokens.space.xs }}>
+      <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>{label}</Text>
+      <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>{value}</Text>
+    </View>
+  );
+}
+
+function formatCount(value: number): string {
+  return new Intl.NumberFormat('en-US').format(value);
+}
+
+function formatUsd(value: number): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  }).format(value);
+}
+
 export function ProjectConsole({ csrfToken, project, username, mustChangePassword, continueTo }: ProjectConsoleProps) {
   const palette = uiPalette('light');
   const [snapshot, setSnapshot] = useState<ProjectConsoleSnapshot>({ keys: [], models: [] });
   const [selectedProfileIds, setSelectedProfileIds] = useState<string[]>([]);
+  const [focusedProfileId, setFocusedProfileId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [requestsPerMinute, setRequestsPerMinute] = useState('60');
   const [tokensPerMinute, setTokensPerMinute] = useState('100000');
@@ -153,6 +178,18 @@ export function ProjectConsole({ csrfToken, project, username, mustChangePasswor
   }
 
   const availableModels: ProjectConsoleModel[] = snapshot.models.filter((model) => model.projectId === project.id);
+  const focusedModel = availableModels.find((model) => model.profileId === focusedProfileId)
+    ?? availableModels.find((model) => selectedProfileIds.includes(model.profileId));
+
+  function toggleModelSelection(model: ProjectConsoleModel) {
+    const selected = selectedProfileIds.includes(model.profileId);
+    const next = selected
+      ? selectedProfileIds.filter((profileId) => profileId !== model.profileId)
+      : [...selectedProfileIds, model.profileId];
+    setSelectedProfileIds(next);
+    setFocusedProfileId(selected ? next[next.length - 1] ?? null : model.profileId);
+  }
+
   return (
     <ScrollView contentContainerStyle={{ minHeight: '100%', padding: uiTokens.space.lg, gap: uiTokens.space.md, backgroundColor: palette.canvas }}>
       <View style={{ width: '100%', maxWidth: 960, alignSelf: 'center', gap: uiTokens.space.md }}>
@@ -188,10 +225,31 @@ export function ProjectConsole({ csrfToken, project, username, mustChangePasswor
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
             {availableModels.map((model) => {
               const selected = selectedProfileIds.includes(model.profileId);
-              return <FilterChip key={model.profileId} mode="light" label={`${model.alias} · ${model.provider}`} selected={selected} onPress={() => setSelectedProfileIds((current) => selected ? current.filter((id) => id !== model.profileId) : [...current, model.profileId])} />;
+              return <FilterChip key={model.profileId} mode="light" label={`${model.alias} · ${model.provider}`} selected={selected} onPress={() => toggleModelSelection(model)} />;
             })}
           </View>
           {availableModels.length === 0 ? <EmptyState text={loading ? 'Loading model grants…' : 'No model aliases have been granted to this project yet. Ask a HASHPASS administrator to grant one first.'} /> : null}
+          {focusedModel ? (
+            <View style={{ borderTopColor: palette.border, borderTopWidth: 1, paddingTop: uiTokens.space.md, gap: uiTokens.space.md }}>
+              <View style={{ gap: uiTokens.space.xs }}>
+                <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>Model details</Text>
+                <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>{focusedModel.displayName || focusedModel.alias} · {focusedModel.provider}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.md }}>
+                <ModelDetail label="Pinned provider model" value={focusedModel.providerModelId} />
+                <ModelDetail label="Context window" value={`${formatCount(focusedModel.maxContextTokens)} tokens`} />
+                <ModelDetail label="Max output" value={`${formatCount(focusedModel.maxOutputTokens)} tokens`} />
+                <ModelDetail label="Request rate" value={focusedModel.limits ? `${formatCount(focusedModel.limits.requestsPerMinute)} / minute` : 'Not configured'} />
+                <ModelDetail label="Concurrent requests" value={focusedModel.limits ? formatCount(focusedModel.limits.concurrentRequests) : 'Not configured'} />
+                <ModelDetail label="Daily requests" value={focusedModel.limits ? formatCount(focusedModel.limits.requestsPerDay) : 'Not configured'} />
+                <ModelDetail label="Daily token limit" value={focusedModel.limits ? formatCount(focusedModel.limits.tokensPerDay) : 'Not configured'} />
+                <ModelDetail label="Monthly token limit" value={focusedModel.limits ? formatCount(focusedModel.limits.tokensPerMonth) : 'Not configured'} />
+                <ModelDetail label="Input rate / 1M tokens" value={focusedModel.pricing ? formatUsd(focusedModel.pricing.inputUsdPerMillion) : 'Not provided'} />
+                <ModelDetail label="Output rate / 1M tokens" value={focusedModel.pricing ? formatUsd(focusedModel.pricing.outputUsdPerMillion) : 'Not provided'} />
+              </View>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Limits apply to this model alias. Any pricing shown is an upstream provider reference, not a HASHPASS charge.</Text>
+            </View>
+          ) : availableModels.length > 0 ? <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>Select a model alias to view its limits and reference pricing.</Text> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.md }}>
             <View style={{ minWidth: 220, flexGrow: 1 }}><FormField mode="light" label="Requests per minute" value={requestsPerMinute} onChangeText={setRequestsPerMinute} keyboardType="number-pad" maxLength={6} /></View>
             <View style={{ minWidth: 220, flexGrow: 1 }}><FormField mode="light" label="Tokens per minute" value={tokensPerMinute} onChangeText={setTokensPerMinute} keyboardType="number-pad" maxLength={9} /></View>

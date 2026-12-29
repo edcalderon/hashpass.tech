@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { inferenceDb } from '@/lib/server/database';
 import { readBoundedJson, requireAdminRequest } from '@/lib/server/admin-http';
 import { getBifrostAdminSnapshot } from '@/lib/server/bifrost-admin';
-import type { ProfileInput } from '../types/AdminRoutes.types';
+import { isBifrostModelAvailable } from '@/lib/server/bifrost-model-availability';
+import type { ModelProfileRemapInput, ProfileInput } from '../types/AdminRoutes.types';
 
 export const runtime = 'nodejs';
 
@@ -55,13 +56,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Select an active provider connection with an approved terms review' }, { status: 400 });
   }
   const gateway = await getBifrostAdminSnapshot().catch(() => null);
-  if (!gateway || gateway.status.status !== 'available' || gateway.status.data?.healthy !== true || gateway.models.status !== 'available') {
+  if (!gateway || gateway.status.status !== 'available' || gateway.status.data?.healthy !== true || gateway.providers.status !== 'available' || gateway.models.status !== 'available') {
     return NextResponse.json({ error: 'Bifrost is unavailable; the model cannot be checked' }, { status: 503 });
   }
-  const liveModel = (gateway.models.data ?? []).some((model) =>
-    model.id === providerModelId && (!model.provider || model.provider.toLowerCase() === provider.provider_code),
-  );
-  if (!liveModel) return NextResponse.json({ error: 'Model ID was not found in the selected live Bifrost provider' }, { status: 400 });
+  if (!isBifrostModelAvailable(gateway, provider.provider_code, providerModelId)) {
+    return NextResponse.json({ error: 'Model ID was not found in the selected active Bifrost provider' }, { status: 400 });
+  }
 
   const status = 'active';
   const client = await db.connect();
@@ -90,6 +90,114 @@ export async function POST(request: Request) {
     await client.query('ROLLBACK').catch(() => undefined);
     if ((error as { code?: string }).code === '23505') return NextResponse.json({ error: 'That model alias already exists' }, { status: 409 });
     return NextResponse.json({ error: 'Model profile could not be saved' }, { status: 503 });
+  } finally {
+    client.release();
+  }
+}
+
+export async function PATCH(request: Request) {
+  const access = await requireAdminRequest(request, true);
+  if ('response' in access) return access.response;
+  if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+    return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
+  }
+  let input: ModelProfileRemapInput;
+  try {
+    input = await readBoundedJson(request) as ModelProfileRemapInput;
+  } catch {
+    return NextResponse.json({ error: 'A valid, bounded JSON object is required' }, { status: 400 });
+  }
+  const profileId = text(input.profileId, 80);
+  const providerModelId = text(input.providerModelId, 256);
+  if (!profileId || !uuidPattern.test(profileId) || !providerModelId) {
+    return NextResponse.json({ error: 'A model profile and live Bifrost model ID are required' }, { status: 400 });
+  }
+
+  const db = inferenceDb();
+  const existing = await db.query<{
+    profile_id: string;
+    public_alias: string;
+    provider_model_id: string;
+    provider_code: string;
+    profile_status: string;
+    connection_status: string;
+    terms_review_status: string;
+  }>(
+    `SELECT m.profile_id, m.public_alias, m.provider_model_id, m.status AS profile_status,
+            c.provider_code, c.status AS connection_status, c.terms_review_status
+     FROM inference_relay.model_profiles m
+     JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
+     WHERE m.profile_id = $1
+     LIMIT 1`,
+    [profileId],
+  );
+  const profile = existing.rows[0];
+  if (!profile) return NextResponse.json({ error: 'Model profile was not found' }, { status: 404 });
+  if (profile.profile_status !== 'active' || profile.connection_status !== 'active' || profile.terms_review_status !== 'approved') {
+    return NextResponse.json({ error: 'Only an active profile with an approved provider connection can be remapped' }, { status: 400 });
+  }
+
+  const gateway = await getBifrostAdminSnapshot().catch(() => null);
+  if (!gateway || gateway.status.status !== 'available' || gateway.status.data?.healthy !== true || gateway.providers.status !== 'available' || gateway.models.status !== 'available') {
+    return NextResponse.json({ error: 'Bifrost is unavailable; the replacement model cannot be checked' }, { status: 503 });
+  }
+  if (!isBifrostModelAvailable(gateway, profile.provider_code, providerModelId)) {
+    return NextResponse.json({ error: `Bifrost does not currently list ${providerModelId} for ${profile.provider_code}` }, { status: 400 });
+  }
+
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const lockedProfile = await client.query<{ profile_id: string }>(
+      `SELECT m.profile_id
+       FROM inference_relay.model_profiles m
+       JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
+       WHERE m.profile_id = $1 AND m.status = 'active'
+         AND c.status = 'active' AND c.terms_review_status = 'approved' AND c.provider_code = $2
+       FOR UPDATE OF m`,
+      [profileId, profile.provider_code],
+    );
+    if (lockedProfile.rowCount !== 1) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'The model profile changed while it was being repaired. Refresh the admin view and try again.' }, { status: 409 });
+    }
+    const activeKeys = await client.query<{ binding_id: string }>(
+      `SELECT binding_id FROM inference_relay.internal_virtual_keys
+       WHERE status = 'active' AND $1 = ANY(allowed_model_aliases)
+       LIMIT 1`,
+      [profile.public_alias],
+    );
+    if (activeKeys.rowCount) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'Revoke active project API keys using this alias before changing its provider model' }, { status: 409 });
+    }
+    const updated = await client.query<{ profile_id: string }>(
+      `UPDATE inference_relay.model_profiles m
+       SET provider_model_id = $2, updated_at = now()
+       FROM inference_relay.provider_connections c
+       WHERE m.profile_id = $1 AND m.connection_id = c.connection_id
+         AND m.status = 'active' AND c.status = 'active' AND c.terms_review_status = 'approved'
+         AND c.provider_code = $3
+       RETURNING m.profile_id`,
+      [profileId, providerModelId, profile.provider_code],
+    );
+    if (updated.rowCount !== 1) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'The model profile changed while it was being repaired. Refresh the admin view and try again.' }, { status: 409 });
+    }
+    const audit = await client.query(
+      `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
+       SELECT u.user_id, 'model_profile.provider_model_changed', 'model_profile', $1,
+              jsonb_build_object('alias', $2::text, 'provider_code', $3::text, 'provider_model_id', $4::text)
+       FROM inference_relay.users u WHERE u.hashpass_user_id = $5 AND u.status = 'active'`,
+      [profileId, profile.public_alias, profile.provider_code, providerModelId, access.session.userId],
+    );
+    if (audit.rowCount !== 1) throw new Error('Active admin record was not found');
+    await client.query('COMMIT');
+    return NextResponse.json({ id: profileId, alias: profile.public_alias, providerModelId, status: 'active' });
+  } catch {
+    await client.query('ROLLBACK').catch(() => undefined);
+    return NextResponse.json({ error: 'Model profile could not be remapped' }, { status: 503 });
   } finally {
     client.release();
   }

@@ -10,6 +10,7 @@ import {
   parseChatCompletionInput,
   parseInferenceBearer,
   providerQualifiedModel,
+  providerScopedModel,
   readBoundedInferenceJson,
 } from '../lib/server/inference-api-utils.ts';
 
@@ -19,7 +20,11 @@ const modelsRoute = readFileSync(`${appRoot}/app/api/v1/models/route.ts`, 'utf8'
 const providerLinkRoute = readFileSync(`${appRoot}/app/api/admin/provider-connections/link/route.ts`, 'utf8');
 const projectRoute = readFileSync(`${appRoot}/app/api/admin/projects/route.ts`, 'utf8');
 const internalKeyRoute = readFileSync(`${appRoot}/app/api/admin/internal-keys/route.ts`, 'utf8');
+const usageRoute = readFileSync(`${appRoot}/app/api/v1/usage/route.ts`, 'utf8');
+const usageModule = readFileSync(`${appRoot}/lib/server/inference-api-usage.ts`, 'utf8');
 const migration = readFileSync(new URL('../../../db/migrations/V193__inference_service_api.sql', import.meta.url), 'utf8');
+const unknownReservationsMigration = readFileSync(new URL('../../../db/migrations/V199__inference_usage_unknown_reservations.sql', import.meta.url), 'utf8');
+const databaseProfiles = JSON.parse(readFileSync(new URL('../../../packages/tools/scripts/config/database-profiles.json', import.meta.url), 'utf8'));
 
 test('service credentials accept only a single printable Bearer token', () => {
   const token = 'sk-bf-test_12345678901234567890';
@@ -48,6 +53,10 @@ test('client model selection is restricted to stable aliases and maps to the con
   assert.equal(isInferenceModelAlias('OpenAI/gpt-4o'), false);
   assert.equal(providerQualifiedModel('openai', 'gpt-4o-mini'), 'openai/gpt-4o-mini');
   assert.equal(providerQualifiedModel('openai', 'openai/gpt-4o-mini'), 'openai/gpt-4o-mini');
+  assert.equal(providerQualifiedModel('openai', 'OpenAI/gpt-4o-mini'), 'openai/gpt-4o-mini');
+  assert.equal(providerScopedModel('openai', 'openai/gpt-6-luna'), 'gpt-6-luna');
+  assert.equal(providerScopedModel('openai', 'gpt-6-luna'), 'gpt-6-luna');
+  assert.equal(providerScopedModel('openrouter', 'meta-llama/Llama-3-8B'), 'meta-llama/Llama-3-8B');
 
   assert.deepEqual(parseChatCompletionInput({ model: 'hashpass-small', messages: [{ role: 'user', content: 'OK' }] }), {
     body: { model: 'hashpass-small', messages: [{ role: 'user', content: 'OK' }] },
@@ -63,7 +72,7 @@ test('completion requests enforce model-profile output and conservative context 
   const base = { model: 'hashpass-small', messages: [{ role: 'user', content: 'hello' }] };
   const defaults = applyProfileTokenLimits(base, 4096, 1024);
   assert.equal(defaults.ok, true);
-  if (defaults.ok) assert.equal(defaults.body.max_tokens, 1024);
+  if (defaults.ok) assert.equal(defaults.body.max_completion_tokens, 1024);
   assert.equal(applyProfileTokenLimits({ ...base, max_tokens: 1025 }, 4096, 1024).reason, 'output_limit_exceeded');
   assert.equal(applyProfileTokenLimits({ ...base, max_completion_tokens: 128 }, 4096, 1024).ok, true);
   assert.equal(applyProfileTokenLimits({ ...base, n: 2 }, 4096, 1024).reason, 'unsupported_choice_count');
@@ -73,6 +82,22 @@ test('completion requests enforce model-profile output and conservative context 
   assert.equal(applyProfileTokenLimits({ ...base, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'https://example.invalid/image' } }] }] }, 4096, 1024).reason, 'unsupported_media_input');
   assert.equal(applyProfileTokenLimits({ ...base, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', data: 'AA==' } }] }] }, 4096, 1024).reason, 'unsupported_media_input');
   assert.equal(applyProfileTokenLimits(base, 1024, 1024).reason, 'invalid_profile_limits');
+});
+
+test('unknown inference outcomes release concurrency while retaining reserved token charges', () => {
+  assert.match(usageModule, /SET request_status = 'unknown', completed_at = now\(\), total_tokens = reserved_tokens/);
+  assert.match(usageModule, /WHEN request_status IN \('in_flight', 'unknown'\) THEN reserved_tokens/);
+  assert.match(usageModule, /WHERE request_id = \$1 AND request_status IN \('in_flight', 'unknown'\)/);
+  assert.match(usageModule, /CASE WHEN \$2 = 'failed' THEN 0/);
+  assert.match(usageRoute, /WHEN u\.request_status IN \('in_flight', 'unknown'\) THEN u\.reserved_tokens/);
+  assert.match(usageRoute, /u\.request_status IN \('completed', 'unknown'\)/);
+  assert.match(chatRoute, /Leave its reservation in flight so stale-reservation cleanup can release/);
+  assert.match(chatRoute, /finishInferenceApiRequest\(inferenceDb\(\), reservation\.reservation\.requestId, null, upstream\.ok\)/);
+  assert.match(unknownReservationsMigration, /request_status IN \('in_flight', 'completed', 'failed', 'unknown'\)/);
+  assert.deepEqual(databaseProfiles.groups['inference-relay-domain'].slice(-2), [
+    'db/migrations/V198__inference_api_alias_limits_and_usage.sql',
+    'db/migrations/V199__inference_usage_unknown_reservations.sql',
+  ]);
 });
 
 test('service API request JSON is bounded and must be a JSON object', async () => {

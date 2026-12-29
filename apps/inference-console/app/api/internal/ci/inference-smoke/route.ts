@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { PoolClient } from 'pg';
-import { inferenceApiKeyFingerprint, parseInferenceBearer, providerQualifiedModel } from '@/lib/server/inference-api-utils';
+import { inferenceApiKeyFingerprint, parseInferenceBearer, providerQualifiedModel, providerScopedModel } from '@/lib/server/inference-api-utils';
 import { consoleOrigin, sessionEncryptionKey } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
 import {
@@ -26,11 +26,11 @@ const TERMS_REVIEW_REFERENCE =
   'https://github.com/hashpass-tech/hashpass.tech/issues/667#issuecomment-8075002365';
 const MAX_REQUEST_BYTES = 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
-const SMOKE_PROJECT_SLUG = 'inference-openai-smoke';
-const SMOKE_PROJECT_APP_KEY = 'inference-openai-smoke';
-const SMOKE_PROJECT_NAME = 'OpenAI inference smoke test';
-const SMOKE_PROFILE_ALIAS = 'openai-smoke';
-const SMOKE_PROFILE_NAME = 'OpenAI smoke test model';
+const SMOKE_PROJECT_SLUG = 'hashpass-inference-ci-smoke';
+const SMOKE_PROJECT_APP_KEY = 'hashpass-inference-ci-smoke';
+const SMOKE_PROJECT_NAME = 'HASHPASS inference deployment smoke test';
+const SMOKE_PROFILE_ALIAS = 'hashpass-inference-ci-smoke';
+const SMOKE_PROFILE_NAME = 'HASHPASS inference deployment smoke test model';
 const AUTOMATION_ACTOR = 'github-actions:hashpass-tech/hashpass.tech:.github/workflows/deploy-inference-console.yml:inference-production';
 
 class SmokeError extends Error {
@@ -246,7 +246,8 @@ async function ensureSmokeScope(
     if (
       !profileRow ||
       profileRow.connection_id !== connectionRow.connection_id ||
-      profileRow.provider_model_id !== inventory.providerModelId ||
+      providerScopedModel(inventory.providerCode, profileRow.provider_model_id)
+        !== providerScopedModel(inventory.providerCode, inventory.providerModelId) ||
       profileRow.status !== 'active'
     ) {
       throw new SmokeError('smoke_scope_conflict', 409);
