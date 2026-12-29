@@ -4,7 +4,11 @@ import { readBoundedJson, requireAdminRequest } from '@/lib/server/admin-http';
 import { partnerAccountProvisioningEnabled } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
 import { hashProjectPassword } from '@/lib/server/project-auth';
-import type { ProjectAccountInput, ProjectAccountResetInput } from '../types/AdminRoutes.types';
+import type {
+  ProjectAccountInput,
+  ProjectAccountRecoveryEmailInput,
+  ProjectAccountResetInput,
+} from '../types/AdminRoutes.types';
 
 export const runtime = 'nodejs';
 
@@ -16,6 +20,13 @@ function cleanUsername(value: unknown): string | null {
   return /^[a-z0-9][a-z0-9._-]{2,63}$/.test(normalized) ? normalized : null;
 }
 
+function cleanRecoveryEmail(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  if (normalized.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return null;
+  return normalized;
+}
+
 export async function GET(request: Request) {
   const access = await requireAdminRequest(request);
   if ('response' in access) return access.response;
@@ -24,11 +35,12 @@ export async function GET(request: Request) {
   const result = await inferenceDb().query<{
     account_id: string;
     username: string;
+    recovery_email: string | null;
     status: string;
     created_at: Date;
     updated_at: Date;
   }>(
-    `SELECT a.account_id, a.username, a.status, a.created_at, a.updated_at
+    `SELECT a.account_id, a.username, a.recovery_email, a.status, a.created_at, a.updated_at
      FROM inference_relay.project_accounts a
      JOIN inference_relay.projects p ON p.project_id = a.project_id
      WHERE a.project_id = $1 AND p.project_kind = 'partner'
@@ -38,6 +50,7 @@ export async function GET(request: Request) {
   return NextResponse.json({ accounts: result.rows.map((row) => ({
     id: row.account_id,
     username: row.username,
+    recoveryEmail: row.recovery_email,
     status: row.status,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
@@ -61,8 +74,9 @@ export async function POST(request: Request) {
   }
   const projectId = typeof input.projectId === 'string' ? input.projectId.trim() : '';
   const accountUsername = cleanUsername(input.username);
-  if (!uuidPattern.test(projectId) || !accountUsername) {
-    return NextResponse.json({ error: 'Choose an active approved partner project and a valid username' }, { status: 400 });
+  const recoveryEmail = cleanRecoveryEmail(input.recoveryEmail);
+  if (!uuidPattern.test(projectId) || !accountUsername || !recoveryEmail) {
+    return NextResponse.json({ error: 'Choose an active approved partner project and enter a valid username and email' }, { status: 400 });
   }
 
   const project = await inferenceDb().query<{ project_id: string; slug: string }>(
@@ -83,12 +97,12 @@ export async function POST(request: Request) {
     try {
       await client.query('BEGIN');
       const inserted = await client.query<{ account_id: string }>(
-        `INSERT INTO inference_relay.project_accounts (project_id, username, password_hash, created_by_user_id)
-         SELECT $1, $2, $3, u.user_id
+        `INSERT INTO inference_relay.project_accounts (project_id, username, recovery_email, password_hash, created_by_user_id)
+         SELECT $1, $2, $3, $4, u.user_id
          FROM inference_relay.users u
-         WHERE u.hashpass_user_id = $4 AND u.status = 'active'
+         WHERE u.hashpass_user_id = $5 AND u.status = 'active'
          RETURNING account_id`,
-        [projectRow.project_id, accountUsername, passwordHash, access.session.userId],
+        [projectRow.project_id, accountUsername, recoveryEmail, passwordHash, access.session.userId],
       );
       if (inserted.rowCount !== 1) throw new Error('Admin identity is not active');
       const audit = await client.query(
@@ -101,18 +115,81 @@ export async function POST(request: Request) {
       if (audit.rowCount !== 1) throw new Error('Audit record could not be written');
       await client.query('COMMIT');
       return NextResponse.json({
-        account: { id: inserted.rows[0]!.account_id, username: accountUsername, projectSlug: projectRow.slug, status: 'active' },
+        account: { id: inserted.rows[0]!.account_id, username: accountUsername, recoveryEmail, projectSlug: projectRow.slug, status: 'active' },
         bootstrapPassword,
       }, { status: 201, headers: { 'cache-control': 'no-store', pragma: 'no-cache' } });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
-      if ((error as { code?: string }).code === '23505') return NextResponse.json({ error: 'That username already exists' }, { status: 409 });
+      if ((error as { code?: string }).code === '23505') return NextResponse.json({ error: 'That username or recovery email is already assigned' }, { status: 409 });
       return NextResponse.json({ error: 'Project account could not be saved' }, { status: 503 });
     } finally {
       client.release();
     }
   } catch {
     return NextResponse.json({ error: 'Project account could not be saved' }, { status: 503 });
+  }
+}
+
+export async function PUT(request: Request) {
+  const access = await requireAdminRequest(request, true);
+  if ('response' in access) return access.response;
+  if (!partnerAccountProvisioningEnabled()) {
+    return NextResponse.json({ error: 'Partner account provisioning is disabled until the production security gates are cleared' }, { status: 503 });
+  }
+  if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+    return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
+  }
+  let input: ProjectAccountRecoveryEmailInput;
+  try {
+    input = await readBoundedJson(request, 4_096) as ProjectAccountRecoveryEmailInput;
+  } catch {
+    return NextResponse.json({ error: 'A valid, bounded JSON object is required' }, { status: 400 });
+  }
+  const recoveryEmail = cleanRecoveryEmail(input.recoveryEmail);
+  if (typeof input.accountId !== 'string' || !uuidPattern.test(input.accountId) || !recoveryEmail) {
+    return NextResponse.json({ error: 'A valid project account and email are required' }, { status: 400 });
+  }
+  const client = await inferenceDb().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query<{ account_id: string; username: string; project_slug: string }>(
+      `UPDATE inference_relay.project_accounts a
+       SET recovery_email = $2, updated_at = now()
+       FROM inference_relay.projects p
+       WHERE a.account_id = $1 AND a.project_id = p.project_id
+         AND a.status IN ('active', 'suspended') AND p.status = 'active' AND p.project_kind = 'partner'
+       RETURNING a.account_id, a.username, p.slug AS project_slug`,
+      [input.accountId, recoveryEmail],
+    );
+    const account = result.rows[0];
+    if (!account) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'Active project account was not found' }, { status: 404 });
+    }
+    await client.query(
+      `UPDATE inference_relay.project_password_reset_tokens
+       SET revoked_at = now()
+       WHERE account_id = $1 AND consumed_at IS NULL AND revoked_at IS NULL`,
+      [account.account_id],
+    );
+    const audit = await client.query(
+      `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
+       SELECT u.user_id, 'project_account.recovery_email_updated', 'project_account', $1,
+              jsonb_build_object('project_slug', $2::text, 'username', $3::text)
+       FROM inference_relay.users u WHERE u.hashpass_user_id = $4 AND u.status = 'active'`,
+      [account.account_id, account.project_slug, account.username, access.session.userId],
+    );
+    if (audit.rowCount !== 1) throw new Error('Audit record could not be written');
+    await client.query('COMMIT');
+    return NextResponse.json({ account: { id: account.account_id, username: account.username, recoveryEmail } }, { headers: { 'cache-control': 'no-store' } });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    if ((error as { code?: string }).code === '23505') {
+      return NextResponse.json({ error: 'That email is already assigned to another project account' }, { status: 409 });
+    }
+    return NextResponse.json({ error: 'Project account email could not be saved' }, { status: 503 });
+  } finally {
+    client.release();
   }
 }
 
@@ -163,6 +240,16 @@ export async function PATCH(request: Request) {
       await client.query(
         `UPDATE inference_relay.project_mcp_access_tokens SET revoked_at = now()
          WHERE account_id = $1 AND revoked_at IS NULL`,
+        [account.account_id],
+      );
+      await client.query(
+        `UPDATE inference_relay.project_mcp_authorization_codes SET consumed_at = now()
+         WHERE account_id = $1 AND consumed_at IS NULL`,
+        [account.account_id],
+      );
+      await client.query(
+        `UPDATE inference_relay.project_password_reset_tokens SET revoked_at = now()
+         WHERE account_id = $1 AND consumed_at IS NULL AND revoked_at IS NULL`,
         [account.account_id],
       );
       const audit = await client.query(
@@ -216,6 +303,16 @@ export async function DELETE(request: Request) {
     await client.query(
       `UPDATE inference_relay.project_account_sessions SET revoked_at = now()
        WHERE account_id = $1 AND revoked_at IS NULL`,
+      [input.accountId],
+    );
+    await client.query(
+      `UPDATE inference_relay.project_mcp_access_tokens SET revoked_at = now()
+       WHERE account_id = $1 AND revoked_at IS NULL`,
+      [input.accountId],
+    );
+    await client.query(
+      `UPDATE inference_relay.project_mcp_authorization_codes SET consumed_at = now()
+       WHERE account_id = $1 AND consumed_at IS NULL`,
       [input.accountId],
     );
     const audit = await client.query(

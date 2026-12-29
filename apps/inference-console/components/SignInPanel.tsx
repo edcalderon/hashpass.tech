@@ -25,6 +25,10 @@ export function SignInPanel({ projectLoginOnly = false, continueTo }: { projectL
   const [projectUsername, setProjectUsername] = useState('');
   const [projectPassword, setProjectPassword] = useState('');
   const [projectBusy, setProjectBusy] = useState(false);
+  const [showPasswordRecovery, setShowPasswordRecovery] = useState(false);
+  const [recoveryIdentifier, setRecoveryIdentifier] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
 
   function safeContinueTo(): string | null {
     const requested = continueTo ?? new URLSearchParams(window.location.search).get('continue');
@@ -212,7 +216,7 @@ export function SignInPanel({ projectLoginOnly = false, continueTo }: { projectL
         method: 'POST',
         cache: 'no-store',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ username: projectUsername, password: projectPassword }),
+        body: JSON.stringify({ identifier: projectUsername, password: projectPassword }),
       });
       if (!response.ok) {
         const result = await response.json().catch(() => ({})) as { error?: string };
@@ -224,6 +228,27 @@ export function SignInPanel({ projectLoginOnly = false, continueTo }: { projectL
       setMessage(error instanceof Error ? error.message : 'Project sign-in failed');
     } finally {
       setProjectBusy(false);
+    }
+  }
+
+  async function requestProjectPasswordReset() {
+    setRecoveryBusy(true);
+    setRecoveryNotice(null);
+    try {
+      const response = await fetch('/api/auth/password/reset/request', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: recoveryIdentifier }),
+      });
+      const result = await response.json() as { message?: string; error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'A reset link could not be requested');
+      setRecoveryNotice(result.message ?? 'If an active project account matches, a password reset link will be sent.');
+      setRecoveryIdentifier('');
+    } catch (error) {
+      setRecoveryNotice(error instanceof Error ? error.message : 'A reset link could not be requested');
+    } finally {
+      setRecoveryBusy(false);
     }
   }
 
@@ -292,11 +317,25 @@ export function SignInPanel({ projectLoginOnly = false, continueTo }: { projectL
 
           {panelState === 'signed-out' || panelState === 'signed-in' ? (
             <View style={{ gap: uiTokens.space.md, borderTopColor: palette.border, borderTopWidth: 1, paddingTop: uiTokens.space.lg }}>
-              <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Project account</Text>
-              <FormField mode="light" label="Username" value={projectUsername} onChangeText={setProjectUsername} autoCapitalize="none" autoCorrect={false} placeholder="project-manager" maxLength={64} />
-              <FormField mode="light" label="Password" value={projectPassword} onChangeText={setProjectPassword} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Project account password" maxLength={256} />
-              <ActionButton label="Sign in with project account" loading={projectBusy} disabled={!projectUsername.trim() || !projectPassword} onPress={() => void signInWithProjectAccount()} />
-              <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20 }}>Project accounts can manage keys only inside their assigned inference project.</Text>
+              {showPasswordRecovery ? (
+                <>
+                  <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Reset project password</Text>
+                  <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Enter the username or recovery email for your project account. If it matches an active account, we’ll send a one-time reset link.</Text>
+                  <FormField mode="light" label="Username or email" value={recoveryIdentifier} onChangeText={setRecoveryIdentifier} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="project-manager or you@example.com" maxLength={254} />
+                  <ActionButton label="Send reset link" loading={recoveryBusy} disabled={!recoveryIdentifier.trim()} onPress={() => void requestProjectPasswordReset()} />
+                  <ActionButton label="Back to sign in" variant="secondary" disabled={recoveryBusy} onPress={() => { setShowPasswordRecovery(false); setRecoveryNotice(null); }} />
+                  {recoveryNotice ? <Text accessibilityRole="alert" style={{ color: palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20 }}>{recoveryNotice}</Text> : null}
+                </>
+              ) : (
+                <>
+                  <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Project account</Text>
+                  <FormField mode="light" label="Username or email" value={projectUsername} onChangeText={setProjectUsername} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="project-manager or you@example.com" maxLength={254} />
+                  <FormField mode="light" label="Password" value={projectPassword} onChangeText={setProjectPassword} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Project account password" maxLength={256} />
+                  <ActionButton label="Sign in with project account" loading={projectBusy} disabled={!projectUsername.trim() || !projectPassword} onPress={() => void signInWithProjectAccount()} />
+                  <ActionButton label="Forgot password?" variant="ghost" disabled={projectBusy} onPress={() => { setShowPasswordRecovery(true); setRecoveryNotice(null); }} />
+                  <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20 }}>Project accounts can manage keys only inside their assigned inference project.</Text>
+                </>
+              )}
             </View>
           ) : null}
 

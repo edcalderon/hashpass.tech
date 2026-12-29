@@ -6,6 +6,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'HASHPASS Inference Console',
   description: 'Sign in to HASHPASS Inference Console.',
+  referrer: 'no-referrer',
   robots: { index: false, follow: false },
 };
 

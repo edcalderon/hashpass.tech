@@ -52,20 +52,28 @@ call this API.
 
 ### Project accounts and MCP
 
-Console release `inference-console-v0.1.26` includes the global-admin
-project-account route at `POST /api/admin/project-accounts` and a project-only
-key surface at `/api/project/keys`, backed by the project-scoped account guard.
-Project accounts attach to one approved partner project, use scrypt password
-hashes, receive an eight-hour absolute and thirty-minute idle session, and must
-change the initial password before key or MCP access. The Console generates a
-high-entropy temporary password and shows it once after creation or reset; it
-is never written to `.env` or stored in plaintext. Password reset revokes
-browser sessions and MCP tokens. Login failures are throttled by keyed
-username/source-address pairs and by a source-address limit at the public edge.
-The global-admin Console can suspend an account; suspension revokes its browser
-sessions and blocks its MCP tokens. Project API keys are project credentials
-and stay active until explicitly revoked, including after an account reset or
-suspension.
+The Console provides global-admin management for project accounts at
+`/api/admin/project-accounts` and a project-only key surface at
+`/api/project/keys`, backed by the project-scoped account guard. Project
+accounts attach to one approved partner project, use scrypt password hashes,
+receive an eight-hour absolute and thirty-minute idle session, and must change
+the initial password before key or MCP access. The Console generates a
+high-entropy temporary password and shows it once after creation or admin reset;
+it is never written to `.env` or stored in plaintext. Admins can list active,
+suspended, and deleted account records, assign a temporary password, set or
+change the recovery email, send a one-time reset link, suspend accounts, and
+delete them. A reset link expires after 30 minutes and can be used once. Reset
+completion revokes browser sessions and MCP tokens. Login and reset requests
+are throttled by keyed identifier/source-address pairs, and reset requests give
+the same response for existing and unknown usernames or emails. Project API
+keys are project credentials and stay active until explicitly revoked,
+including after an account reset, suspension, or deletion.
+
+Reset email delivery uses `NODEMAILER_HOST`, `NODEMAILER_PORT`,
+`NODEMAILER_USER`, `NODEMAILER_PASS`, and `NODEMAILER_FROM` from the Console
+runtime. Use an approved transactional SMTP sender; `NODEMAILER_PASS` must stay
+in the deployment secret store. Recovery emails are unique across active and
+suspended project accounts. Reset tokens are stored only as SHA-256 hashes.
 
 Partner account creation, sign-in, and MCP registration require
 `INFERENCE_PARTNER_ACCOUNTS_ENABLED=true`. The example configuration defaults

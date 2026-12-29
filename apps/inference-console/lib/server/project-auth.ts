@@ -28,6 +28,12 @@ function loginUsernameHash(username: string): string {
     .digest('hex');
 }
 
+function passwordResetIdentifierHash(identifier: string): string {
+  return createHmac('sha256', sessionEncryptionKey())
+    .update(`hashpass-inference-password-reset:${identifier}`)
+    .digest('hex');
+}
+
 export function projectLoginSourceHash(request: Request): string {
   const candidate = request.headers.get('x-real-ip')?.trim() ?? '';
   const sourceAddress = isIP(candidate) ? candidate : 'unknown';
@@ -74,6 +80,27 @@ export async function clearProjectLoginFailures(username: string, sourceHash: st
     'DELETE FROM inference_relay.project_login_attempts WHERE username_hash = $1 AND source_hash = $2',
     [loginUsernameHash(username), sourceHash],
   );
+}
+
+export async function reserveProjectPasswordResetRequest(identifier: string, sourceHash: string): Promise<boolean> {
+  const result = await inferenceDb().query<{ allowed: boolean }>(
+    `INSERT INTO inference_relay.project_password_reset_attempts
+       (identifier_hash, source_hash, request_count, window_started_at, updated_at)
+     VALUES ($1, $2, 1, now(), now())
+     ON CONFLICT (identifier_hash, source_hash) DO UPDATE SET
+       request_count = CASE
+         WHEN inference_relay.project_password_reset_attempts.window_started_at <= now() - interval '15 minutes' THEN 1
+         ELSE LEAST(inference_relay.project_password_reset_attempts.request_count + 1, 4)
+       END,
+       window_started_at = CASE
+         WHEN inference_relay.project_password_reset_attempts.window_started_at <= now() - interval '15 minutes' THEN now()
+         ELSE inference_relay.project_password_reset_attempts.window_started_at
+       END,
+       updated_at = now()
+     RETURNING request_count <= 3 AS allowed`,
+    [passwordResetIdentifierHash(identifier), sourceHash],
+  );
+  return result.rows[0]?.allowed === true;
 }
 
 export async function createProjectAccountSession(accountId: string): Promise<ProjectAccountSession | null> {

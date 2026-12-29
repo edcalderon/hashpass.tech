@@ -72,6 +72,7 @@ export type CreatedInternalVirtualKey = {
 export type ProjectAccount = {
   id: string;
   username: string;
+  recoveryEmail: string | null;
   status: string;
   createdAt: string;
   updatedAt: string;
