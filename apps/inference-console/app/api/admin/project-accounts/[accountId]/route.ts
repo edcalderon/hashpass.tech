@@ -32,7 +32,8 @@ export async function DELETE(request: Request, { params }: ProjectAccountRouteCo
        SET status = 'deleted', updated_at = now()
        FROM inference_relay.projects p
        WHERE a.account_id = $1 AND a.project_id = p.project_id
-         AND a.status <> 'deleted' AND p.project_kind = 'partner'
+         AND a.status <> 'deleted' AND p.status = 'active' AND p.project_kind = 'partner'
+         AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
        RETURNING a.account_id, a.project_id, p.slug AS project_slug, a.username`,
       [accountId],
     );

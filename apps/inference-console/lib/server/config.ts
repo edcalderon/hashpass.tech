@@ -70,8 +70,23 @@ export function isProduction(): boolean {
   return process.env.NODE_ENV === 'production';
 }
 
-export function partnerAccountProvisioningEnabled(): boolean {
-  return process.env.INFERENCE_PARTNER_ACCOUNTS_ENABLED === 'true';
+export function partnerAccountProvisioningProjectSlugs(): string[] {
+  return Array.from(new Set(
+    (process.env.INFERENCE_PARTNER_ACCOUNT_PROJECT_SLUGS ?? '')
+      .split(',')
+      .map((slug) => slug.trim().toLowerCase())
+      .filter(Boolean),
+  ));
+}
+
+export function partnerAccountProvisioningEnabled(projectSlug?: string): boolean {
+  if (process.env.INFERENCE_PARTNER_ACCOUNTS_ENABLED === 'true') return true;
+  const normalizedSlug = projectSlug?.trim().toLowerCase();
+  return Boolean(normalizedSlug && partnerAccountProvisioningProjectSlugs().includes(normalizedSlug));
+}
+
+export function partnerAccountProvisioningConfigured(): boolean {
+  return partnerAccountProvisioningEnabled() || partnerAccountProvisioningProjectSlugs().length > 0;
 }
 
 export function inferenceMcpResourceUrl(): string {

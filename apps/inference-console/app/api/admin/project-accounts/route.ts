@@ -31,38 +31,63 @@ export async function GET(request: Request) {
   const access = await requireAdminRequest(request);
   if ('response' in access) return access.response;
   const projectId = new URL(request.url).searchParams.get('projectId');
-  if (!projectId || !uuidPattern.test(projectId)) return NextResponse.json({ error: 'A valid partner project is required' }, { status: 400 });
-  const result = await inferenceDb().query<{
-    account_id: string;
-    username: string;
-    recovery_email: string | null;
-    status: string;
-    created_at: Date;
-    updated_at: Date;
-  }>(
-    `SELECT a.account_id, a.username, a.recovery_email, a.status, a.created_at, a.updated_at
-     FROM inference_relay.project_accounts a
-     JOIN inference_relay.projects p ON p.project_id = a.project_id
-     WHERE a.project_id = $1 AND p.project_kind = 'partner'
-     ORDER BY a.created_at DESC`,
-    [projectId],
-  );
-  return NextResponse.json({ accounts: result.rows.map((row) => ({
-    id: row.account_id,
-    username: row.username,
-    recoveryEmail: row.recovery_email,
-    status: row.status,
-    createdAt: row.created_at.toISOString(),
-    updatedAt: row.updated_at.toISOString(),
-  })) }, { headers: { 'cache-control': 'no-store' } });
+  if (!projectId || !uuidPattern.test(projectId)) {
+    return NextResponse.json({ error: 'A valid partner project is required', provisioningEnabled: false }, { status: 400, headers: { 'cache-control': 'no-store' } });
+  }
+  let provisioningEnabled = false;
+  try {
+    const project = await inferenceDb().query<{ slug: string }>(
+      `SELECT slug FROM inference_relay.projects
+       WHERE project_id = $1 AND project_kind = 'partner' AND status = 'active'
+         AND partner_approval_reference IS NOT NULL AND length(btrim(partner_approval_reference)) > 0
+       LIMIT 1`,
+      [projectId],
+    );
+    provisioningEnabled = project.rows[0]
+      ? partnerAccountProvisioningEnabled(project.rows[0].slug)
+      : false;
+    const result = await inferenceDb().query<{
+      account_id: string;
+      username: string;
+      recovery_email: string | null;
+      status: string;
+      must_change_password: boolean;
+      last_seen_at: Date | null;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `SELECT a.account_id, a.username, a.recovery_email, a.status, a.must_change_password,
+              (SELECT max(s.last_seen_at)
+               FROM inference_relay.project_account_sessions s
+               WHERE s.account_id = a.account_id) AS last_seen_at,
+              a.created_at, a.updated_at
+       FROM inference_relay.project_accounts a
+       JOIN inference_relay.projects p ON p.project_id = a.project_id
+       WHERE a.project_id = $1 AND p.project_kind = 'partner'
+       ORDER BY a.created_at DESC`,
+      [projectId],
+    );
+    return NextResponse.json({ accounts: result.rows.map((row) => ({
+      id: row.account_id,
+      username: row.username,
+      recoveryEmail: row.recovery_email,
+      status: row.status,
+      mustChangePassword: row.must_change_password,
+      lastSeenAt: row.last_seen_at?.toISOString() ?? null,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString(),
+    })), provisioningEnabled }, { headers: { 'cache-control': 'no-store' } });
+  } catch {
+    return NextResponse.json({
+      error: 'The account inventory is temporarily unavailable.',
+      provisioningEnabled,
+    }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  }
 }
 
 export async function POST(request: Request) {
   const access = await requireAdminRequest(request, true);
   if ('response' in access) return access.response;
-  if (!partnerAccountProvisioningEnabled()) {
-    return NextResponse.json({ error: 'Partner account provisioning is disabled until the production security gates are cleared' }, { status: 503 });
-  }
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
   }
@@ -75,8 +100,16 @@ export async function POST(request: Request) {
   const projectId = typeof input.projectId === 'string' ? input.projectId.trim() : '';
   const accountUsername = cleanUsername(input.username);
   const recoveryEmail = cleanRecoveryEmail(input.recoveryEmail);
+  const passwordMode = input.passwordMode ?? 'temporary';
+  const permanentPassword = typeof input.password === 'string' ? input.password : '';
   if (!uuidPattern.test(projectId) || !accountUsername || !recoveryEmail) {
     return NextResponse.json({ error: 'Choose an active approved partner project and enter a valid username and email' }, { status: 400 });
+  }
+  if (passwordMode !== 'temporary' && passwordMode !== 'permanent') {
+    return NextResponse.json({ error: 'Choose a supported account password setup' }, { status: 400 });
+  }
+  if (passwordMode === 'permanent' && (permanentPassword.length < 12 || permanentPassword.length > 256)) {
+    return NextResponse.json({ error: 'A permanent password must be between 12 and 256 characters' }, { status: 400 });
   }
 
   const project = await inferenceDb().query<{ project_id: string; slug: string }>(
@@ -89,20 +122,24 @@ export async function POST(request: Request) {
   );
   const projectRow = project.rows[0];
   if (!projectRow) return NextResponse.json({ error: 'Approved partner project was not found' }, { status: 404 });
+  if (!partnerAccountProvisioningEnabled(projectRow.slug)) {
+    return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
+  }
 
   try {
-    const bootstrapPassword = randomBytes(32).toString('base64url');
-    const passwordHash = await hashProjectPassword(bootstrapPassword);
+    const bootstrapPassword = passwordMode === 'temporary' ? randomBytes(32).toString('base64url') : null;
+    const passwordHash = await hashProjectPassword(bootstrapPassword ?? permanentPassword);
     const client = await inferenceDb().connect();
     try {
       await client.query('BEGIN');
       const inserted = await client.query<{ account_id: string }>(
-        `INSERT INTO inference_relay.project_accounts (project_id, username, recovery_email, password_hash, created_by_user_id)
-         SELECT $1, $2, $3, $4, u.user_id
+        `INSERT INTO inference_relay.project_accounts
+           (project_id, username, recovery_email, password_hash, must_change_password, created_by_user_id)
+         SELECT $1, $2, $3, $4, $5, u.user_id
          FROM inference_relay.users u
-         WHERE u.hashpass_user_id = $5 AND u.status = 'active'
+         WHERE u.hashpass_user_id = $6 AND u.status = 'active'
          RETURNING account_id`,
-        [projectRow.project_id, accountUsername, recoveryEmail, passwordHash, access.session.userId],
+        [projectRow.project_id, accountUsername, recoveryEmail, passwordHash, passwordMode === 'temporary', access.session.userId],
       );
       if (inserted.rowCount !== 1) throw new Error('Admin identity is not active');
       const audit = await client.query(
@@ -115,8 +152,15 @@ export async function POST(request: Request) {
       if (audit.rowCount !== 1) throw new Error('Audit record could not be written');
       await client.query('COMMIT');
       return NextResponse.json({
-        account: { id: inserted.rows[0]!.account_id, username: accountUsername, recoveryEmail, projectSlug: projectRow.slug, status: 'active' },
-        bootstrapPassword,
+        account: {
+          id: inserted.rows[0]!.account_id,
+          username: accountUsername,
+          recoveryEmail,
+          projectSlug: projectRow.slug,
+          status: 'active',
+          mustChangePassword: passwordMode === 'temporary',
+        },
+        ...(bootstrapPassword ? { bootstrapPassword } : {}),
       }, { status: 201, headers: { 'cache-control': 'no-store', pragma: 'no-cache' } });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -133,9 +177,6 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   const access = await requireAdminRequest(request, true);
   if ('response' in access) return access.response;
-  if (!partnerAccountProvisioningEnabled()) {
-    return NextResponse.json({ error: 'Partner account provisioning is disabled until the production security gates are cleared' }, { status: 503 });
-  }
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
   }
@@ -158,6 +199,7 @@ export async function PUT(request: Request) {
        FROM inference_relay.projects p
        WHERE a.account_id = $1 AND a.project_id = p.project_id
          AND a.status IN ('active', 'suspended') AND p.status = 'active' AND p.project_kind = 'partner'
+         AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
        RETURNING a.account_id, a.username, p.slug AS project_slug`,
       [input.accountId, recoveryEmail],
     );
@@ -165,6 +207,10 @@ export async function PUT(request: Request) {
     if (!account) {
       await client.query('ROLLBACK');
       return NextResponse.json({ error: 'Active project account was not found' }, { status: 404 });
+    }
+    if (!partnerAccountProvisioningEnabled(account.project_slug)) {
+      await client.query('ROLLBACK');
+      return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
     }
     await client.query(
       `UPDATE inference_relay.project_password_reset_tokens
@@ -196,9 +242,6 @@ export async function PUT(request: Request) {
 export async function PATCH(request: Request) {
   const access = await requireAdminRequest(request, true);
   if ('response' in access) return access.response;
-  if (!partnerAccountProvisioningEnabled()) {
-    return NextResponse.json({ error: 'Partner account provisioning is disabled until the production security gates are cleared' }, { status: 503 });
-  }
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
   }
@@ -224,6 +267,7 @@ export async function PATCH(request: Request) {
          FROM inference_relay.projects p
          WHERE a.account_id = $1 AND a.project_id = p.project_id
            AND a.status = 'active' AND p.status = 'active' AND p.project_kind = 'partner'
+           AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
          RETURNING a.account_id, a.project_id, p.slug AS project_slug, a.username`,
         [input.accountId, passwordHash],
       );
@@ -231,6 +275,10 @@ export async function PATCH(request: Request) {
       if (!account) {
         await client.query('ROLLBACK');
         return NextResponse.json({ error: 'Active project account was not found' }, { status: 404 });
+      }
+      if (!partnerAccountProvisioningEnabled(account.project_slug)) {
+        await client.query('ROLLBACK');
+        return NextResponse.json({ error: 'Partner account provisioning is disabled for this project' }, { status: 503 });
       }
       await client.query(
         `UPDATE inference_relay.project_account_sessions SET revoked_at = now()
@@ -291,9 +339,13 @@ export async function DELETE(request: Request) {
   const client = await inferenceDb().connect();
   try {
     await client.query('BEGIN');
-    const result = await client.query<{ project_id: string }>(
+    const result = await client.query<{ project_id: string; project_slug: string }>(
       `UPDATE inference_relay.project_accounts a SET status = 'suspended', updated_at = now()
-       WHERE a.account_id = $1 AND a.status = 'active' RETURNING a.project_id`,
+       FROM inference_relay.projects p
+       WHERE a.account_id = $1 AND a.project_id = p.project_id AND a.status = 'active'
+         AND p.status = 'active' AND p.project_kind = 'partner'
+         AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
+       RETURNING a.project_id, p.slug AS project_slug`,
       [input.accountId],
     );
     if (result.rowCount !== 1) {

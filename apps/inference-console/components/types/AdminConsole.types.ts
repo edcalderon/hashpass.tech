@@ -1,6 +1,8 @@
-export type AdminTab = 'overview' | 'providers' | 'models' | 'internal-keys' | 'scopes' | 'audit';
+export type AdminTab = 'overview' | 'providers' | 'models' | 'internal-keys' | 'scopes' | 'accounts' | 'audit';
 export type ConsoleUser = { email: string | null; globalAdmin: boolean };
 export type ProjectKind = 'first_party' | 'partner';
+export type ProjectAccountPasswordMode = 'temporary' | 'permanent';
+export type ProjectAccountStatusFilter = 'all' | 'active' | 'suspended' | 'deleted';
 export type BifrostProviderKeyOption = { id: string; name: string; models: string[] };
 export type AdminConsoleProps = {
   initialSnapshot: AdminConsoleSnapshot;
@@ -74,6 +76,8 @@ export type ProjectAccount = {
   username: string;
   recoveryEmail: string | null;
   status: string;
+  mustChangePassword: boolean;
+  lastSeenAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -82,6 +86,7 @@ export type CreatedProjectAccountBootstrap = {
   projectId: string;
   username: string;
   password: string;
+  mustChangePassword: boolean;
 };
 
 export type AuditEvent = {

@@ -9,6 +9,7 @@ services:
       PORT: "3001"
       HOSTNAME: 0.0.0.0
       INFERENCE_CONSOLE_VERSION: ${INFERENCE_CONSOLE_VERSION:?Set the deployed console version}
+      INFERENCE_PARTNER_ACCOUNT_PROJECT_SLUGS: ${INFERENCE_PARTNER_ACCOUNT_PROJECT_SLUGS:-}
     ports:
       - "127.0.0.1:13001:3001"
     networks:

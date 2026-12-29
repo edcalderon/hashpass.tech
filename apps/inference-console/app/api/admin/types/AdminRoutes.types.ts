@@ -7,6 +7,11 @@ export type ProjectInput = {
   partnerApprovalReference?: unknown;
 };
 
+export type ProjectPartnerApprovalInput = {
+  projectId?: unknown;
+  partnerApprovalReference?: unknown;
+};
+
 export type ProviderKeyLinkInput = {
   connectionName?: unknown;
   providerCode?: unknown;
@@ -48,9 +53,15 @@ export type ProjectAccountInput = {
   projectId?: unknown;
   username?: unknown;
   recoveryEmail?: unknown;
+  passwordMode?: unknown;
+  password?: unknown;
 };
 
 export type ProjectAccountResetInput = {
+  accountId?: unknown;
+};
+
+export type ProjectAccountReactivateInput = {
   accountId?: unknown;
 };
 

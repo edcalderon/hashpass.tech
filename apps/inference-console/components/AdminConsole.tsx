@@ -11,7 +11,10 @@ import type {
   BifrostProviderKeyOption,
   CreatedInternalVirtualKey,
   CreatedProjectAccountBootstrap,
+  InternalProject,
   ProjectAccount,
+  ProjectAccountPasswordMode,
+  ProjectAccountStatusFilter,
   ProjectKind,
 } from './types/AdminConsole.types';
 
@@ -21,6 +24,7 @@ const tabs = [
   { id: 'models', label: 'Models' },
   { id: 'internal-keys', label: 'Project API keys' },
   { id: 'scopes', label: 'Projects' },
+  { id: 'accounts', label: 'Project accounts' },
   { id: 'audit', label: 'Audit' },
 ] as const;
 
@@ -60,6 +64,8 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   const [description, setDescription] = useState('');
   const [projectKind, setProjectKind] = useState<ProjectKind>('first_party');
   const [partnerApprovalReference, setPartnerApprovalReference] = useState('');
+  const [partnerConversionProjectId, setPartnerConversionProjectId] = useState<string | null>(null);
+  const [partnerConversionReference, setPartnerConversionReference] = useState('');
   const [connectionName, setConnectionName] = useState('');
   const [providerCode, setProviderCode] = useState('');
   const [providerCredential, setProviderCredential] = useState('');
@@ -89,6 +95,15 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   const [accountProjectId, setAccountProjectId] = useState('');
   const [accountUsername, setAccountUsername] = useState('');
   const [accountRecoveryEmail, setAccountRecoveryEmail] = useState('');
+  const [accountPasswordMode, setAccountPasswordMode] = useState<ProjectAccountPasswordMode>('temporary');
+  const [accountPassword, setAccountPassword] = useState('');
+  const [accountPasswordConfirmation, setAccountPasswordConfirmation] = useState('');
+  const [accountFormError, setAccountFormError] = useState<string | null>(null);
+  const [accountProvisioningEnabled, setAccountProvisioningEnabled] = useState<boolean | null>(null);
+  const [accountControlsLoading, setAccountControlsLoading] = useState(false);
+  const [accountLoadError, setAccountLoadError] = useState<string | null>(null);
+  const [accountStatusFilter, setAccountStatusFilter] = useState<ProjectAccountStatusFilter>('all');
+  const [accountSearch, setAccountSearch] = useState('');
   const [recoveryEmailAccountId, setRecoveryEmailAccountId] = useState<string | null>(null);
   const [recoveryEmailDraft, setRecoveryEmailDraft] = useState('');
   const [oneTimeProjectAccount, setOneTimeProjectAccount] = useState<CreatedProjectAccountBootstrap | null>(null);
@@ -142,7 +157,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
           partnerApprovalReference: projectKind === 'partner' ? partnerApprovalReference : undefined,
         }),
       });
-      const result = await response.json() as { error?: string };
+      const result = await response.json() as { error?: string; project?: { id: string; displayName: string } };
       if (!response.ok) throw new Error(result.error ?? 'Project could not be saved');
       setSlug('');
       setDisplayName('');
@@ -151,10 +166,14 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
       setProjectKind('first_party');
       setPartnerApprovalReference('');
       await refresh();
-      setTab('scopes');
-      setMessage(projectKind === 'partner'
-        ? 'Approved partner project created and approval recorded in the audit log.'
-        : 'HASHPASS project created and recorded in the audit log.');
+      if (projectKind === 'partner' && result.project?.id) {
+        setTab('accounts');
+        await loadProjectAccounts(result.project.id);
+        setMessage(`${result.project.displayName} is registered as an approved partner. Continue with project-account setup below.`);
+      } else {
+        setTab('scopes');
+        setMessage('HASHPASS first-party project created and recorded in the audit log.');
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Project could not be saved');
     } finally {
@@ -162,21 +181,65 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
     }
   }
 
+  async function convertProjectToPartner(project: InternalProject) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch('/api/admin/projects/partner-approval', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
+        body: JSON.stringify({
+          projectId: project.id,
+          partnerApprovalReference: partnerConversionReference,
+        }),
+      });
+      const result = await response.json() as { error?: string; project?: { id: string; displayName: string } };
+      if (!response.ok) throw new Error(result.error ?? 'Project could not be converted to an approved partner');
+      setPartnerConversionProjectId(null);
+      setPartnerConversionReference('');
+      await refresh();
+      setTab('accounts');
+      await loadProjectAccounts(project.id);
+      setMessage(`${project.displayName} is now registered as an approved partner. Project accounts are available below.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Project could not be converted to an approved partner');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function loadProjectAccounts(projectId: string) {
     setAccountProjectId(projectId);
+    setAccountFormError(null);
+    setAccountLoadError(null);
+    setAccountProvisioningEnabled(null);
     setOneTimeProjectAccount(null);
     setProjectAccounts([]);
     if (!projectId) return;
+    setAccountControlsLoading(true);
     setBusy(true);
     setMessage(null);
     try {
       const response = await fetch(`/api/admin/project-accounts?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' });
-      const result = await response.json() as { error?: string; accounts?: ProjectAccount[] };
-      if (!response.ok) throw new Error(result.error ?? 'Project accounts could not be loaded');
-      setProjectAccounts(result.accounts ?? []);
+      const result = await response.json().catch(() => null) as { error?: string; accounts?: ProjectAccount[]; provisioningEnabled?: boolean } | null;
+      if (typeof result?.provisioningEnabled === 'boolean') {
+        setAccountProvisioningEnabled(result.provisioningEnabled);
+      }
+      if (!response.ok) {
+        throw new Error(result?.error ?? `Account status request failed (HTTP ${response.status}).`);
+      }
+      if (!Array.isArray(result?.accounts)) {
+        throw new Error(`Account status response was incomplete (HTTP ${response.status}).`);
+      }
+      if (typeof result.provisioningEnabled !== 'boolean') {
+        throw new Error('The server did not report the production account-control status.');
+      }
+      setProjectAccounts(result.accounts);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Project accounts could not be loaded');
+      setAccountLoadError(error instanceof Error ? error.message : 'Project accounts could not be loaded.');
     } finally {
+      setAccountControlsLoading(false);
       setBusy(false);
     }
   }
@@ -184,23 +247,40 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   async function createProjectAccount() {
     setBusy(true);
     setMessage(null);
+    setAccountFormError(null);
+    const passwordMode = accountPasswordMode;
+    const chosenPassword = accountPassword;
     try {
       const response = await fetch('/api/admin/project-accounts', {
         method: 'POST',
         cache: 'no-store',
         headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
-        body: JSON.stringify({ projectId: accountProjectId, username: accountUsername, recoveryEmail: accountRecoveryEmail }),
+        body: JSON.stringify({
+          projectId: accountProjectId,
+          username: accountUsername,
+          recoveryEmail: accountRecoveryEmail,
+          passwordMode,
+          ...(passwordMode === 'permanent' ? { password: chosenPassword } : {}),
+        }),
       });
-      const result = await response.json() as { error?: string; account?: { username: string }; bootstrapPassword?: string };
+      const result = await response.json() as { error?: string; account?: { username: string; mustChangePassword?: boolean }; bootstrapPassword?: string };
       if (!response.ok) throw new Error(result.error ?? 'Project account could not be created');
-      if (!result.account?.username || !result.bootstrapPassword) throw new Error('Project account was created, but the one-time credential could not be displayed. Reset the account before sharing access.');
+      const oneTimePassword = result.bootstrapPassword ?? (passwordMode === 'permanent' ? chosenPassword : '');
+      if (!result.account?.username || !oneTimePassword) throw new Error('Project account was created, but the credential could not be displayed. Reset the account before sharing access.');
       setAccountUsername('');
       setAccountRecoveryEmail('');
+      setAccountPasswordMode('temporary');
+      setAccountPassword('');
+      setAccountPasswordConfirmation('');
       await loadProjectAccounts(accountProjectId);
-      setOneTimeProjectAccount({ projectId: accountProjectId, username: result.account.username, password: result.bootstrapPassword });
-      setMessage(`Project account ${result.account.username} created. Its temporary password must be shared through an approved private channel.`);
+      const mustChangePassword = result.account.mustChangePassword ?? passwordMode === 'temporary';
+      setOneTimeProjectAccount({ projectId: accountProjectId, username: result.account.username, password: oneTimePassword, mustChangePassword });
+      setMessage(mustChangePassword
+        ? `Project account ${result.account.username} created. Share its temporary password through an approved private channel.`
+        : `Project account ${result.account.username} created with the assigned password. Share it through an approved private channel.`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Project account could not be created');
+      const errorMessage = error instanceof Error ? error.message : 'Project account could not be created';
+      setAccountFormError(errorMessage);
     } finally {
       setBusy(false);
     }
@@ -220,7 +300,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
       if (!response.ok) throw new Error(result.error ?? 'Project account password could not be reset');
       if (!result.account?.username || !result.bootstrapPassword) throw new Error('Password reset completed, but the one-time credential could not be displayed. Reset it again before sharing access.');
       await loadProjectAccounts(accountProjectId);
-      setOneTimeProjectAccount({ projectId: accountProjectId, username: result.account.username, password: result.bootstrapPassword });
+      setOneTimeProjectAccount({ projectId: accountProjectId, username: result.account.username, password: result.bootstrapPassword, mustChangePassword: true });
       setMessage(`A new temporary password was created for ${result.account.username}. Its earlier sessions and MCP tokens were revoked.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Project account password could not be reset');
@@ -275,8 +355,10 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
   async function copyProjectAccountCredentials() {
     if (!oneTimeProjectAccount) return;
     try {
-      await navigator.clipboard.writeText(`Username: ${oneTimeProjectAccount.username}\nTemporary password: ${oneTimeProjectAccount.password}`);
-      setMessage('One-time project credentials copied. Deliver them through your approved private channel, then ask the user to change the password.');
+      await navigator.clipboard.writeText(`Username: ${oneTimeProjectAccount.username}\nPassword: ${oneTimeProjectAccount.password}`);
+      setMessage(oneTimeProjectAccount.mustChangePassword
+        ? 'One-time credentials copied. Deliver them privately, then ask the user to change the password.'
+        : 'One-time credentials copied. Deliver them through your approved private channel.');
     } catch {
       setMessage('Clipboard access is unavailable. Select and copy the one-time credentials directly.');
     }
@@ -298,6 +380,34 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
       await loadProjectAccounts(accountProjectId);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Project account could not be suspended');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reactivateProjectAccount(account: ProjectAccount) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/admin/project-accounts/${encodeURIComponent(account.id)}/reactivate`, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-hashpass-csrf': csrfToken },
+        body: JSON.stringify({ accountId: account.id }),
+      });
+      const result = await response.json() as { error?: string; account?: { username: string; mustChangePassword?: boolean }; bootstrapPassword?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Project account could not be reactivated');
+      if (!result.account?.username || !result.bootstrapPassword) throw new Error('Account reactivated, but its temporary password could not be displayed. Reset the password before sharing access.');
+      await loadProjectAccounts(accountProjectId);
+      setOneTimeProjectAccount({
+        projectId: accountProjectId,
+        username: result.account.username,
+        password: result.bootstrapPassword,
+        mustChangePassword: result.account.mustChangePassword ?? true,
+      });
+      setMessage(`Project account ${result.account.username} was reactivated with a temporary password. Share it privately and ask the user to change it.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Project account could not be reactivated');
     } finally {
       setBusy(false);
     }
@@ -551,8 +661,117 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
     models: 'Model profiles',
     'internal-keys': 'Project API keys',
     scopes: 'Projects and access',
+    accounts: 'Project accounts',
     audit: 'Recent activity',
   }[tab];
+  const partnerProjects = snapshot.projects.filter((project) => project.status === 'active' && project.projectKind === 'partner');
+  const activeFirstPartyProjects = snapshot.projects.filter((project) => project.status === 'active' && project.projectKind === 'first_party');
+  const visibleProjectAccounts = projectAccounts.filter((account) => {
+    const matchesStatus = accountStatusFilter === 'all' || account.status === accountStatusFilter;
+    const query = accountSearch.trim().toLowerCase();
+    const matchesSearch = !query || account.username.toLowerCase().includes(query) || (account.recoveryEmail ?? '').toLowerCase().includes(query);
+    return matchesStatus && matchesSearch;
+  });
+  const accountCounts: Record<ProjectAccountStatusFilter, number> = {
+    all: projectAccounts.length,
+    active: projectAccounts.filter((account) => account.status === 'active').length,
+    suspended: projectAccounts.filter((account) => account.status === 'suspended').length,
+    deleted: projectAccounts.filter((account) => account.status === 'deleted').length,
+  };
+  const selectedAccountProject = partnerProjects.find((project) => project.id === accountProjectId);
+  const normalizedAccountUsername = accountUsername.trim().toLowerCase();
+  const validAccountUsername = /^[a-z0-9][a-z0-9._-]{2,63}$/.test(normalizedAccountUsername);
+  const normalizedRecoveryEmail = accountRecoveryEmail.trim().toLowerCase();
+  const validRecoveryEmail = normalizedRecoveryEmail.length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedRecoveryEmail);
+  const permanentPasswordLengthValid = accountPassword.length >= 12 && accountPassword.length <= 256;
+  const permanentPasswordConfirmationValid = accountPassword === accountPasswordConfirmation && accountPasswordConfirmation.length > 0;
+  const accountCreationChecks = [
+    {
+      id: 'project',
+      label: 'Approved partner project',
+      ready: Boolean(selectedAccountProject),
+      detail: selectedAccountProject
+        ? `${selectedAccountProject.displayName} is active and approved.`
+        : 'Select an active approved partner project.',
+    },
+    {
+      id: 'username',
+      label: 'Username',
+      ready: validAccountUsername,
+      detail: !normalizedAccountUsername
+        ? 'Enter a username.'
+        : validAccountUsername
+          ? 'Username format is valid.'
+          : 'Use 3–64 letters, numbers, dots, underscores, or hyphens; start with a letter or number.',
+    },
+    {
+      id: 'email',
+      label: 'Recovery email',
+      ready: validRecoveryEmail,
+      detail: !normalizedRecoveryEmail
+        ? 'Enter a recovery email.'
+        : validRecoveryEmail
+          ? 'Email format is valid.'
+          : 'Enter a valid email address up to 254 characters.',
+    },
+    {
+      id: 'password',
+      label: accountPasswordMode === 'temporary' ? 'Temporary password' : 'Permanent password',
+      ready: accountPasswordMode === 'temporary' || permanentPasswordLengthValid,
+      detail: accountPasswordMode === 'temporary'
+        ? 'The Console will generate a one-time password.'
+        : accountPassword.length < 12
+          ? 'Use at least 12 characters.'
+          : accountPassword.length > 256
+            ? 'Use no more than 256 characters.'
+            : 'Password length is valid.',
+    },
+    {
+      id: 'confirmation',
+      label: 'Password confirmation',
+      ready: accountPasswordMode === 'temporary' || permanentPasswordConfirmationValid,
+      detail: accountPasswordMode === 'temporary'
+        ? 'Not needed for a temporary password.'
+        : !accountPasswordConfirmation
+          ? 'Re-enter the permanent password.'
+          : permanentPasswordConfirmationValid
+            ? 'Passwords match.'
+            : 'Passwords do not match.',
+    },
+    {
+      id: 'gate',
+      label: 'Production account controls',
+      ready: accountProvisioningEnabled === true,
+      detail: accountProvisioningEnabled === true
+        ? 'Enabled.'
+        : accountProvisioningEnabled === false
+          ? 'This project is not enabled for account provisioning.'
+          : busy
+            ? 'Checking server controls…'
+            : 'Server account-control status is unavailable.',
+    },
+  ];
+  const canCreateProjectAccount = !busy && accountCreationChecks.every((check) => check.ready);
+  const accountCheckStatus = canCreateProjectAccount
+    ? 'READY'
+    : accountProvisioningEnabled === false
+      ? 'GATED'
+      : accountControlsLoading
+        ? 'CHECKING'
+        : accountLoadError
+          ? 'UNAVAILABLE'
+          : 'NEEDS INPUT';
+  const accountCheckSummary = canCreateProjectAccount
+    ? 'Account is ready to create.'
+    : accountProvisioningEnabled === false
+      ? 'Account provisioning is disabled for this project.'
+      : accountControlsLoading
+        ? 'Checking production account controls…'
+        : accountLoadError
+          ? 'Account controls could not be checked. See inventory for the request error.'
+          : accountCreationChecks.filter((check) => !check.ready).slice(0, 2).map((check) => check.detail).join(' · ')
+            || 'Complete the required account fields.';
 
   return (
     <ScrollView contentContainerStyle={{ flexGrow: 1, backgroundColor: palette.canvas, padding: uiTokens.space.lg }}>
@@ -585,7 +804,12 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
           mode="light"
           tabs={tabs}
           value={tab}
-          onChange={setTab}
+          onChange={(nextTab) => {
+            setTab(nextTab);
+            if (nextTab === 'accounts' && !accountProjectId && partnerProjects[0]) {
+              void loadProjectAccounts(partnerProjects[0].id);
+            }
+          }}
           fullWidth
           scrollable
           accessibilityLabel="Inference Console sections"
@@ -851,7 +1075,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
           <View style={{ gap: uiTokens.space.md }}>
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Register a project</Text>
-              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Register a HASHPASS application or an individually approved partner. Project registration does not issue access; model grants and project API keys are controlled separately.</Text>
+              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Register a HASHPASS application or an individually approved partner. External organizations must use Approved partner to appear in Project accounts. If one was registered as first-party, convert it below by recording its approval reference.</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.md }}>
                 <View style={{ minWidth: 220, flexGrow: 1 }}><FormField mode="light" label="Scope slug" value={slug} onChangeText={setSlug} autoCapitalize="none" placeholder="agent-core" maxLength={63} /></View>
                 <View style={{ minWidth: 220, flexGrow: 1 }}><FormField mode="light" label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="Agent Core" maxLength={120} /></View>
@@ -874,63 +1098,60 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Registered projects</Text>
               {snapshot.projects.length ? snapshot.projects.map((project) => (
-                <View key={project.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md, paddingVertical: uiTokens.space.md, borderBottomColor: palette.border, borderBottomWidth: 1 }}>
-                  <KeyValue label="Application" value={project.displayName} />
-                  <KeyValue label="Scope" value={project.slug} />
-                  <KeyValue label="App key" value={project.appKey} />
-                  <KeyValue label="Partner approval" value={project.partnerApprovalReference ?? 'Not required · first-party'} />
-                  <Badge mode="light" tone={project.projectKind === 'partner' ? 'accent' : 'neutral'}>{project.projectKind.replaceAll('_', ' ').toUpperCase()}</Badge>
-                  <Badge mode="light" tone={statusTone(project.status)}>{project.status.toUpperCase()}</Badge>
+                <View key={project.id} style={{ gap: uiTokens.space.sm, paddingVertical: uiTokens.space.md, borderBottomColor: palette.border, borderBottomWidth: 1 }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md }}>
+                    <KeyValue label="Application" value={project.displayName} />
+                    <KeyValue label="Scope" value={project.slug} />
+                    <KeyValue label="App key" value={project.appKey} />
+                    <KeyValue label="Partner approval" value={project.partnerApprovalReference ?? 'Not required · first-party'} />
+                    <Badge mode="light" tone={project.projectKind === 'partner' ? 'accent' : 'neutral'}>{project.projectKind.replaceAll('_', ' ').toUpperCase()}</Badge>
+                    <Badge mode="light" tone={statusTone(project.status)}>{project.status.toUpperCase()}</Badge>
+                    {project.status === 'active' && project.projectKind === 'first_party' ? (
+                      <ActionButton
+                        label="Convert to approved partner"
+                        variant="secondary"
+                        disabled={busy}
+                        onPress={() => {
+                          setPartnerConversionProjectId(project.id);
+                          setPartnerConversionReference('');
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                  {partnerConversionProjectId === project.id ? (
+                    <View style={{ gap: uiTokens.space.sm }}>
+                      <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>
+                        Record the approval reference for {project.displayName}. Its project ID and model grants stay attached.
+                      </Text>
+                      <FormField
+                        mode="light"
+                        label="Partner approval reference"
+                        value={partnerConversionReference}
+                        onChangeText={setPartnerConversionReference}
+                        placeholder="Agreement or approval ticket"
+                        maxLength={500}
+                      />
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                        <ActionButton
+                          label="Record approval and convert"
+                          loading={busy}
+                          disabled={!partnerConversionReference.trim()}
+                          onPress={() => void convertProjectToPartner(project)}
+                        />
+                        <ActionButton
+                          label="Cancel"
+                          variant="secondary"
+                          disabled={busy}
+                          onPress={() => {
+                            setPartnerConversionProjectId(null);
+                            setPartnerConversionReference('');
+                          }}
+                        />
+                      </View>
+                    </View>
+                  ) : null}
                 </View>
               )) : <EmptyState title="No projects registered" body="Use this form to add a first-party HASHPASS service or an approved partner project." />}
-            </Surface>
-            <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
-              <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Project manager accounts</Text>
-              <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Project managers sign in with a username or recovery email. Each account is limited to its approved partner project. Password changes and resets revoke active sessions and MCP tokens. Deleting an account does not revoke project API keys; manage those separately. Account provisioning stays disabled until the production security gates are cleared.</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
-                {snapshot.projects.filter((project) => project.status === 'active' && project.projectKind === 'partner').map((project) => (
-                  <FilterChip key={project.id} mode="light" label={project.displayName} selected={accountProjectId === project.id} onPress={() => void loadProjectAccounts(project.id)} />
-                ))}
-              </View>
-              {accountProjectId ? (
-                <>
-                  <FormField mode="light" label="Username" value={accountUsername} onChangeText={setAccountUsername} autoCapitalize="none" autoCorrect={false} placeholder="project-manager" maxLength={64} />
-                  <FormField mode="light" label="Recovery email" value={accountRecoveryEmail} onChangeText={setAccountRecoveryEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="manager@example.com" maxLength={254} />
-                  <ActionButton label="Create project manager account" loading={busy} disabled={!accountUsername.trim() || !accountRecoveryEmail.trim()} onPress={() => void createProjectAccount()} />
-                  {oneTimeProjectAccount?.projectId === accountProjectId ? (
-                    <Surface mode="light" style={{ padding: uiTokens.space.md, gap: uiTokens.space.sm }}>
-                      <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '700' }}>Temporary credentials · shown once</Text>
-                      <Text selectable style={{ color: palette.text, fontSize: uiTokens.type.body, lineHeight: 24 }}>Username: {oneTimeProjectAccount.username}{'\n'}Temporary password: {oneTimeProjectAccount.password}</Text>
-                      <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20 }}>The password is not stored in the Console or repository. Share it through your approved private channel. The user must change it before creating keys or authorizing MCP.</Text>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
-                        <ActionButton label="Copy credentials" variant="secondary" onPress={() => void copyProjectAccountCredentials()} />
-                        <ActionButton label="Clear credentials" variant="secondary" onPress={() => setOneTimeProjectAccount(null)} />
-                      </View>
-                    </Surface>
-                  ) : null}
-                  {projectAccounts.length ? projectAccounts.map((account) => (
-                    <View key={account.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md, paddingVertical: uiTokens.space.sm, borderBottomColor: palette.border, borderBottomWidth: 1 }}>
-                      <KeyValue label="Username" value={account.username} />
-                      <KeyValue label="Recovery email" value={account.recoveryEmail ?? 'Not set'} />
-                      <Badge mode="light" tone={statusTone(account.status)}>{account.status.toUpperCase()}</Badge>
-                      {account.status === 'active' ? <ActionButton label="Assign temporary password" variant="secondary" disabled={busy} onPress={() => void resetProjectAccountPassword(account)} /> : null}
-                      {account.status === 'active' ? <ActionButton label="Send reset link" variant="secondary" disabled={busy || !account.recoveryEmail} onPress={() => void sendProjectPasswordResetLink(account)} /> : null}
-                      {account.status !== 'deleted' ? <ActionButton label={account.recoveryEmail ? 'Change email' : 'Add email'} variant="secondary" disabled={busy} onPress={() => { setRecoveryEmailAccountId(account.id); setRecoveryEmailDraft(account.recoveryEmail ?? ''); }} /> : null}
-                      {account.status === 'active' ? <ActionButton label="Suspend account" variant="secondary" disabled={busy} onPress={() => void suspendProjectAccount(account)} /> : null}
-                      {account.status !== 'deleted' ? <ActionButton label="Delete account" variant="secondary" disabled={busy} onPress={() => void deleteProjectAccount(account)} /> : null}
-                      {recoveryEmailAccountId === account.id ? (
-                        <View style={{ flexBasis: '100%', gap: uiTokens.space.sm }}>
-                          <FormField mode="light" label="Recovery email" value={recoveryEmailDraft} onChangeText={setRecoveryEmailDraft} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="manager@example.com" maxLength={254} />
-                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
-                            <ActionButton label="Save email" loading={busy} disabled={!recoveryEmailDraft.trim()} onPress={() => void saveProjectRecoveryEmail(account)} />
-                            <ActionButton label="Cancel" variant="secondary" disabled={busy} onPress={() => { setRecoveryEmailAccountId(null); setRecoveryEmailDraft(''); }} />
-                          </View>
-                        </View>
-                      ) : null}
-                    </View>
-                  )) : null}
-                </>
-              ) : <EmptyState title="Choose an approved partner project" body="Project manager accounts are scoped to one partner project and cannot access global provider or model controls." />}
             </Surface>
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Project model access</Text>
@@ -957,6 +1178,222 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                 </View>
               )) : <EmptyState title="No model grants recorded" body="Grant a model alias only to a first-party service or approved partner that needs it." />}
             </Surface>
+          </View>
+        ) : null}
+
+        {tab === 'accounts' ? (
+          <View style={{ gap: uiTokens.space.md }}>
+            <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: uiTokens.space.md }}>
+                <View style={{ flexGrow: 1, flexBasis: 280, gap: uiTokens.space.xs }}>
+                  <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Project accounts</Text>
+                  <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Create and manage project manager logins for approved partner projects. Each account can access only its own project.</Text>
+                </View>
+              </View>
+              {partnerProjects.length ? (
+                <>
+                  <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Approved partner project</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                    {partnerProjects.map((project) => (
+                      <FilterChip key={project.id} mode="light" label={project.displayName} selected={accountProjectId === project.id} onPress={() => {
+                        setAccountSearch('');
+                        setAccountStatusFilter('all');
+                        setRecoveryEmailAccountId(null);
+                        void loadProjectAccounts(project.id);
+                      }} />
+                    ))}
+                  </View>
+                </>
+              ) : (
+                <>
+                  <EmptyState
+                    title={activeFirstPartyProjects.length ? 'Your projects are registered as first-party' : 'No active approved partner projects'}
+                    body={activeFirstPartyProjects.length
+                      ? 'Project accounts are only available for approved partner projects. Select a project below to record its partner approval in Projects.'
+                      : 'Register an external organization as an approved partner before creating project manager accounts.'}
+                  />
+                  {activeFirstPartyProjects.map((project) => (
+                    <View key={project.id} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md }}>
+                      <KeyValue label="First-party project" value={`${project.displayName} · ${project.slug}`} />
+                      <ActionButton
+                        label="Convert to approved partner"
+                        variant="secondary"
+                        disabled={busy}
+                        onPress={() => {
+                          setPartnerConversionProjectId(project.id);
+                          setPartnerConversionReference('');
+                          setTab('scopes');
+                        }}
+                      />
+                    </View>
+                  ))}
+                  {!activeFirstPartyProjects.length ? (
+                    <ActionButton label="Open project setup" variant="secondary" onPress={() => setTab('scopes')} />
+                  ) : null}
+                </>
+              )}
+            </Surface>
+
+            {accountProjectId ? (
+              <>
+                <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
+                  <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Create a project manager</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.md }}>
+                    <View style={{ minWidth: 220, flexGrow: 1 }}>
+                      <FormField mode="light" label="Username" value={accountUsername} onChangeText={(value) => { setAccountUsername(value); setAccountFormError(null); }} autoCapitalize="none" autoCorrect={false} placeholder="project-manager" maxLength={64} />
+                    </View>
+                    <View style={{ minWidth: 220, flexGrow: 1 }}>
+                      <FormField mode="light" label="Recovery email" value={accountRecoveryEmail} onChangeText={(value) => { setAccountRecoveryEmail(value); setAccountFormError(null); }} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="manager@example.com" maxLength={254} />
+                    </View>
+                  </View>
+                  <Text style={{ color: palette.text, fontSize: uiTokens.type.label, fontWeight: '600' }}>Password setup</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                    <FilterChip mode="light" label="Temporary · change at first sign-in" selected={accountPasswordMode === 'temporary'} onPress={() => {
+                      setAccountPasswordMode('temporary');
+                      setAccountPassword('');
+                      setAccountPasswordConfirmation('');
+                      setAccountFormError(null);
+                    }} />
+                    <FilterChip mode="light" label="Set a permanent password" selected={accountPasswordMode === 'permanent'} onPress={() => {
+                      setAccountPasswordMode('permanent');
+                      setAccountPassword('');
+                      setAccountPasswordConfirmation('');
+                      setAccountFormError(null);
+                    }} />
+                  </View>
+                  {accountPasswordMode === 'temporary' ? (
+                    <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>The Console generates a one-time password. The user must replace it before creating project API keys or authorizing MCP.</Text>
+                  ) : (
+                    <>
+                      <Text style={{ color: palette.muted, fontSize: uiTokens.type.body, lineHeight: 24 }}>Enter a unique password of 12 to 256 characters. It is hashed on the server and shown here once after creation.</Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.md }}>
+                        <View style={{ minWidth: 220, flexGrow: 1 }}>
+                          <FormField mode="light" label="Permanent password" value={accountPassword} onChangeText={(value) => { setAccountPassword(value); setAccountFormError(null); }} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" maxLength={256} />
+                        </View>
+                        <View style={{ minWidth: 220, flexGrow: 1 }}>
+                          <FormField mode="light" label="Confirm password" value={accountPasswordConfirmation} onChangeText={(value) => { setAccountPasswordConfirmation(value); setAccountFormError(null); }} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" maxLength={256} />
+                        </View>
+                      </View>
+                    </>
+                  )}
+                  <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.xs }}>
+                    <Badge mode="light" tone={accountCheckStatus === 'READY' ? 'accent' : 'neutral'}>{accountCheckStatus}</Badge>
+                    <Text style={{ color: accountCheckStatus === 'READY' ? palette.accent : palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20, flexShrink: 1 }}>
+                      {accountCheckSummary}
+                    </Text>
+                  </View>
+                  {accountFormError ? (
+                    <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: uiTokens.type.caption, lineHeight: 20 }}>
+                      {accountFormError}
+                    </Text>
+                  ) : null}
+                  <ActionButton
+                    label={accountProvisioningEnabled === false
+                      ? 'Account creation is gated'
+                      : accountLoadError && accountProvisioningEnabled === null
+                        ? 'Account status unavailable'
+                        : 'Create project manager account'}
+                    loading={busy}
+                    disabled={!canCreateProjectAccount}
+                    onPress={() => void createProjectAccount()}
+                  />
+                </Surface>
+
+                {oneTimeProjectAccount?.projectId === accountProjectId ? (
+                  <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
+                    <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>
+                      {oneTimeProjectAccount.mustChangePassword ? 'Temporary password · shown once' : 'Assigned password · shown once'}
+                    </Text>
+                    <Text selectable style={{ color: palette.text, fontSize: uiTokens.type.body, lineHeight: 24 }}>
+                      Username: {oneTimeProjectAccount.username}{'\n'}Password: {oneTimeProjectAccount.password}
+                    </Text>
+                    <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption, lineHeight: 20 }}>
+                      {oneTimeProjectAccount.mustChangePassword
+                        ? 'Share through an approved private channel. The user must change this password before creating project API keys or authorizing MCP.'
+                        : 'The password is not stored in the Console or repository. Share it through an approved private channel; it will not be shown again after you clear this panel.'}
+                    </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                      <ActionButton label="Copy credentials" variant="secondary" onPress={() => void copyProjectAccountCredentials()} />
+                      <ActionButton label="Clear credentials" variant="secondary" onPress={() => setOneTimeProjectAccount(null)} />
+                    </View>
+                  </Surface>
+                ) : null}
+
+                <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: uiTokens.space.md }}>
+                    <View style={{ gap: uiTokens.space.xs }}>
+                      <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Account inventory</Text>
+                      <Text style={{ color: palette.muted, fontSize: uiTokens.type.caption }}>{visibleProjectAccounts.length} shown · {projectAccounts.length} total</Text>
+                    </View>
+                    <ActionButton label="Reload accounts" variant="secondary" loading={busy} onPress={() => void loadProjectAccounts(accountProjectId)} />
+                  </View>
+                  {accountLoadError ? (
+                    <Text accessibilityRole="alert" style={{ color: palette.danger, fontSize: uiTokens.type.caption, lineHeight: 20 }}>
+                      Account inventory unavailable: {accountLoadError}
+                    </Text>
+                  ) : null}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                    {([
+                      { id: 'all', label: 'All' },
+                      { id: 'active', label: 'Active' },
+                      { id: 'suspended', label: 'Suspended' },
+                      { id: 'deleted', label: 'Deleted' },
+                    ] as const).map((filter) => (
+                      <FilterChip key={filter.id} mode="light" label={`${filter.label} · ${accountCounts[filter.id]}`} selected={accountStatusFilter === filter.id} onPress={() => setAccountStatusFilter(filter.id)} />
+                    ))}
+                  </View>
+                  <FormField mode="light" label="Find an account" value={accountSearch} onChangeText={setAccountSearch} autoCapitalize="none" autoCorrect={false} placeholder="Username or recovery email" />
+                  {visibleProjectAccounts.length ? visibleProjectAccounts.map((account) => (
+                    <View key={account.id} style={{ gap: uiTokens.space.sm, paddingVertical: uiTokens.space.md, borderBottomColor: palette.border, borderBottomWidth: 1 }}>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiTokens.space.md }}>
+                        <KeyValue label="Username" value={account.username} />
+                        <KeyValue label="Recovery email" value={account.recoveryEmail ?? 'Not set'} />
+                        <KeyValue label="Created" value={new Date(account.createdAt).toLocaleString()} />
+                        <KeyValue label="Last activity" value={account.lastSeenAt ? new Date(account.lastSeenAt).toLocaleString() : 'Never signed in'} />
+                        <Badge mode="light" tone={statusTone(account.status)}>{account.status.toUpperCase()}</Badge>
+                        {account.status !== 'deleted' ? (
+                          <Badge mode="light" tone={account.mustChangePassword ? 'neutral' : 'accent'}>
+                            {account.mustChangePassword ? 'CHANGE PASSWORD AT SIGN-IN' : 'PASSWORD SET'}
+                          </Badge>
+                        ) : null}
+                      </View>
+                      {account.status !== 'deleted' ? (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                          {account.status === 'active' ? (
+                            <>
+                              <ActionButton label="Assign temporary password" variant="secondary" disabled={busy || !accountProvisioningEnabled} onPress={() => void resetProjectAccountPassword(account)} />
+                              <ActionButton label="Send reset link" variant="secondary" disabled={busy || !accountProvisioningEnabled || !account.recoveryEmail} onPress={() => void sendProjectPasswordResetLink(account)} />
+                              <ActionButton label="Suspend account" variant="secondary" disabled={busy} onPress={() => void suspendProjectAccount(account)} />
+                            </>
+                          ) : (
+                            <ActionButton label="Reactivate with temporary password" variant="secondary" disabled={busy || !accountProvisioningEnabled} onPress={() => void reactivateProjectAccount(account)} />
+                          )}
+                          <ActionButton label={account.recoveryEmail ? 'Change email' : 'Add email'} variant="secondary" disabled={busy || !accountProvisioningEnabled} onPress={() => {
+                            setRecoveryEmailAccountId(account.id);
+                            setRecoveryEmailDraft(account.recoveryEmail ?? '');
+                          }} />
+                          <ActionButton label="Delete account" variant="secondary" disabled={busy} onPress={() => void deleteProjectAccount(account)} />
+                        </View>
+                      ) : null}
+                      {recoveryEmailAccountId === account.id ? (
+                        <View style={{ gap: uiTokens.space.sm }}>
+                          <FormField mode="light" label="Recovery email" value={recoveryEmailDraft} onChangeText={setRecoveryEmailDraft} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="manager@example.com" maxLength={254} />
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: uiTokens.space.xs }}>
+                            <ActionButton label="Save email" loading={busy} disabled={!recoveryEmailDraft.trim() || !accountProvisioningEnabled} onPress={() => void saveProjectRecoveryEmail(account)} />
+                            <ActionButton label="Cancel" variant="secondary" disabled={busy} onPress={() => { setRecoveryEmailAccountId(null); setRecoveryEmailDraft(''); }} />
+                          </View>
+                        </View>
+                      ) : null}
+                    </View>
+                  )) : (
+                    <EmptyState
+                      title={projectAccounts.length ? 'No accounts match these filters' : 'No project manager accounts yet'}
+                      body={projectAccounts.length ? 'Change the status filter or search by a username or recovery email.' : 'Create the first project manager account above. The account will be limited to this approved partner project.'}
+                    />
+                  )}
+                </Surface>
+              </>
+            ) : null}
           </View>
         ) : null}
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { partnerAccountProvisioningEnabled } from '@/lib/server/config';
+import { partnerAccountProvisioningConfigured, partnerAccountProvisioningEnabled } from '@/lib/server/config';
 import { hashOpaqueId } from '@/lib/server/crypto';
 import { inferenceDb } from '@/lib/server/database';
 import {
@@ -12,7 +12,7 @@ import {
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
-  if (!partnerAccountProvisioningEnabled()) {
+  if (!partnerAccountProvisioningConfigured()) {
     return oauthJsonError('temporarily_unavailable', 503, 'Project MCP access is disabled');
   }
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/x-www-form-urlencoded')) {
@@ -43,22 +43,28 @@ export async function POST(request: Request) {
       account_id: string;
       project_id: string;
       redirect_uri: string;
+      project_slug: string;
       resource: string;
       code_challenge: string;
       scopes: string[];
       consumed_at: Date | null;
     }>(
-      `SELECT c.client_id, c.account_id, a.project_id, c.redirect_uri, c.resource,
+      `SELECT c.client_id, c.account_id, a.project_id, p.slug AS project_slug, c.redirect_uri, c.resource,
               c.code_challenge, c.scopes, c.consumed_at
        FROM inference_relay.project_mcp_authorization_codes c
        JOIN inference_relay.project_accounts a ON a.account_id = c.account_id
          AND a.status = 'active' AND a.must_change_password = false
        JOIN inference_relay.projects p ON p.project_id = a.project_id AND p.status = 'active' AND p.project_kind = 'partner'
+         AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
       WHERE c.code_hash = $1 AND c.client_id = $2 AND c.expires_at > now()
        FOR UPDATE OF c`,
       [hashOpaqueId(code), clientId],
     );
     const authorization = lookup.rows[0];
+    if (authorization && !partnerAccountProvisioningEnabled(authorization.project_slug)) {
+      await client.query('ROLLBACK');
+      return oauthJsonError('temporarily_unavailable', 503, 'Project MCP access is disabled');
+    }
     if (
       !authorization || authorization.consumed_at ||
       authorization.redirect_uri !== redirectUri || authorization.resource !== resource ||

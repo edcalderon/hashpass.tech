@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { readBoundedJson } from '@/lib/server/admin-http';
-import { partnerAccountProvisioningEnabled } from '@/lib/server/config';
+import { partnerAccountProvisioningConfigured } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
 import { safeRedirectUri } from '@/lib/server/project-oauth';
 
@@ -15,7 +15,7 @@ function cleanText(value: unknown, maximum: number): string | null {
 }
 
 export async function POST(request: Request) {
-  if (!partnerAccountProvisioningEnabled()) {
+  if (!partnerAccountProvisioningConfigured()) {
     return NextResponse.json({ error: 'Partner MCP registration is disabled until the production security gates are cleared' }, { status: 503, headers: { 'cache-control': 'no-store' } });
   }
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {

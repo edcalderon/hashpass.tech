@@ -22,7 +22,7 @@ export async function requireProjectKeyRequest(request: Request, mutation = fals
 
   const projectSession = await resolveProjectAccountSession(request).catch(() => null);
   if (projectSession) {
-    if (!partnerAccountProvisioningEnabled()) {
+    if (!partnerAccountProvisioningEnabled(projectSession.projectSlug)) {
       return { response: NextResponse.json({ error: 'Project account access is disabled until the security gates are cleared' }, { status: 503 }) };
     }
     if (projectSession.mustChangePassword) {
@@ -36,7 +36,7 @@ export async function requireProjectKeyRequest(request: Request, mutation = fals
 
   const mcpIdentity = await resolveProjectMcpIdentity(request).catch(() => null);
   if (mcpIdentity) {
-    if (!partnerAccountProvisioningEnabled()) {
+    if (!partnerAccountProvisioningEnabled(mcpIdentity.projectSlug)) {
       return { response: NextResponse.json({ error: 'Project account access is disabled until the security gates are cleared' }, { status: 503 }) };
     }
     const hasRequiredScope = mutation

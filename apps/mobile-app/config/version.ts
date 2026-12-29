@@ -22,23 +22,43 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612291654, // Updated to current timestamp
+  buildNumber: 202612291932, // Updated to current timestamp
   releaseDate: '2026-12-29',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   features: [
-    'add project account recovery'
+    'add project account management'
   ],
   bugfixes: [
-    'render nftables address sets in Ansible',
-    'advance club docs past published tags'
+    'scope partner account provisioning',
+    'clarify account control readiness',
+    'explain account creation readiness',
+    'correct partner account onboarding'
   ],
   breakingChanges: [],
-  notes: 'add project account recovery; render nftables address sets in Ansible; advance club docs past published tags'
+  notes: 'add project account management; scope partner account provisioning; clarify account control readiness; explain account creation readiness; correct partner account onboarding'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.255': {
+    version: '1.9.255',
+    buildNumber: 202612291932,
+    releaseDate: '2026-12-29',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      'add project account management'
+    ],
+    bugfixes: [
+      'scope partner account provisioning',
+      'clarify account control readiness',
+      'explain account creation readiness',
+      'correct partner account onboarding'
+    ],
+    breakingChanges: [],
+    notes: 'add project account management; scope partner account provisioning; clarify account control readiness; explain account creation readiness; correct partner account onboarding'
+  },
   '1.9.254': {
     version: '1.9.254',
     buildNumber: 202612291654,

@@ -298,6 +298,7 @@ jobs:
         env:
           INFERENCE_CONSOLE_IMAGE: ghcr.io/${{ github.repository }}/inference-console@${{ needs.build.outputs.digest }}
           INFERENCE_CONSOLE_VERSION: ${{ needs.build.outputs.version }}
+          INFERENCE_PARTNER_ACCOUNT_PROJECT_SLUGS: ${{ vars.INFERENCE_PARTNER_ACCOUNT_PROJECT_SLUGS || 'a-quant' }}
         shell: bash
         run: |
           set -euo pipefail

@@ -2,7 +2,14 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { inferenceDb } from './database';
 import { csrfTokenForSession, hashOpaqueId } from './crypto';
-import { inferenceMcpResourceUrl, isProduction, partnerAccountProvisioningEnabled, sessionEncryptionKey } from './config';
+import {
+  inferenceMcpResourceUrl,
+  isProduction,
+  partnerAccountProvisioningConfigured,
+  partnerAccountProvisioningEnabled,
+  partnerAccountProvisioningProjectSlugs,
+  sessionEncryptionKey,
+} from './config';
 import { parseInferenceBearer } from './inference-api-utils';
 import { exactOriginMatches, readCookieValue } from './request-security';
 export { checkUnknownProjectPassword, hashProjectPassword, verifyProjectPassword } from './project-password';
@@ -118,7 +125,9 @@ export async function createProjectAccountSession(accountId: string): Promise<Pr
               p.slug AS project_slug, p.display_name AS project_name
        FROM inference_relay.project_accounts a
        JOIN inference_relay.projects p ON p.project_id = a.project_id AND p.status = 'active'
-       WHERE a.account_id = $2 AND a.status = 'active'
+       WHERE a.account_id = $2 AND a.status = 'active' AND p.project_kind = 'partner'
+         AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
+         AND ($3::boolean OR lower(p.slug) = ANY($4::text[]))
      ), inserted AS (
        INSERT INTO inference_relay.project_account_sessions
          (session_id_hash, account_id, absolute_expires_at)
@@ -129,7 +138,7 @@ export async function createProjectAccountSession(accountId: string): Promise<Pr
      SELECT eligible.account_id, eligible.username, eligible.project_id,
             eligible.project_slug, eligible.project_name, eligible.must_change_password
      FROM eligible JOIN inserted USING (account_id)`,
-    [hashOpaqueId(sessionId), accountId],
+    [hashOpaqueId(sessionId), accountId, partnerAccountProvisioningEnabled(), partnerAccountProvisioningProjectSlugs()],
   );
   const row = result.rows[0];
   if (!row) return null;
@@ -161,7 +170,7 @@ function readProjectCookie(request: Request): string | null {
 }
 
 export async function resolveProjectAccountSession(request: Request): Promise<ProjectAccountSession | null> {
-  if (!partnerAccountProvisioningEnabled()) return null;
+  if (!partnerAccountProvisioningConfigured()) return null;
   const sessionId = readProjectCookie(request);
   if (!sessionId || sessionId.length < 32) return null;
   const result = await inferenceDb().query<{
@@ -179,11 +188,14 @@ export async function resolveProjectAccountSession(request: Request): Promise<Pr
      WHERE s.session_id_hash = $1 AND s.account_id = a.account_id
        AND a.project_id = p.project_id
        AND s.revoked_at IS NULL AND a.status = 'active' AND p.status = 'active'
+       AND p.project_kind = 'partner' AND p.partner_approval_reference IS NOT NULL
+       AND length(btrim(p.partner_approval_reference)) > 0
+       AND ($2::boolean OR lower(p.slug) = ANY($3::text[]))
        AND s.absolute_expires_at > now()
        AND s.last_seen_at > now() - interval '30 minutes'
      RETURNING a.account_id, a.username, p.project_id, p.slug AS project_slug,
                p.display_name AS project_name, a.must_change_password, s.last_seen_at, s.absolute_expires_at`,
-    [hashOpaqueId(sessionId)],
+    [hashOpaqueId(sessionId), partnerAccountProvisioningEnabled(), partnerAccountProvisioningProjectSlugs()],
   );
   const row = result.rows[0];
   if (!row) {
@@ -244,6 +256,8 @@ export async function resolveProjectMcpIdentity(request: Request): Promise<{
          AND t.account_id = a.account_id AND a.status = 'active' AND a.must_change_password = false
          AND t.project_id = a.project_id AND a.project_id = p.project_id
          AND p.status = 'active' AND p.project_kind = 'partner'
+         AND p.partner_approval_reference IS NOT NULL AND length(btrim(p.partner_approval_reference)) > 0
+         AND ($3::boolean OR lower(p.slug) = ANY($4::text[]))
        RETURNING t.client_id, a.account_id, a.username, p.project_id, p.slug AS project_slug, t.scopes
      ), client_activity AS (
        UPDATE inference_relay.project_mcp_clients c SET last_used_at = now()
@@ -252,7 +266,7 @@ export async function resolveProjectMcpIdentity(request: Request): Promise<{
      )
      SELECT u.client_id, u.account_id, u.username, u.project_id, u.project_slug, u.scopes
      FROM used_token u JOIN client_activity activity USING (client_id)`,
-    [hashOpaqueId(token), inferenceMcpResourceUrl()],
+    [hashOpaqueId(token), inferenceMcpResourceUrl(), partnerAccountProvisioningEnabled(), partnerAccountProvisioningProjectSlugs()],
   );
   const row = result.rows[0];
   return row ? {
