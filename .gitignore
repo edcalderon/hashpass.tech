@@ -183,8 +183,10 @@ apps/web-app/public/openproof/*.mp4
 !/ops/self-hosted/inference-relay/.env.example
 !/ops/self-hosted/inference-relay/README.md
 !/ops/self-hosted/inference-relay/compose.yaml
+!/ops/self-hosted/inference-relay/compose.subscription-test.yaml
 !/ops/self-hosted/inference-relay/inference-console.compose.yaml
 !/ops/self-hosted/inference-relay/inference-console-serve.compose.yaml
+!/ops/self-hosted/inference-relay/nginx.subscription-test.conf
 !/ops/self-hosted/inference-relay/bootstrap-private-serve.sh
 !/ops/self-hosted/inference-relay/install-private-serve-manifest.sh
 !/ops/self-hosted/inference-relay/verify-private-serve.sh

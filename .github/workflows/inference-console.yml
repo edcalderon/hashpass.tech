@@ -92,6 +92,7 @@ jobs:
           --env-file /dev/null
           --project-name hashpass-inference-relay-smoke
           --file ops/self-hosted/inference-relay/compose.yaml
+          --file ops/self-hosted/inference-relay/compose.subscription-test.yaml
           up -d
 
       - name: Verify the private gateway route and absence of host ports
@@ -132,6 +133,51 @@ jobs:
 
           docker exec "$gateway_id" wget -q -O /dev/null \
             http://bifrost-origin:8080/bifrost/health
+
+          tunnel_id="$(docker compose \
+            --env-file /dev/null \
+            --project-name hashpass-inference-relay-smoke \
+            --file ops/self-hosted/inference-relay/compose.yaml \
+            --file ops/self-hosted/inference-relay/compose.subscription-test.yaml \
+            ps --quiet subscription-test-tunnel)"
+          test -n "$tunnel_id"
+          docker inspect "$tunnel_id" | python3 -c '
+          import json, sys
+          container = json.load(sys.stdin)[0]
+          bindings = container["HostConfig"].get("PortBindings") or {}
+          expected = [{"HostIp": "127.0.0.1", "HostPort": "18081"}]
+          assert bindings == {"8081/tcp": expected}, f"subscription tunnel is not loopback-only: {bindings}"
+          assert "hashpass-inference-relay-backend" in container["NetworkSettings"]["Networks"]
+          print("subscription test tunnel is loopback-only and attached to the private backend network")
+          '
+          allowed_status=""
+          for attempt in {1..30}; do
+            allowed_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              --max-time 3 --request POST \
+              --header 'content-type: application/json' \
+              --data '{}' \
+              http://127.0.0.1:18081/bifrost/anthropic/v1/messages || true)"
+            if [[ "$allowed_status" =~ ^(400|401|403|422)$ ]]; then
+              break
+            fi
+            sleep 1
+          done
+          if [[ ! "$allowed_status" =~ ^(400|401|403|422)$ ]]; then
+            echo "Subscription tunnel did not route the Anthropic messages request to Bifrost (HTTP ${allowed_status:-no response})." >&2
+            exit 1
+          fi
+          denied_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --max-time 3 http://127.0.0.1:18081/bifrost/api/providers || true)"
+          if [[ "$denied_status" != "404" ]]; then
+            echo "Subscription tunnel unexpectedly exposed a non-inference route (HTTP ${denied_status:-no response})." >&2
+            exit 1
+          fi
+          method_status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --max-time 3 http://127.0.0.1:18081/bifrost/anthropic/v1/messages || true)"
+          if [[ "$method_status" != "403" ]]; then
+            echo "Subscription tunnel unexpectedly accepted a non-POST inference method (HTTP ${method_status:-no response})." >&2
+            exit 1
+          fi
 
           anonymous_status="$(docker exec "$gateway_id" wget -S -O /dev/null \
             http://127.0.0.1:8080/api/providers 2>&1 || true)"
@@ -262,6 +308,7 @@ jobs:
             --env-file /dev/null \
             --project-name hashpass-inference-relay-smoke \
             --file ops/self-hosted/inference-relay/compose.yaml \
+            --file ops/self-hosted/inference-relay/compose.subscription-test.yaml \
             config --format json | python3 -c 'import json,sys; d=json.load(sys.stdin); g=d["services"]["gateway"]; print("resolved_gateway_ports=" + json.dumps(g.get("ports", []))); print("resolved_private_network=" + json.dumps(d["networks"]["private"]))'
           for service in bifrost gateway; do
             container_id="$(docker compose \
@@ -324,5 +371,6 @@ jobs:
             --env-file /dev/null \
             --project-name hashpass-inference-relay-smoke \
             --file ops/self-hosted/inference-relay/compose.yaml \
+            --file ops/self-hosted/inference-relay/compose.subscription-test.yaml \
             down --remove-orphans --volumes || true
           rm -f "$RUNNER_TEMP/bifrost-smoke.env"
