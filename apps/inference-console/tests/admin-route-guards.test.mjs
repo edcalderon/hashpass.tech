@@ -31,23 +31,26 @@ for (const routePath of routes) {
   assert.ok(handlers.length > 0, `${path.relative(routeRoot, routePath)} must export an HTTP handler`);
 
   for (const handler of handlers) {
-    test(`${path.relative(routeRoot, routePath)} ${handler.name.text} begins with the shared admin guard`, () => {
+    const projectKeyRoute = path.relative(routeRoot, routePath) === 'internal-keys/route.ts';
+    const guardVariable = projectKeyRoute ? 'guarded' : 'access';
+    const guardFunction = projectKeyRoute ? 'requireProjectKeyRequest' : 'requireAdminRequest';
+    test(`${path.relative(routeRoot, routePath)} ${handler.name.text} begins with the shared authorization guard`, () => {
       const statements = handler.body?.statements ?? [];
       const first = statements[0];
-      assert.ok(first && ts.isVariableStatement(first), 'first handler statement must resolve admin access');
+      assert.ok(first && ts.isVariableStatement(first), 'first handler statement must resolve request access');
       const declaration = first.declarationList.declarations[0];
-      assert.equal(declaration?.name.getText(sourceFile), 'access');
+      assert.equal(declaration?.name.getText(sourceFile), guardVariable);
       assert.ok(declaration.initializer && ts.isAwaitExpression(declaration.initializer));
 
       const call = declaration.initializer.expression;
       assert.ok(ts.isCallExpression(call));
-      assert.equal(call.expression.getText(sourceFile), 'requireAdminRequest');
+      assert.equal(call.expression.getText(sourceFile), guardFunction);
       assert.equal(call.arguments[0]?.getText(sourceFile), 'request');
 
       const second = statements[1];
       assert.ok(second && ts.isIfStatement(second), 'the handler must return a denied guard response');
-      assert.match(second.expression.getText(sourceFile), /['"]response['"]\s+in\s+access/);
-      assert.match(second.thenStatement.getText(sourceFile), /return\s+access\.response/);
+      assert.match(second.expression.getText(sourceFile), new RegExp(`['"]response['"]\\s+in\\s+${guardVariable}`));
+      assert.match(second.thenStatement.getText(sourceFile), new RegExp(`return\\s+${guardVariable}\\.response`));
     });
 
     if (mutationMethods.has(handler.name.text)) {
@@ -55,7 +58,7 @@ for (const routePath of routes) {
         const handlerSource = handler.getText(sourceFile);
         assert.match(handlerSource, /content-type/i, 'mutation handler must inspect the request content type');
         assert.match(handlerSource, /application\/json/i, 'mutation handler must require JSON');
-        assert.match(handlerSource, /readBoundedJson\s*\(\s*request\s*\)/, 'mutation handler must use the streaming body cap');
+        assert.match(handlerSource, /readBoundedJson\s*\(\s*request(?:\s*,\s*[\d_]+)?\s*\)/, 'mutation handler must use the streaming body cap');
         assert.doesNotMatch(handlerSource, /request\.json\s*\(/, 'mutation handler must not parse an unbounded JSON body');
       });
     }

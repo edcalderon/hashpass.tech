@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import type { PoolClient } from 'pg';
 import { inferenceApiKeyFingerprint, parseInferenceBearer } from '@/lib/server/inference-api-utils';
-import { sessionEncryptionKey } from '@/lib/server/config';
+import { partnerAccountProvisioningEnabled, sessionEncryptionKey } from '@/lib/server/config';
 import { inferenceDb } from '@/lib/server/database';
-import { readBoundedJson, requireAdminRequest } from '@/lib/server/admin-http';
+import { readBoundedJson } from '@/lib/server/admin-http';
+import { requireProjectKeyRequest } from '@/lib/server/project-key-http';
 import {
   bifrostAdminFailureCode,
   createBifrostVirtualKey,
@@ -35,9 +37,54 @@ function failureResponse(error: unknown): NextResponse {
   return NextResponse.json({ error: 'Bifrost is unavailable; the internal key was not saved' }, { status: 503 });
 }
 
+export async function GET(request: Request) {
+  const guarded = await requireProjectKeyRequest(request);
+  if ('response' in guarded) return guarded.response;
+  const requestedProjectId = new URL(request.url).searchParams.get('projectId');
+  if (guarded.access.kind !== 'admin' && requestedProjectId && requestedProjectId !== guarded.access.projectId) {
+    return NextResponse.json({ error: 'Project accounts can only view their own project keys' }, { status: 403 });
+  }
+  const projectId = guarded.access.kind === 'admin' ? requestedProjectId : guarded.access.projectId;
+  if (projectId && !uuidPattern.test(projectId)) return NextResponse.json({ error: 'A valid project is required' }, { status: 400 });
+  const db = inferenceDb();
+  const [result, models] = await Promise.all([db.query<{
+    binding_id: string; project_id: string; project_slug: string; display_name: string;
+    allowed_model_aliases: string[]; status: string; created_at: Date; revoked_at: Date | null;
+  }>(
+    `SELECT k.binding_id, k.project_id, p.slug AS project_slug, k.display_name,
+            k.allowed_model_aliases, k.status, k.created_at, k.revoked_at
+     FROM inference_relay.internal_virtual_keys k
+     JOIN inference_relay.projects p ON p.project_id = k.project_id
+     WHERE ($1::uuid IS NULL OR k.project_id = $1)
+     ORDER BY k.created_at DESC LIMIT 100`,
+    [projectId],
+  ), db.query<{ project_id: string; profile_id: string; alias: string; provider: string }>(
+    `SELECT g.project_id, m.profile_id, m.public_alias AS alias, c.provider_code AS provider
+     FROM inference_relay.project_model_grants g
+     JOIN inference_relay.projects p ON p.project_id = g.project_id AND p.status = 'active'
+     JOIN inference_relay.model_profiles m ON m.profile_id = g.profile_id AND m.status = 'active'
+     JOIN inference_relay.provider_connections c ON c.connection_id = m.connection_id
+       AND c.status = 'active' AND c.terms_review_status = 'approved'
+     WHERE g.status = 'active' AND ($1::uuid IS NULL OR g.project_id = $1)
+     ORDER BY p.slug, m.public_alias`,
+    [projectId],
+  )]);
+  return NextResponse.json({ keys: result.rows.map((row) => ({
+    id: row.binding_id,
+    projectId: row.project_id,
+    projectSlug: row.project_slug,
+    name: row.display_name,
+    models: row.allowed_model_aliases,
+    status: row.status,
+    createdAt: row.created_at.toISOString(),
+    revokedAt: row.revoked_at?.toISOString() ?? null,
+  })), models: models.rows.map((row) => ({ projectId: row.project_id, profileId: row.profile_id, alias: row.alias, provider: row.provider })) }, { headers: { 'cache-control': 'no-store' } });
+}
+
 export async function POST(request: Request) {
-  const access = await requireAdminRequest(request, true);
-  if ('response' in access) return access.response;
+  const guarded = await requireProjectKeyRequest(request, true);
+  if ('response' in guarded) return guarded.response;
+  const access = guarded.access;
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
   }
@@ -49,10 +96,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'A valid, bounded JSON object is required' }, { status: 400 });
   }
 
-  const projectId = text(input.projectId, 80);
+  const requestedProjectId = text(input.projectId, 80);
+  if (access.kind !== 'admin' && requestedProjectId && requestedProjectId !== access.projectId) {
+    return NextResponse.json({ error: 'Project accounts can only create keys for their own project' }, { status: 403 });
+  }
+  const projectId = access.kind === 'admin' ? requestedProjectId : access.projectId;
   const name = text(input.name, 100);
-  const requestsPerMinute = positiveLimit(input.requestsPerMinute, 100_000);
-  const tokensPerMinute = positiveLimit(input.tokensPerMinute, 100_000_000);
+  const requestsPerMinute = positiveLimit(input.requestsPerMinute, access.kind === 'admin' ? 100_000 : 60);
+  const tokensPerMinute = positiveLimit(input.tokensPerMinute, access.kind === 'admin' ? 100_000_000 : 100_000);
   if (!projectId || !uuidPattern.test(projectId) || !name || !requestsPerMinute || !tokensPerMinute) {
     return NextResponse.json({ error: 'Choose an active project, a key name, and positive request and token limits' }, { status: 400 });
   }
@@ -66,6 +117,7 @@ export async function POST(request: Request) {
 
   const db = inferenceDb();
   const selected = await db.query<{
+    project_kind: string;
     project_slug: string;
     profile_id: string;
     public_alias: string;
@@ -73,7 +125,7 @@ export async function POST(request: Request) {
     provider_model_id: string;
     bifrost_provider_key_id: string;
   }>(
-    `SELECT p.slug AS project_slug, m.profile_id, m.public_alias, c.provider_code,
+    `SELECT p.project_kind, p.slug AS project_slug, m.profile_id, m.public_alias, c.provider_code,
             m.provider_model_id, c.bifrost_provider_key_id
      FROM inference_relay.projects p
      JOIN inference_relay.project_model_grants g ON g.project_id = p.project_id AND g.status = 'active'
@@ -86,6 +138,9 @@ export async function POST(request: Request) {
   );
   if (selected.rowCount !== profileIds.length) {
     return NextResponse.json({ error: 'Every selected profile must be active, granted to this project, and connected to an approved provider key' }, { status: 400 });
+  }
+  if (selected.rows[0]?.project_kind === 'partner' && !partnerAccountProvisioningEnabled()) {
+    return NextResponse.json({ error: 'Partner API-key issuance is disabled until the security gates are cleared' }, { status: 503 });
   }
 
   const gateway = await getBifrostAdminSnapshot().catch(() => null);
@@ -175,27 +230,54 @@ export async function POST(request: Request) {
     }
     const inserted = await client.query<{ binding_id: string }>(
       `INSERT INTO inference_relay.internal_virtual_keys
-        (project_id, display_name, bifrost_virtual_key_id, allowed_model_aliases, status, created_by_user_id, api_key_fingerprint)
-       SELECT p.project_id, $2, $3, $4, 'active', u.user_id, $5
+        (project_id, display_name, bifrost_virtual_key_id, allowed_model_aliases, status,
+         created_by_user_id, created_by_project_account_id, api_key_fingerprint)
+       SELECT p.project_id, $2, $3, $4, 'active', u.user_id,
+              CASE WHEN $7 <> 'admin' THEN $6::uuid ELSE NULL END, $5
        FROM inference_relay.projects p
-       JOIN inference_relay.users u ON u.hashpass_user_id = $6 AND u.status = 'active'
+       LEFT JOIN inference_relay.users u
+         ON $7 = 'admin' AND u.hashpass_user_id = $8 AND u.status = 'active'
        WHERE p.project_id = $1 AND p.status = 'active'
+         AND (($7 = 'admin' AND u.user_id IS NOT NULL)
+           OR ($7 <> 'admin' AND EXISTS (
+             SELECT 1 FROM inference_relay.project_accounts a
+             WHERE a.account_id = $6 AND a.project_id = p.project_id AND a.status = 'active'
+           )))
        RETURNING binding_id`,
-      [projectId, name, created.id, selected.rows.map((row) => row.public_alias), inferenceApiKeyFingerprint(created.value, sessionEncryptionKey()), access.session.userId],
+      [
+        projectId,
+        name,
+        created.id,
+        selected.rows.map((row) => row.public_alias),
+        inferenceApiKeyFingerprint(created.value, sessionEncryptionKey()),
+        access.kind === 'admin' ? null : access.accountId,
+        access.kind,
+        access.kind === 'admin' ? access.userId : null,
+      ],
     );
     if (inserted.rowCount !== 1) throw new Error('Internal project or admin record was not found');
     bindingId = inserted.rows[0]!.binding_id;
     const audit = await client.query(
-      `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id, safe_metadata)
-       SELECT u.user_id, 'internal_virtual_key.created', 'internal_virtual_key', $1,
+      `INSERT INTO inference_relay.audit_events
+         (actor_user_id, actor_project_account_id, action, target_type, target_id, safe_metadata)
+       VALUES (
+              (SELECT u.user_id FROM inference_relay.users u WHERE u.hashpass_user_id = $6 AND u.status = 'active' LIMIT 1),
+              $7::uuid, 'internal_virtual_key.created', 'internal_virtual_key', $1,
               jsonb_build_object(
                 'project_slug', $2::text,
                 'model_aliases', $3::text[],
                 'requests_per_minute', $4::integer,
                 'tokens_per_minute', $5::integer
-              )
-       FROM inference_relay.users u WHERE u.hashpass_user_id = $6 AND u.status = 'active'`,
-      [bindingId, projectSlug, selected.rows.map((row) => row.public_alias), requestsPerMinute, tokensPerMinute, access.session.userId],
+              ))`,
+      [
+        bindingId,
+        projectSlug,
+        selected.rows.map((row) => row.public_alias),
+        requestsPerMinute,
+        tokensPerMinute,
+        access.kind === 'admin' ? access.userId : null,
+        access.kind === 'admin' ? null : access.accountId,
+      ],
     );
     if (audit.rowCount !== 1) throw new Error('Admin audit record could not be written');
     await client.query('COMMIT');
@@ -216,8 +298,9 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const access = await requireAdminRequest(request, true);
-  if ('response' in access) return access.response;
+  const guarded = await requireProjectKeyRequest(request, true);
+  if ('response' in guarded) return guarded.response;
+  const access = guarded.access;
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return NextResponse.json({ error: 'JSON content type is required' }, { status: 415 });
   }
@@ -232,43 +315,121 @@ export async function DELETE(request: Request) {
   }
 
   const db = inferenceDb();
-  const lookup = await db.query<{ bifrost_virtual_key_id: string; status: string }>(
-    `SELECT bifrost_virtual_key_id, status FROM inference_relay.internal_virtual_keys WHERE binding_id = $1 LIMIT 1`,
-    [input.id],
-  );
-  const key = lookup.rows[0];
-  if (!key || key.status !== 'active') return NextResponse.json({ error: 'Active internal key was not found' }, { status: 404 });
+  let bifrostKeyId: string;
+  let disableClient: PoolClient;
   try {
-    await deleteBifrostVirtualKey(key.bifrost_virtual_key_id);
-  } catch (error) {
-    return failureResponse(error);
+    disableClient = await db.connect();
+  } catch {
+    return NextResponse.json({ error: 'The key could not be disabled in HASHPASS' }, { status: 503 });
+  }
+  try {
+    await disableClient.query('BEGIN');
+    const locked = await disableClient.query<{ bifrost_virtual_key_id: string; status: string }>(
+      `SELECT bifrost_virtual_key_id, status FROM inference_relay.internal_virtual_keys
+       WHERE binding_id = $1 AND ($2::uuid IS NULL OR project_id = $2)
+       FOR UPDATE`,
+      [input.id, access.projectId],
+    );
+    const key = locked.rows[0];
+    if (!key) {
+      await disableClient.query('ROLLBACK');
+      return NextResponse.json({ error: 'Internal key was not found' }, { status: 404 });
+    }
+    if (key.status === 'revoked') {
+      await disableClient.query('COMMIT');
+      return NextResponse.json({ status: 'revoked' }, { headers: { 'cache-control': 'no-store' } });
+    }
+    if (key.status !== 'active' && key.status !== 'disabled') {
+      await disableClient.query('ROLLBACK');
+      return NextResponse.json({ error: 'Internal key cannot be revoked from its current state' }, { status: 409 });
+    }
+    bifrostKeyId = key.bifrost_virtual_key_id;
+    if (key.status === 'active') {
+      const disabled = await disableClient.query(
+        `UPDATE inference_relay.internal_virtual_keys SET status = 'disabled'
+         WHERE binding_id = $1 AND status = 'active'`,
+        [input.id],
+      );
+      if (disabled.rowCount !== 1) throw new Error('Internal key could not be disabled');
+      const audit = await disableClient.query(
+        `INSERT INTO inference_relay.audit_events
+           (actor_user_id, actor_project_account_id, action, target_type, target_id)
+         VALUES (
+           (SELECT u.user_id FROM inference_relay.users u WHERE u.hashpass_user_id = $2 AND u.status = 'active' LIMIT 1),
+           $3::uuid, 'internal_virtual_key.revocation_requested', 'internal_virtual_key', $1)`,
+        [input.id, access.kind === 'admin' ? access.userId : null, access.kind === 'admin' ? null : access.accountId],
+      );
+      if (audit.rowCount !== 1) throw new Error('Key revocation request audit could not be written');
+    }
+    await disableClient.query('COMMIT');
+  } catch {
+    await disableClient.query('ROLLBACK').catch(() => undefined);
+    return NextResponse.json({ error: 'The key could not be disabled in HASHPASS' }, { status: 503 });
+  } finally {
+    disableClient.release();
   }
 
-  const client = await db.connect();
   try {
-    await client.query('BEGIN');
-    const updated = await client.query(
-      `UPDATE inference_relay.internal_virtual_keys SET status = 'revoked', revoked_at = now()
-       WHERE binding_id = $1 AND status = 'active'`,
+    await deleteBifrostVirtualKey(bifrostKeyId);
+  } catch {
+    return NextResponse.json(
+      { status: 'disabled', cleanup: 'pending', error: 'The key is disabled in HASHPASS; retry revocation to finish Bifrost cleanup' },
+      { status: 503, headers: { 'cache-control': 'no-store' } },
+    );
+  }
+
+  let finalizeClient: PoolClient;
+  try {
+    finalizeClient = await db.connect();
+  } catch {
+    return NextResponse.json(
+      { status: 'disabled', cleanup: 'complete', error: 'Bifrost cleanup succeeded; retry revocation to finish the HASHPASS audit update' },
+      { status: 503, headers: { 'cache-control': 'no-store' } },
+    );
+  }
+  try {
+    await finalizeClient.query('BEGIN');
+    const locked = await finalizeClient.query<{ status: string }>(
+      `SELECT status FROM inference_relay.internal_virtual_keys
+       WHERE binding_id = $1 AND ($2::uuid IS NULL OR project_id = $2)
+       FOR UPDATE`,
+      [input.id, access.projectId],
+    );
+    const current = locked.rows[0];
+    if (!current) {
+      await finalizeClient.query('ROLLBACK');
+      return NextResponse.json({ error: 'Internal key was not found' }, { status: 404 });
+    }
+    if (current.status === 'revoked') {
+      await finalizeClient.query('COMMIT');
+      return NextResponse.json({ status: 'revoked' }, { headers: { 'cache-control': 'no-store' } });
+    }
+    if (current.status !== 'disabled') throw new Error('Internal key is not disabled');
+    const updated = await finalizeClient.query(
+      `UPDATE inference_relay.internal_virtual_keys
+       SET status = 'revoked', revoked_at = COALESCE(revoked_at, now())
+       WHERE binding_id = $1 AND status = 'disabled'`,
       [input.id],
     );
-    if (updated.rowCount !== 1) {
-      await client.query('ROLLBACK');
-      return NextResponse.json({ error: 'Active internal key was not found' }, { status: 404 });
-    }
-    const audit = await client.query(
-      `INSERT INTO inference_relay.audit_events (actor_user_id, action, target_type, target_id)
-       SELECT u.user_id, 'internal_virtual_key.revoked', 'internal_virtual_key', $1
-       FROM inference_relay.users u WHERE u.hashpass_user_id = $2 AND u.status = 'active'`,
-      [input.id, access.session.userId],
+    if (updated.rowCount !== 1) throw new Error('Internal key state changed during finalization');
+    const audit = await finalizeClient.query(
+      `INSERT INTO inference_relay.audit_events
+         (actor_user_id, actor_project_account_id, action, target_type, target_id)
+       VALUES (
+         (SELECT u.user_id FROM inference_relay.users u WHERE u.hashpass_user_id = $2 AND u.status = 'active' LIMIT 1),
+         $3::uuid, 'internal_virtual_key.revoked', 'internal_virtual_key', $1)`,
+      [input.id, access.kind === 'admin' ? access.userId : null, access.kind === 'admin' ? null : access.accountId],
     );
-    if (audit.rowCount !== 1) throw new Error('Admin audit record could not be written');
-    await client.query('COMMIT');
+    if (audit.rowCount !== 1) throw new Error('Key revocation audit could not be written');
+    await finalizeClient.query('COMMIT');
     return NextResponse.json({ status: 'revoked' }, { headers: { 'cache-control': 'no-store' } });
   } catch {
-    await client.query('ROLLBACK').catch(() => undefined);
-    return NextResponse.json({ error: 'Bifrost revoked the key but its HASHPASS record could not be updated' }, { status: 503 });
+    await finalizeClient.query('ROLLBACK').catch(() => undefined);
+    return NextResponse.json(
+      { status: 'disabled', cleanup: 'complete', error: 'Bifrost cleanup succeeded; retry revocation to finish the HASHPASS audit update' },
+      { status: 503, headers: { 'cache-control': 'no-store' } },
+    );
   } finally {
-    client.release();
+    finalizeClient.release();
   }
 }

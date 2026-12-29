@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   const capabilities = Array.isArray(input.capabilities)
     ? input.capabilities.filter((value): value is string => typeof value === 'string').map((value) => value.trim()).filter(Boolean).slice(0, 20)
     : [];
-  if (!alias || !/^[a-z0-9][a-z0-9._-]{1,119}$/.test(alias) || !displayName || !connectionId || !uuidPattern.test(connectionId) || !providerModelId || !maxContextTokens || !maxOutputTokens) {
+  if (!alias || !/^[a-z0-9][a-z0-9._-]{1,119}$/.test(alias) || !displayName || !connectionId || !uuidPattern.test(connectionId) || !providerModelId || !maxContextTokens || !maxOutputTokens || maxOutputTokens >= maxContextTokens) {
     return NextResponse.json({ error: 'Alias, model, connection, display name and positive token limits are required' }, { status: 400 });
   }
 

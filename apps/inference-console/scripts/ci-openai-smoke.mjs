@@ -127,7 +127,10 @@ async function main() {
   const requestId = typeof result?.requestId === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(result.requestId)
     ? result.requestId
     : 'unreported';
-  process.stdout.write(`OpenAI routing smoke test passed: alias=${result.modelAlias} request_id=${requestId} total_tokens=${tokenTotal} latency=${latency} temporary_key=revoked\n`);
+  const model = typeof result?.providerModelId === 'string' && /^[A-Za-z0-9._:/-]{1,256}$/.test(result.providerModelId)
+    ? result.providerModelId
+    : 'unreported';
+  process.stdout.write(`OpenAI routing smoke test passed: alias=${result.modelAlias} model=${model} request_id=${requestId} total_tokens=${tokenTotal} latency=${latency} temporary_key=revoked\n`);
 }
 
 await main();

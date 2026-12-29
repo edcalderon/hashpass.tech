@@ -67,6 +67,18 @@ server {
         proxy_pass {{ inference_dashboard_origin }};
     }
 
+    location = /api/oauth/register {
+        limit_req zone=inference_console_api burst=30 nodelay;
+        limit_req zone=inference_console_oauth_register burst=2 nodelay;
+        proxy_pass {{ inference_dashboard_origin }};
+    }
+
+    location = /api/auth/password/login {
+        limit_req zone=inference_console_api burst=30 nodelay;
+        limit_req zone=inference_console_project_login burst=2 nodelay;
+        proxy_pass {{ inference_dashboard_origin }};
+    }
+
     location = /bifrost {
         return 308 /bifrost/;
     }
