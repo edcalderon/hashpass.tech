@@ -1,3 +1,18 @@
+## [1.9.259](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.258...v1.9.259) (2026-12-30)
+
+
+### Bug Fixes
+
+* **mobile:** activate explorer pagination on first tap ([#695](https://github.com/hashpass-tech/hashpass.tech/issues/695)) ([c4fc09c](https://github.com/hashpass-tech/hashpass.tech/commit/c4fc09c7dfc60b33fb6f3a582658d4ef2636a042))
+### Release Highlights
+- activate explorer pagination on first tap (#695)
+
+### Release scope
+- Compared with: `v1.9.258` (the previous global release tag)
+
+### Affected products & packages
+- Mobile app
+
 ## [1.9.258](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.257...v1.9.258) (2026-12-30)
 
 
