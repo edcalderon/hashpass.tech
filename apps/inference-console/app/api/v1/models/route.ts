@@ -23,7 +23,8 @@ export async function GET(request: Request) {
 
   try {
     const result = await inferenceDb().query<InferenceApiModelRecord>(
-      `SELECT DISTINCT m.public_alias, m.max_context_tokens, m.max_output_tokens,
+      `SELECT DISTINCT m.public_alias, m.max_context_tokens,
+              COALESCE(l.max_output_tokens, m.max_output_tokens) AS max_output_tokens,
               l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
               l.tokens_per_day, l.tokens_per_month,
               l.input_usd_per_million, l.output_usd_per_million
