@@ -24,6 +24,7 @@ const usageRoute = readFileSync(`${appRoot}/app/api/v1/usage/route.ts`, 'utf8');
 const usageModule = readFileSync(`${appRoot}/lib/server/inference-api-usage.ts`, 'utf8');
 const migration = readFileSync(new URL('../../../db/migrations/V193__inference_service_api.sql', import.meta.url), 'utf8');
 const unknownReservationsMigration = readFileSync(new URL('../../../db/migrations/V199__inference_usage_unknown_reservations.sql', import.meta.url), 'utf8');
+const aQuantOutputOverrideMigration = readFileSync(new URL('../../../db/migrations/V200__a_quant_project_output_override.sql', import.meta.url), 'utf8');
 const databaseProfiles = JSON.parse(readFileSync(new URL('../../../packages/tools/scripts/config/database-profiles.json', import.meta.url), 'utf8'));
 
 test('service credentials accept only a single printable Bearer token', () => {
@@ -94,10 +95,25 @@ test('unknown inference outcomes release concurrency while retaining reserved to
   assert.match(chatRoute, /Leave its reservation in flight so stale-reservation cleanup can release/);
   assert.match(chatRoute, /finishInferenceApiRequest\(inferenceDb\(\), reservation\.reservation\.requestId, null, upstream\.ok\)/);
   assert.match(unknownReservationsMigration, /request_status IN \('in_flight', 'completed', 'failed', 'unknown'\)/);
-  assert.deepEqual(databaseProfiles.groups['inference-relay-domain'].slice(-2), [
+  assert.deepEqual(databaseProfiles.groups['inference-relay-domain'].slice(-3), [
     'db/migrations/V198__inference_api_alias_limits_and_usage.sql',
     'db/migrations/V199__inference_usage_unknown_reservations.sql',
+    'db/migrations/V200__a_quant_project_output_override.sql',
   ]);
+});
+
+test('A-quant can override a shared model output cap without changing other projects', () => {
+  assert.match(aQuantOutputOverrideMigration, /ADD COLUMN max_output_tokens integer/);
+  assert.match(aQuantOutputOverrideMigration, /SELECT p\.project_id, m\.profile_id, 20, 8, 500, 3000000, 50000000, 4096/);
+  assert.match(aQuantOutputOverrideMigration, /WHERE p\.slug = 'a-quant'/);
+  assert.match(aQuantOutputOverrideMigration, /m\.provider_model_id IN \('chat-latest', 'openai\/chat-latest'\)/);
+  assert.match(aQuantOutputOverrideMigration, /m\.max_output_tokens = 16/);
+  assert.match(aQuantOutputOverrideMigration, /CREATE OR REPLACE FUNCTION inference_relay\.refresh_a_quant_api_limits_for_profile\(\)/);
+  assert.match(aQuantOutputOverrideMigration, /DELETE FROM inference_relay\.project_model_api_limits[\s\S]*?AND max_output_tokens IS NULL/);
+  assert.match(modelsRoute, /COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
+  assert.match(chatRoute, /COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
+  assert.match(internalKeyRoute, /COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
+  assert.match(chatRoute, /selected project model maximum/);
 });
 
 test('service API request JSON is bounded and must be a JSON object', async () => {
@@ -124,7 +140,7 @@ test('service API request JSON is bounded and must be a JSON object', async () =
 test('inference requests authenticate active keys, resolve a project alias, and forward only to Bifrost chat completions', () => {
   assert.match(chatRoute, /authenticateInferenceApiKey\(request\.headers\.get\('authorization'\)\)/);
   assert.match(chatRoute, /\$2 = ANY\(k\.allowed_model_aliases\)/);
-  assert.match(chatRoute, /m\.max_context_tokens, m\.max_output_tokens/);
+  assert.match(chatRoute, /m\.max_context_tokens,\s+COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
   assert.match(chatRoute, /applyProfileTokenLimits\(parsed\.body, model\.max_context_tokens, model\.max_output_tokens\)/);
   assert.match(chatRoute, /g\.status = 'active'/);
   assert.match(chatRoute, /c\.status = 'active' AND c\.terms_review_status = 'approved'/);

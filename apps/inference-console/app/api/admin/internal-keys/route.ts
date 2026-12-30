@@ -78,7 +78,8 @@ export async function GET(request: Request) {
   }>(
     `SELECT g.project_id, m.profile_id, m.public_alias AS alias, m.display_name,
             c.provider_code AS provider, m.provider_model_id,
-            m.max_context_tokens, m.max_output_tokens,
+            m.max_context_tokens,
+            COALESCE(l.max_output_tokens, m.max_output_tokens) AS max_output_tokens,
             l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
             l.tokens_per_day, l.tokens_per_month,
             l.input_usd_per_million, l.output_usd_per_million

@@ -52,6 +52,10 @@ requests, 500 requests per day, 3,000,000 tokens per day, and 50,000,000 tokens
 per month. Its profile caps are expected to be 32K context, with up to 8,192
 completion tokens for decisions and 4,096 for monitoring. The profile itself
 must be configured with those context and output caps in the admin Models view.
+Project/model limits can set a lower or higher output ceiling for one project
+without changing the shared profile cap. The existing A-quant `chat-latest`
+grant is set to 4,096 output tokens; its floating provider model and missing
+upstream price remain visible for follow-up.
 `max_completion_tokens` counts visible output and hidden reasoning tokens, so
 `finish_reason: "length"` can occur after little visible text. Check
 `usage.completion_tokens` and

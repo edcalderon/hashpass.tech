@@ -1215,3 +1215,23 @@ describe('inference project account migrations', () => {
     expect(recovery).toMatch(/CREATE TABLE IF NOT EXISTS inference_relay\.project_password_reset_tokens/i);
   });
 });
+
+describe('A-quant project output override migration', () => {
+  it('ships a 4,096-token project cap for the active chat-latest grant in both core environments', () => {
+    const config = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
+    const group = config.groups['inference-relay-domain'];
+    const migrationPath = 'db/migrations/V200__a_quant_project_output_override.sql';
+    const migration = fs.readFileSync(path.join(root, migrationPath), 'utf8');
+
+    expect(config.profileGroups['core-development']).toContain('inference-relay-domain');
+    expect(config.profileGroups['core-production']).toContain('inference-relay-domain');
+    expect(group.indexOf(migrationPath))
+      .toBeGreaterThan(group.indexOf('db/migrations/V199__inference_usage_unknown_reservations.sql'));
+    expect(migration).toMatch(/ADD COLUMN max_output_tokens integer/i);
+    expect(migration).toMatch(/WHERE p\.slug = 'a-quant'/i);
+    expect(migration).toMatch(/m\.provider_model_id IN \('chat-latest', 'openai\/chat-latest'\)/i);
+    expect(migration).toMatch(/50000000, 4096, NULL, NULL/i);
+    expect(migration).toMatch(/CREATE OR REPLACE FUNCTION inference_relay\.refresh_a_quant_api_limits_for_profile\(\)/i);
+    expect(migration).toMatch(/DELETE FROM inference_relay\.project_model_api_limits[\s\S]*?AND max_output_tokens IS NULL/i);
+  });
+});

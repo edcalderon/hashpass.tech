@@ -22,27 +22,37 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612292315, // Updated to current timestamp
-  releaseDate: '2026-12-29',
+  buildNumber: 202612300157, // Updated to current timestamp
+  releaseDate: '2026-12-30',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   features: [
-    'show model limits in project console',
-    'add project alias quotas and usage reporting'
+    // No new features
   ],
   bugfixes: [
-    'prevent client-controlled fallback routing',
-    'grant quota cleanup and align rate reset headers',
-    'isolate deployment smoke scope',
-    'normalize smoke model IDs',
-    'repair model grants and key issuance'
+    'apply A-quant output override'
   ],
   breakingChanges: [],
-  notes: 'show model limits in project console; add project alias quotas and usage reporting; prevent client-controlled fallback routing; grant quota cleanup and align rate reset headers; isolate deployment smoke scope; normalize smoke model IDs; repair model grants and key issuance'
+  notes: 'apply A-quant output override'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.258': {
+    version: '1.9.258',
+    buildNumber: 202612300157,
+    releaseDate: '2026-12-30',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      // No new features
+    ],
+    bugfixes: [
+      'apply A-quant output override'
+    ],
+    breakingChanges: [],
+    notes: 'apply A-quant output override'
+  },
   '1.9.257': {
     version: '1.9.257',
     buildNumber: 202612292315,

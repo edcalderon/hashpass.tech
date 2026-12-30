@@ -62,7 +62,8 @@ export async function POST(request: Request) {
   try {
     const selected = await inferenceDb().query<InferenceApiResolvedModel>(
       `SELECT m.public_alias, m.profile_id, p.project_id, c.provider_code, m.provider_model_id,
-              m.max_context_tokens, m.max_output_tokens,
+              m.max_context_tokens,
+              COALESCE(l.max_output_tokens, m.max_output_tokens) AS max_output_tokens,
               l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
               l.tokens_per_day, l.tokens_per_month,
               l.input_usd_per_million, l.output_usd_per_million
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
     if (limited.reason === 'unsupported_media_input') return errorResponse('This model profile cannot safely count image, audio, video, or file inputs', 400);
     if (limited.reason === 'unsupported_choice_count') return errorResponse('Set n and best_of to 1 or omit them so the profile output cap applies to one completion', 400);
     if (limited.reason === 'invalid_output_limit') return errorResponse('Set one positive integer output limit using max_tokens or max_completion_tokens', 400);
-    if (limited.reason === 'output_limit_exceeded') return errorResponse('The requested output limit exceeds the selected model profile maximum', 400);
+    if (limited.reason === 'output_limit_exceeded') return errorResponse('The requested output limit exceeds the selected project model maximum', 400);
     return errorResponse('The request exceeds the selected model profile context limit', 400);
   }
 
