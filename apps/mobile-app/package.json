@@ -1,6 +1,6 @@
 {
   "name": "hashpass-mobile-app",
-  "version": "1.9.257",
+  "version": "1.9.258",
   "private": true,
   "packageManager": "pnpm@9.15.5",
   "main": "index.js",

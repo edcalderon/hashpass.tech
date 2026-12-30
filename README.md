@@ -20,29 +20,20 @@
   HASHPASS is the active monorepo for the mobile product, the new <code>hashpass.club</code> web app, shared UI, docs, and deployment tooling.
 </p>
 
-## 📋 Latest Changes (v1.9.257)
+## 📋 Latest Changes (v1.9.258)
 
 ### Bug Fixes
 
-* **inference-console:** isolate deployment smoke scope ([b5d3434](https://github.com/hashpass-tech/hashpass.tech/commit/b5d343416b3360f5ecfd4e86f23afd8553c5bc0b))
-* **inference-console:** normalize smoke model IDs ([9b6f8b6](https://github.com/hashpass-tech/hashpass.tech/commit/9b6f8b6e7911d4a16d8d80e79348f2ad49bb0e54))
-* **inference-console:** repair model grants and key issuance ([27ee867](https://github.com/hashpass-tech/hashpass.tech/commit/27ee867fa3ad57c81f0052a1e0654f05392fd870))
-* **inference:** grant quota cleanup and align rate reset headers ([5d609d2](https://github.com/hashpass-tech/hashpass.tech/commit/5d609d259bdb054b2c2e20e6f918a16a304b5245))
-* **inference:** prevent client-controlled fallback routing ([6dede22](https://github.com/hashpass-tech/hashpass.tech/commit/6dede2280591d514ba3b31992563c5de311ec950))
-
-
-### Features
-
-* **inference-console:** show model limits in project console ([e62d695](https://github.com/hashpass-tech/hashpass.tech/commit/e62d695b51331bde458027a24238f5bd9de23a1b))
-* **inference:** add project alias quotas and usage reporting ([5dab6f3](https://github.com/hashpass-tech/hashpass.tech/commit/5dab6f38cf10af89d4caca662b3b2fb11672ac38))
+* **inference:** apply A-quant output override ([ed36855](https://github.com/hashpass-tech/hashpass.tech/commit/ed3685546bf811e54ed13bab471db70f7acd44ea))
 ### Release Highlights
-- show model limits in project console; add project alias quotas and usage reporting; prevent client-controlled fallback routing; grant quota cleanup and align rate reset headers; isolate deployment smoke scope; normalize smoke model IDs; repair model grants and key issuance
+- apply A-quant output override
 
 ### Release scope
-- Compared with: `v1.9.256` (the previous global release tag)
+- Compared with: `v1.9.257` (the previous global release tag)
 
 ### Affected products & packages
 - Database migrations
+- Release tooling
 
 For full version history, see [CHANGELOG.md](./CHANGELOG.md)
 

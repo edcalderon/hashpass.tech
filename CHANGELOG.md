@@ -1,3 +1,19 @@
+## [1.9.258](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.257...v1.9.258) (2026-12-30)
+
+
+### Bug Fixes
+
+* **inference:** apply A-quant output override ([ed36855](https://github.com/hashpass-tech/hashpass.tech/commit/ed3685546bf811e54ed13bab471db70f7acd44ea))
+### Release Highlights
+- apply A-quant output override
+
+### Release scope
+- Compared with: `v1.9.257` (the previous global release tag)
+
+### Affected products & packages
+- Database migrations
+- Release tooling
+
 ## [1.9.257](https://github.com/hashpass-tech/hashpass.tech/compare/v1.9.256...v1.9.257) (2026-12-29)
 
 

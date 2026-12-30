@@ -1,6 +1,6 @@
 {
   "name": "hashpass-api-handler",
-  "version": "1.9.257",
+  "version": "1.9.258",
   "description": "HashPass API handler using Expo Server",
   "main": "index.js",
   "type": "commonjs",
