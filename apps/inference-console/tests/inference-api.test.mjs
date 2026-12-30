@@ -108,6 +108,8 @@ test('A-quant can override a shared model output cap without changing other proj
   assert.match(aQuantOutputOverrideMigration, /WHERE p\.slug = 'a-quant'/);
   assert.match(aQuantOutputOverrideMigration, /m\.provider_model_id IN \('chat-latest', 'openai\/chat-latest'\)/);
   assert.match(aQuantOutputOverrideMigration, /m\.max_output_tokens = 16/);
+  assert.match(aQuantOutputOverrideMigration, /CREATE OR REPLACE FUNCTION inference_relay\.refresh_a_quant_api_limits_for_profile\(\)/);
+  assert.match(aQuantOutputOverrideMigration, /DELETE FROM inference_relay\.project_model_api_limits[\s\S]*?AND max_output_tokens IS NULL/);
   assert.match(modelsRoute, /COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
   assert.match(chatRoute, /COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
   assert.match(internalKeyRoute, /COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);

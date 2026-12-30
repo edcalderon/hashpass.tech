@@ -1231,5 +1231,7 @@ describe('A-quant project output override migration', () => {
     expect(migration).toMatch(/WHERE p\.slug = 'a-quant'/i);
     expect(migration).toMatch(/m\.provider_model_id IN \('chat-latest', 'openai\/chat-latest'\)/i);
     expect(migration).toMatch(/50000000, 4096, NULL, NULL/i);
+    expect(migration).toMatch(/CREATE OR REPLACE FUNCTION inference_relay\.refresh_a_quant_api_limits_for_profile\(\)/i);
+    expect(migration).toMatch(/DELETE FROM inference_relay\.project_model_api_limits[\s\S]*?AND max_output_tokens IS NULL/i);
   });
 });
