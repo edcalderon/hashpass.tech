@@ -78,11 +78,15 @@ export async function GET(request: Request) {
   }>(
     `SELECT g.project_id, m.profile_id, m.public_alias AS alias, m.display_name,
             c.provider_code AS provider, m.provider_model_id,
-            m.max_context_tokens,
+            COALESCE(l.max_context_tokens, m.max_context_tokens) AS max_context_tokens,
             COALESCE(l.max_output_tokens, m.max_output_tokens) AS max_output_tokens,
-            l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
-            l.tokens_per_day, l.tokens_per_month,
-            l.input_usd_per_million, l.output_usd_per_million
+            COALESCE(l.requests_per_minute, defaults.requests_per_minute) AS requests_per_minute,
+            COALESCE(l.concurrent_requests, defaults.concurrent_requests) AS concurrent_requests,
+            COALESCE(l.requests_per_day, defaults.requests_per_day) AS requests_per_day,
+            COALESCE(l.tokens_per_day, defaults.tokens_per_day) AS tokens_per_day,
+            COALESCE(l.tokens_per_month, defaults.tokens_per_month) AS tokens_per_month,
+            COALESCE(l.input_usd_per_million, defaults.input_usd_per_million) AS input_usd_per_million,
+            COALESCE(l.output_usd_per_million, defaults.output_usd_per_million) AS output_usd_per_million
      FROM inference_relay.project_model_grants g
      JOIN inference_relay.projects p ON p.project_id = g.project_id AND p.status = 'active'
      JOIN inference_relay.model_profiles m ON m.profile_id = g.profile_id AND m.status = 'active'
@@ -90,6 +94,7 @@ export async function GET(request: Request) {
        AND c.status = 'active' AND c.terms_review_status = 'approved'
      LEFT JOIN inference_relay.project_model_api_limits l
        ON l.project_id = g.project_id AND l.profile_id = m.profile_id
+     LEFT JOIN inference_relay.model_profile_api_limits defaults ON defaults.profile_id = m.profile_id
      WHERE g.status = 'active' AND ($1::uuid IS NULL OR g.project_id = $1)
      ORDER BY p.slug, m.public_alias`,
     [projectId],
@@ -112,12 +117,12 @@ export async function GET(request: Request) {
     providerModelId: row.provider_model_id,
     maxContextTokens: row.max_context_tokens,
     maxOutputTokens: row.max_output_tokens,
-    limits: row.requests_per_minute === null ? null : {
+    limits: [row.requests_per_minute, row.concurrent_requests, row.requests_per_day, row.tokens_per_day, row.tokens_per_month].every((value) => value === null) ? null : {
       requestsPerMinute: row.requests_per_minute,
-      concurrentRequests: row.concurrent_requests ?? 0,
-      requestsPerDay: row.requests_per_day ?? 0,
-      tokensPerDay: Number(row.tokens_per_day ?? 0),
-      tokensPerMonth: Number(row.tokens_per_month ?? 0),
+      concurrentRequests: row.concurrent_requests,
+      requestsPerDay: row.requests_per_day,
+      tokensPerDay: row.tokens_per_day === null ? null : Number(row.tokens_per_day),
+      tokensPerMonth: row.tokens_per_month === null ? null : Number(row.tokens_per_month),
     },
     pricing: row.input_usd_per_million === null || row.output_usd_per_million === null ? null : {
       inputUsdPerMillion: Number(row.input_usd_per_million),

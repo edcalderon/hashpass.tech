@@ -22,7 +22,7 @@ export interface VersionHistory {
 // Current Version Configuration - Auto-synced with package.json
 export const CURRENT_VERSION: VersionInfo = {
   version: packageJson.version, // Single source of truth: package.json
-  buildNumber: 202612300157, // Updated to current timestamp
+  buildNumber: 202612302315, // Updated to current timestamp
   releaseDate: '2026-12-30',
   releaseType: 'stable',
   environment: process.env.NODE_ENV === 'production' ? 'production' : 'development',
@@ -30,14 +30,29 @@ export const CURRENT_VERSION: VersionInfo = {
     // No new features
   ],
   bugfixes: [
-    'apply A-quant output override'
+    'activate explorer pagination on first tap (#695)'
   ],
   breakingChanges: [],
-  notes: 'apply A-quant output override'
+  notes: 'activate explorer pagination on first tap (#695)'
 };
 
 // Version History
 export const VERSION_HISTORY: VersionHistory = {
+  '1.9.259': {
+    version: '1.9.259',
+    buildNumber: 202612302315,
+    releaseDate: '2026-12-30',
+    releaseType: 'stable',
+    environment: 'development',
+    features: [
+      // No new features
+    ],
+    bugfixes: [
+      'activate explorer pagination on first tap (#695)'
+    ],
+    breakingChanges: [],
+    notes: 'activate explorer pagination on first tap (#695)'
+  },
   '1.9.258': {
     version: '1.9.258',
     buildNumber: 202612300157,

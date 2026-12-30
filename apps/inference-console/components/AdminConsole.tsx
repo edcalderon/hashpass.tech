@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ActionButton, Badge, FilterChip, FormField, SegmentedTabs, Surface } from '@hashpass/ui/primitives';
 import { uiPalette, uiTokens } from '@hashpass/ui/tokens';
 import { ScrollView, Text, View } from 'react-native';
+import { ModelLimitEditor } from './ModelLimitEditor';
 import type {
   AdminConsoleProps,
   AdminConsoleSnapshot,
@@ -1066,6 +1067,7 @@ export function AdminConsole({ initialSnapshot, user, csrfToken }: AdminConsoleP
                 </View>
               </Surface>
             ) : null}
+            <ModelLimitEditor profiles={snapshot.profiles} projects={snapshot.projects} csrfToken={csrfToken} />
             <Surface mode="light" style={{ padding: uiTokens.space.lg, gap: uiTokens.space.md }}>
               <Text accessibilityRole="header" style={{ color: palette.text, fontSize: uiTokens.type.title, fontWeight: '700' }}>Models visible in Bifrost</Text>
               {snapshot.gateway.modelsAvailable ? snapshot.gateway.models.slice(0, 100).map((model) => (

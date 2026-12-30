@@ -20,20 +20,19 @@
   HASHPASS is the active monorepo for the mobile product, the new <code>hashpass.club</code> web app, shared UI, docs, and deployment tooling.
 </p>
 
-## 📋 Latest Changes (v1.9.258)
+## 📋 Latest Changes (v1.9.259)
 
 ### Bug Fixes
 
-* **inference:** apply A-quant output override ([ed36855](https://github.com/hashpass-tech/hashpass.tech/commit/ed3685546bf811e54ed13bab471db70f7acd44ea))
+* **mobile:** activate explorer pagination on first tap ([#695](https://github.com/hashpass-tech/hashpass.tech/issues/695)) ([c4fc09c](https://github.com/hashpass-tech/hashpass.tech/commit/c4fc09c7dfc60b33fb6f3a582658d4ef2636a042))
 ### Release Highlights
-- apply A-quant output override
+- activate explorer pagination on first tap (#695)
 
 ### Release scope
-- Compared with: `v1.9.257` (the previous global release tag)
+- Compared with: `v1.9.258` (the previous global release tag)
 
 ### Affected products & packages
-- Database migrations
-- Release tooling
+- Mobile app
 
 For full version history, see [CHANGELOG.md](./CHANGELOG.md)
 

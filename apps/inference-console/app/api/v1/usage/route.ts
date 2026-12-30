@@ -49,9 +49,13 @@ export async function GET(request: Request) {
                 WHERE u.request_status IN ('completed', 'unknown')
                   AND (u.prompt_tokens IS NULL OR u.completion_tokens IS NULL)
               )::integer AS unpriced_usage_records,
-              l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
-              l.tokens_per_day, l.tokens_per_month,
-              l.input_usd_per_million, l.output_usd_per_million
+              COALESCE(l.requests_per_minute, defaults.requests_per_minute) AS requests_per_minute,
+              COALESCE(l.concurrent_requests, defaults.concurrent_requests) AS concurrent_requests,
+              COALESCE(l.requests_per_day, defaults.requests_per_day) AS requests_per_day,
+              COALESCE(l.tokens_per_day, defaults.tokens_per_day) AS tokens_per_day,
+              COALESCE(l.tokens_per_month, defaults.tokens_per_month) AS tokens_per_month,
+              COALESCE(l.input_usd_per_million, defaults.input_usd_per_million) AS input_usd_per_million,
+              COALESCE(l.output_usd_per_million, defaults.output_usd_per_million) AS output_usd_per_million
        FROM inference_relay.internal_virtual_keys k
        JOIN inference_relay.projects p ON p.project_id = k.project_id AND p.status = 'active'
        JOIN LATERAL unnest(k.allowed_model_aliases) AS aliases(public_alias) ON true
@@ -62,13 +66,19 @@ export async function GET(request: Request) {
          AND c.status = 'active' AND c.terms_review_status = 'approved'
        LEFT JOIN inference_relay.project_model_api_limits l
          ON l.project_id = k.project_id AND l.profile_id = m.profile_id
+       LEFT JOIN inference_relay.model_profile_api_limits defaults ON defaults.profile_id = m.profile_id
        LEFT JOIN inference_relay.inference_api_request_usage u
          ON u.project_id = k.project_id AND u.profile_id = m.profile_id
         AND u.started_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
        WHERE k.binding_id = $1 AND k.status = 'active'
        GROUP BY m.profile_id, m.public_alias,
-                l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
-                l.tokens_per_day, l.tokens_per_month, l.input_usd_per_million, l.output_usd_per_million
+                COALESCE(l.requests_per_minute, defaults.requests_per_minute),
+                COALESCE(l.concurrent_requests, defaults.concurrent_requests),
+                COALESCE(l.requests_per_day, defaults.requests_per_day),
+                COALESCE(l.tokens_per_day, defaults.tokens_per_day),
+                COALESCE(l.tokens_per_month, defaults.tokens_per_month),
+                COALESCE(l.input_usd_per_million, defaults.input_usd_per_million),
+                COALESCE(l.output_usd_per_million, defaults.output_usd_per_million)
        ORDER BY m.public_alias`,
       [auth.key.binding_id],
     );
@@ -98,12 +108,12 @@ export async function GET(request: Request) {
             output_month: count(row.output_tokens_month),
           },
           estimated_upstream_cost_usd: { today: todayCost, month: monthCost },
-          limits: row.requests_per_minute === null ? null : {
+          limits: [row.requests_per_minute, row.concurrent_requests, row.requests_per_day, row.tokens_per_day, row.tokens_per_month].every((value) => value === null) ? null : {
             requests_per_minute: row.requests_per_minute,
             concurrent_requests: row.concurrent_requests,
             requests_per_day: row.requests_per_day,
-            tokens_per_day: count(row.tokens_per_day ?? 0),
-            tokens_per_month: count(row.tokens_per_month ?? 0),
+            tokens_per_day: row.tokens_per_day === null ? null : count(row.tokens_per_day),
+            tokens_per_month: row.tokens_per_month === null ? null : count(row.tokens_per_month),
           },
           pricing_usd_per_million_tokens: inputPrice === null || outputPrice === null
             ? null

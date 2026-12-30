@@ -16,11 +16,11 @@ export interface ProjectConsoleModel {
   maxContextTokens: number;
   maxOutputTokens: number;
   limits: {
-    requestsPerMinute: number;
-    concurrentRequests: number;
-    requestsPerDay: number;
-    tokensPerDay: number;
-    tokensPerMonth: number;
+    requestsPerMinute: number | null;
+    concurrentRequests: number | null;
+    requestsPerDay: number | null;
+    tokensPerDay: number | null;
+    tokensPerMonth: number | null;
   } | null;
   pricing: {
     inputUsdPerMillion: number;

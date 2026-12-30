@@ -41,6 +41,23 @@ export type ProfileInput = {
 
 export type ModelProfileRemapInput = { profileId?: unknown; providerModelId?: unknown };
 
+export type ModelLimitsInput = {
+  profileId?: unknown;
+  projectId?: unknown;
+  scope?: unknown;
+  maxContextTokens?: unknown;
+  maxOutputTokens?: unknown;
+  requestsPerMinute?: unknown;
+  concurrentRequests?: unknown;
+  requestsPerDay?: unknown;
+  tokensPerDay?: unknown;
+  tokensPerMonth?: unknown;
+  inputUsdPerMillion?: unknown;
+  outputUsdPerMillion?: unknown;
+};
+
+export type NullableDatabaseNumber = number | string | null;
+
 export type GrantInput = { projectId?: unknown; profileId?: unknown; profileIds?: unknown };
 
 export type InternalKeyInput = {

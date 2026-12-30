@@ -81,6 +81,7 @@ describe("ExplorerHeroAction", () => {
           iconName="arrow-up-right"
           mode="dark"
           variant="primary"
+          activateOnCompactPress
           disabled
           onPress={onPress}
         />,
@@ -99,7 +100,7 @@ describe("ExplorerHeroAction", () => {
     act(() => renderer!.unmount());
   });
 
-  it("keeps pagination circular until hover or the first touch", () => {
+  it("activates pagination on the first compact touch", () => {
     const onPress = jest.fn();
     let renderer: ReturnType<typeof create>;
     act(() => {
@@ -110,6 +111,7 @@ describe("ExplorerHeroAction", () => {
           iconPosition="trailing"
           mode="light"
           variant="primary"
+          activateOnCompactPress
           onPress={onPress}
           testID="next-page-action"
         />,
@@ -121,11 +123,10 @@ describe("ExplorerHeroAction", () => {
     expect(renderer!.root.findByProps({ name: "arrow-right" })).toBeTruthy();
 
     act(() => collapsedButton.props.onPress());
-    expect(onPress).not.toHaveBeenCalled();
-    const expandedButton = renderer!.root.findByType(Pressable);
-    expect(expandedButton.props.accessibilityState.expanded).toBe(true);
-    act(() => expandedButton.props.onPress());
     expect(onPress).toHaveBeenCalledTimes(1);
+    expect(
+      renderer!.root.findByType(Pressable).props.accessibilityState.expanded,
+    ).toBe(false);
 
     act(() => renderer!.unmount());
   });

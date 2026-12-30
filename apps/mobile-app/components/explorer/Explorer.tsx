@@ -1527,6 +1527,7 @@ export default function Explorer({
           mode={isDark ? "dark" : "light"}
           variant="ghost"
           iconName="arrow-left"
+          activateOnCompactPress
           iconPosition="leading"
           expandedWidth={148}
           label={translate("explore.rework.previous", "Previous")}
@@ -1548,6 +1549,7 @@ export default function Explorer({
           mode={isDark ? "dark" : "light"}
           variant="primary"
           iconName="arrow-right"
+          activateOnCompactPress
           iconPosition="trailing"
           expandedWidth={128}
           label={translate("explore.rework.next", "Next")}
