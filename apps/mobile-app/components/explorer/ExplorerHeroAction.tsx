@@ -54,6 +54,7 @@ export type ExplorerExpandableActionProps = {
   mode?: ColorMode;
   variant?: "primary" | "secondary" | "ghost";
   disabled?: boolean;
+  activateOnCompactPress?: boolean;
   expandedWidth?: number;
   testID?: string;
   style?: StyleProp<ViewStyle>;
@@ -69,6 +70,7 @@ export function ExplorerExpandableAction({
   mode = "light",
   variant = "ghost",
   disabled = false,
+  activateOnCompactPress = false,
   expandedWidth = EXPANDED_WIDTH,
   testID,
   style,
@@ -192,7 +194,12 @@ export function ExplorerExpandableAction({
           accessibilityState={{ expanded: false }}
           disabled={disabled}
           onPress={() => {
-            if (!disabled) setExpanded(true);
+            if (disabled) return;
+            if (activateOnCompactPress) {
+              onPress();
+              return;
+            }
+            setExpanded(true);
           }}
           onFocus={() => {
             if (!disabled) setExpanded(true);
