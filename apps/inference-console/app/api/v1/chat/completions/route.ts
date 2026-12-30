@@ -62,7 +62,7 @@ export async function POST(request: Request) {
   try {
     const selected = await inferenceDb().query<InferenceApiResolvedModel>(
       `SELECT m.public_alias, m.profile_id, p.project_id, c.provider_code, m.provider_model_id,
-              m.max_context_tokens,
+              COALESCE(l.max_context_tokens, m.max_context_tokens) AS max_context_tokens,
               COALESCE(l.max_output_tokens, m.max_output_tokens) AS max_output_tokens,
               l.requests_per_minute, l.concurrent_requests, l.requests_per_day,
               l.tokens_per_day, l.tokens_per_month,

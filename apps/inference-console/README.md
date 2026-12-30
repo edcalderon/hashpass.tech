@@ -47,6 +47,14 @@ UTC day and month, plus estimated upstream cost when a reference price is
 configured. It records counts and token totals only. It does not store prompts,
 completion text, API keys, or provider headers.
 
+Global admins can edit context/output caps, per-model request and token limits,
+and upstream reference pricing from **Models → Model quota controls**. Model
+defaults apply independently to each project that uses the alias. A project can
+override only the fields it needs; blank override fields inherit the model
+default. Resetting the override restores inherited values. Limits apply across
+that project's API keys for the alias, including keys created by its project
+manager accounts, and every update is recorded in the admin audit log.
+
 The A-quant policy for each alias is 20 requests per minute, 8 concurrent
 requests, 500 requests per day, 3,000,000 tokens per day, and 50,000,000 tokens
 per month. Its profile caps are expected to be 32K context, with up to 8,192

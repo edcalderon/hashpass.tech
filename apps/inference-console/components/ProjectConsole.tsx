@@ -28,8 +28,8 @@ function ModelDetail({ label, value }: ProjectConsoleModelDetailProps) {
   );
 }
 
-function formatCount(value: number): string {
-  return new Intl.NumberFormat('en-US').format(value);
+function formatCount(value: number | null | undefined): string {
+  return value === null || value === undefined ? 'Not configured' : new Intl.NumberFormat('en-US').format(value);
 }
 
 function formatUsd(value: number): string {
@@ -239,11 +239,11 @@ export function ProjectConsole({ csrfToken, project, username, mustChangePasswor
                 <ModelDetail label="Pinned provider model" value={focusedModel.providerModelId} />
                 <ModelDetail label="Context window" value={`${formatCount(focusedModel.maxContextTokens)} tokens`} />
                 <ModelDetail label="Max output" value={`${formatCount(focusedModel.maxOutputTokens)} tokens`} />
-                <ModelDetail label="Request rate" value={focusedModel.limits ? `${formatCount(focusedModel.limits.requestsPerMinute)} / minute` : 'Not configured'} />
-                <ModelDetail label="Concurrent requests" value={focusedModel.limits ? formatCount(focusedModel.limits.concurrentRequests) : 'Not configured'} />
-                <ModelDetail label="Daily requests" value={focusedModel.limits ? formatCount(focusedModel.limits.requestsPerDay) : 'Not configured'} />
-                <ModelDetail label="Daily token limit" value={focusedModel.limits ? formatCount(focusedModel.limits.tokensPerDay) : 'Not configured'} />
-                <ModelDetail label="Monthly token limit" value={focusedModel.limits ? formatCount(focusedModel.limits.tokensPerMonth) : 'Not configured'} />
+                <ModelDetail label="Request rate" value={focusedModel.limits?.requestsPerMinute == null ? 'Not configured' : `${formatCount(focusedModel.limits.requestsPerMinute)} / minute`} />
+                <ModelDetail label="Concurrent requests" value={formatCount(focusedModel.limits?.concurrentRequests)} />
+                <ModelDetail label="Daily requests" value={formatCount(focusedModel.limits?.requestsPerDay)} />
+                <ModelDetail label="Daily token limit" value={formatCount(focusedModel.limits?.tokensPerDay)} />
+                <ModelDetail label="Monthly token limit" value={formatCount(focusedModel.limits?.tokensPerMonth)} />
                 <ModelDetail label="Input rate / 1M tokens" value={focusedModel.pricing ? formatUsd(focusedModel.pricing.inputUsdPerMillion) : 'Not provided'} />
                 <ModelDetail label="Output rate / 1M tokens" value={focusedModel.pricing ? formatUsd(focusedModel.pricing.outputUsdPerMillion) : 'Not provided'} />
               </View>

@@ -396,7 +396,8 @@
       "db/migrations/V197__inference_project_account_recovery.sql",
       "db/migrations/V198__inference_api_alias_limits_and_usage.sql",
       "db/migrations/V199__inference_usage_unknown_reservations.sql",
-      "db/migrations/V200__a_quant_project_output_override.sql"
+      "db/migrations/V200__a_quant_project_output_override.sql",
+      "db/migrations/V201__inference_model_quota_defaults.sql"
     ]
   }
 }

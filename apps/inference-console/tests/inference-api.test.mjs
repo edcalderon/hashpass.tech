@@ -21,10 +21,13 @@ const providerLinkRoute = readFileSync(`${appRoot}/app/api/admin/provider-connec
 const projectRoute = readFileSync(`${appRoot}/app/api/admin/projects/route.ts`, 'utf8');
 const internalKeyRoute = readFileSync(`${appRoot}/app/api/admin/internal-keys/route.ts`, 'utf8');
 const usageRoute = readFileSync(`${appRoot}/app/api/v1/usage/route.ts`, 'utf8');
+const modelLimitsRoute = readFileSync(`${appRoot}/app/api/admin/model-limits/route.ts`, 'utf8');
+const modelLimitEditor = readFileSync(`${appRoot}/components/ModelLimitEditor.tsx`, 'utf8');
 const usageModule = readFileSync(`${appRoot}/lib/server/inference-api-usage.ts`, 'utf8');
 const migration = readFileSync(new URL('../../../db/migrations/V193__inference_service_api.sql', import.meta.url), 'utf8');
 const unknownReservationsMigration = readFileSync(new URL('../../../db/migrations/V199__inference_usage_unknown_reservations.sql', import.meta.url), 'utf8');
 const aQuantOutputOverrideMigration = readFileSync(new URL('../../../db/migrations/V200__a_quant_project_output_override.sql', import.meta.url), 'utf8');
+const modelQuotaDefaultsMigration = readFileSync(new URL('../../../db/migrations/V201__inference_model_quota_defaults.sql', import.meta.url), 'utf8');
 const databaseProfiles = JSON.parse(readFileSync(new URL('../../../packages/tools/scripts/config/database-profiles.json', import.meta.url), 'utf8'));
 
 test('service credentials accept only a single printable Bearer token', () => {
@@ -95,10 +98,11 @@ test('unknown inference outcomes release concurrency while retaining reserved to
   assert.match(chatRoute, /Leave its reservation in flight so stale-reservation cleanup can release/);
   assert.match(chatRoute, /finishInferenceApiRequest\(inferenceDb\(\), reservation\.reservation\.requestId, null, upstream\.ok\)/);
   assert.match(unknownReservationsMigration, /request_status IN \('in_flight', 'completed', 'failed', 'unknown'\)/);
-  assert.deepEqual(databaseProfiles.groups['inference-relay-domain'].slice(-3), [
+  assert.deepEqual(databaseProfiles.groups['inference-relay-domain'].slice(-4), [
     'db/migrations/V198__inference_api_alias_limits_and_usage.sql',
     'db/migrations/V199__inference_usage_unknown_reservations.sql',
     'db/migrations/V200__a_quant_project_output_override.sql',
+    'db/migrations/V201__inference_model_quota_defaults.sql',
   ]);
 });
 
@@ -108,12 +112,40 @@ test('A-quant can override a shared model output cap without changing other proj
   assert.match(aQuantOutputOverrideMigration, /WHERE p\.slug = 'a-quant'/);
   assert.match(aQuantOutputOverrideMigration, /m\.provider_model_id IN \('chat-latest', 'openai\/chat-latest'\)/);
   assert.match(aQuantOutputOverrideMigration, /m\.max_output_tokens = 16/);
-  assert.match(aQuantOutputOverrideMigration, /CREATE OR REPLACE FUNCTION inference_relay\.refresh_a_quant_api_limits_for_profile\(\)/);
-  assert.match(aQuantOutputOverrideMigration, /DELETE FROM inference_relay\.project_model_api_limits[\s\S]*?AND max_output_tokens IS NULL/);
+  assert.match(modelQuotaDefaultsMigration, /DROP TRIGGER IF EXISTS inference_model_profiles_refresh_a_quant_limits[\s\S]*?ON inference_relay\.model_profiles/i);
+  assert.match(modelQuotaDefaultsMigration, /DROP FUNCTION IF EXISTS inference_relay\.refresh_a_quant_api_limits_for_profile\(\)/i);
+  assert.match(modelQuotaDefaultsMigration, /DROP TRIGGER IF EXISTS inference_project_model_grants_a_quant_limits[\s\S]*?ON inference_relay\.project_model_grants/i);
+  assert.match(modelQuotaDefaultsMigration, /DROP FUNCTION IF EXISTS inference_relay\.apply_a_quant_api_limits\(\)/i);
+  assert.doesNotMatch(modelQuotaDefaultsMigration, /DELETE FROM inference_relay\.project_model_api_limits/i);
   assert.match(modelsRoute, /COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
   assert.match(chatRoute, /COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
   assert.match(internalKeyRoute, /COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
   assert.match(chatRoute, /selected project model maximum/);
+});
+
+test('reselecting the active quota scope, model, or project preserves the loaded editor', () => {
+  assert.match(modelLimitEditor, /function changeScope\(nextScope: ModelLimitScope\) \{\s*if \(nextScope === scope\) return;/);
+  assert.match(modelLimitEditor, /function selectProfile\(profileId: string\) \{\s*if \(profileId === selectedProfileId\) return;/);
+  assert.match(modelLimitEditor, /function selectProject\(projectId: string\) \{\s*if \(projectId === selectedProjectId\) return;/);
+});
+
+test('admins can set per-model defaults and field-level project overrides that enforce and display consistently', () => {
+  assert.match(modelQuotaDefaultsMigration, /CREATE TABLE inference_relay\.model_profile_api_limits/i);
+  assert.match(modelQuotaDefaultsMigration, /ALTER COLUMN requests_per_minute DROP NOT NULL/i);
+  assert.match(modelQuotaDefaultsMigration, /ADD COLUMN max_context_tokens integer/i);
+  assert.match(modelQuotaDefaultsMigration, /inherited by each project unless overridden/i);
+  assert.match(modelLimitsRoute, /requireAdminRequest\(request\)/);
+  assert.match(modelLimitsRoute, /requireAdminRequest\(request, true\)/);
+  assert.match(modelLimitsRoute, /project_model_limits\.updated/);
+  assert.match(modelLimitsRoute, /project_model_limits\.reset/);
+  assert.match(modelLimitsRoute, /COALESCE\(max_context_tokens, \$2\) <= COALESCE\(max_output_tokens, \$3\)/);
+  assert.match(usageModule, /COALESCE\(project\.requests_per_minute, defaults\.requests_per_minute\)/);
+  assert.match(usageModule, /COALESCE\(project\.tokens_per_month, defaults\.tokens_per_month\)/);
+  assert.match(usageModule, /project_model_grants[\s\S]*?FOR UPDATE/);
+  assert.match(chatRoute, /COALESCE\(l\.max_context_tokens, m\.max_context_tokens\) AS max_context_tokens/);
+  assert.match(modelsRoute, /LEFT JOIN inference_relay\.model_profile_api_limits defaults/);
+  assert.match(internalKeyRoute, /COALESCE\(l\.max_output_tokens, m\.max_output_tokens\)/);
+  assert.match(usageRoute, /COALESCE\(l\.requests_per_minute, defaults\.requests_per_minute\)/);
 });
 
 test('service API request JSON is bounded and must be a JSON object', async () => {
@@ -140,7 +172,7 @@ test('service API request JSON is bounded and must be a JSON object', async () =
 test('inference requests authenticate active keys, resolve a project alias, and forward only to Bifrost chat completions', () => {
   assert.match(chatRoute, /authenticateInferenceApiKey\(request\.headers\.get\('authorization'\)\)/);
   assert.match(chatRoute, /\$2 = ANY\(k\.allowed_model_aliases\)/);
-  assert.match(chatRoute, /m\.max_context_tokens,\s+COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
+  assert.match(chatRoute, /COALESCE\(l\.max_context_tokens, m\.max_context_tokens\) AS max_context_tokens,\s+COALESCE\(l\.max_output_tokens, m\.max_output_tokens\) AS max_output_tokens/);
   assert.match(chatRoute, /applyProfileTokenLimits\(parsed\.body, model\.max_context_tokens, model\.max_output_tokens\)/);
   assert.match(chatRoute, /g\.status = 'active'/);
   assert.match(chatRoute, /c\.status = 'active' AND c\.terms_review_status = 'approved'/);

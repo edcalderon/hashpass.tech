@@ -1235,3 +1235,21 @@ describe('A-quant project output override migration', () => {
     expect(migration).toMatch(/DELETE FROM inference_relay\.project_model_api_limits[\s\S]*?AND max_output_tokens IS NULL/i);
   });
 });
+
+describe('inference model quota defaults migration', () => {
+  it('registers global per-model defaults and nullable project overrides in both core environments', () => {
+    const config = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
+    const group = config.groups['inference-relay-domain'];
+    const migrationPath = 'db/migrations/V201__inference_model_quota_defaults.sql';
+    const migration = fs.readFileSync(path.join(root, migrationPath), 'utf8');
+
+    expect(config.profileGroups['core-development']).toContain('inference-relay-domain');
+    expect(config.profileGroups['core-production']).toContain('inference-relay-domain');
+    expect(group.indexOf(migrationPath))
+      .toBeGreaterThan(group.indexOf('db/migrations/V200__a_quant_project_output_override.sql'));
+    expect(migration).toMatch(/CREATE TABLE inference_relay\.model_profile_api_limits/i);
+    expect(migration).toMatch(/ALTER COLUMN requests_per_minute DROP NOT NULL/i);
+    expect(migration).toMatch(/ADD COLUMN max_context_tokens integer/i);
+    expect(migration).toMatch(/GRANT SELECT, INSERT, UPDATE, DELETE ON inference_relay\.model_profile_api_limits TO inference_relay_console/i);
+  });
+});

@@ -65,11 +65,11 @@ export type InferenceApiReservationInput = {
 };
 
 export type InferenceApiLimitRecord = {
-  requests_per_minute: number;
-  concurrent_requests: number;
-  requests_per_day: number;
-  tokens_per_day: string | number;
-  tokens_per_month: string | number;
+  requests_per_minute: number | null;
+  concurrent_requests: number | null;
+  requests_per_day: number | null;
+  tokens_per_day: string | number | null;
+  tokens_per_month: string | number | null;
 };
 
 export type InferenceApiUsageTotalsRecord = {
